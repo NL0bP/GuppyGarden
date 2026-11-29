@@ -117,6 +117,7 @@ pub(crate) fn cross_notes(ui: &mut Ui, study: Study) {
         "Окраска и наследование в игре приближены по кадрам и служат для сравнения ветвей.",
         "Game colours and inheritance approximate the footage and let you compare the branches.",
     ));
+    super::workshop_update10::related(ui, study);
 }
 
 fn clip(ui: &mut Ui, second: u16, ru: &'static str, en: &'static str) {

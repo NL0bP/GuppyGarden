@@ -15,7 +15,7 @@ pub(super) fn title() -> &'static str {
     "Guppy Workshop"
 }
 
-pub(super) fn show(ui: &mut Ui, selected: &mut usize) -> Option<Strain> {
+pub(super) fn show(ui: &mut Ui, selected: &mut usize, report10: &mut usize) -> Option<Strain> {
     let entries = [
         pick("Фиолетовый дракон", "Purple Dragon"),
         pick("Скрещивание №12", "Cross 12"),
@@ -29,6 +29,7 @@ pub(super) fn show(ui: &mut Ui, selected: &mut usize) -> Option<Strain> {
         tr(Study::WorkshopDragonParentage.label()),
         super::workshop_update11::vacation_title(),
         super::workshop_update11::planted_title(),
+        super::workshop_update10::title(),
     ];
     crate::navigation::picker(ui, SERIES, selected, entries.len(), |i| entries[i]);
     ui.heading(entries[*selected]);
@@ -99,8 +100,12 @@ pub(super) fn show(ui: &mut Ui, selected: &mut usize) -> Option<Strain> {
             super::workshop_update11::show_vacation(ui);
             None
         }
-        _ => {
+        11 => {
             super::workshop_update11::show_planted(ui);
+            None
+        }
+        _ => {
+            super::workshop_update10::show(ui, report10);
             None
         }
     }

@@ -2,6 +2,11 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 43
+
+- Added **Weekly Update #10** to the Guppy Workshop atlas, with five chapters and 17 offline video clips.
+- Added earlier observations to C7, C10 and C15. The C15 chapter compares the same game F1 male at seven and eleven weeks.
+
 ## Build 42
 
 - Added **Who's the sire? · Purple Dragon** from Guppy Workshop Update #11. Both imported females have separate records. Early broods retain two sire hypotheses. A separate controlled pairing models a later brood.

@@ -9,6 +9,7 @@ use guppy_garden::{
 use rand::{SeedableRng, rngs::SmallRng};
 
 const SOURCE: &str = "sZvZs10aE28";
+const C15_ADULT_CLIP: u16 = 1005;
 const DRAGON: Strain = Strain::Zeke(ZekeLine::RedDragon);
 const VIENNA: Strain = Strain::WorkshopViennaRoundtail;
 const TIGER: Strain = Strain::YellowTigerMosaicHalfmoon;
@@ -34,7 +35,7 @@ pub(super) fn show(ui: &mut Ui, study: Study) -> Option<Strain> {
             Some(VIENNA),
         ),
         Study::WorkshopCross15 => (
-            1005,
+            C15_ADULT_CLIP,
             BroodAge::at_week(11),
             pick("Игровой самец F1 на 11-й неделе", "Game F1 male at week 11"),
             &[(SILVERADO, Sex::Dam), (EL_TIGRE, Sex::Sire)],
@@ -42,14 +43,14 @@ pub(super) fn show(ui: &mut Ui, study: Study) -> Option<Strain> {
         ),
         _ => return None,
     };
-    let mut rng = SmallRng::seed_from_u64(u64::from(second));
-    let dam = Genome::founder(founders[0].0, Sex::Dam);
-    let sire = Genome::founder(founders[1].0, Sex::Sire);
     let example = if let Some(line) = second_sire {
+        let mut rng = SmallRng::seed_from_u64(u64::from(second));
+        let dam = Genome::founder(founders[0].0, Sex::Dam);
+        let sire = Genome::founder(founders[1].0, Sex::Sire);
         let daughter = Genome::offspring(dam, sire, Sex::Dam, &mut rng);
         Genome::offspring(daughter, Genome::founder(line, Sex::Sire), Sex::Sire, &mut rng)
     } else {
-        Genome::offspring(dam, sire, Sex::Sire, &mut rng)
+        c15_example()
     };
     video_reference::compare(ui, Reference::shot(SOURCE, second), |ui, height| {
         ui.weak(title);
@@ -66,6 +67,20 @@ pub(super) fn show(ui: &mut Ui, study: Study) -> Option<Strain> {
         }
     });
     offer
+}
+
+pub(super) fn c15_example() -> Genome {
+    let mut rng = SmallRng::seed_from_u64(u64::from(C15_ADULT_CLIP));
+    Genome::offspring(
+        Genome::founder(SILVERADO, Sex::Dam),
+        Genome::founder(EL_TIGRE, Sex::Sire),
+        Sex::Sire,
+        &mut rng,
+    )
+}
+
+pub(super) fn c15_comparison_clip(ui: &mut Ui) {
+    clip(ui, C15_ADULT_CLIP, "Отчёт №14 · 11 недель · 16:45", "Update #14 · 11 weeks · 16:45");
 }
 
 pub(crate) fn cross_notes(ui: &mut Ui, study: Study) {
@@ -110,7 +125,7 @@ pub(crate) fn cross_notes(ui: &mut Ui, study: Study) {
             ));
             ui.horizontal_wrapped(|ui| {
                 clip(ui, 976, "Обзор F1 · 16:16", "F1 overview · 16:16");
-                clip(ui, 1005, "Зелёный отлив F1 · 16:45", "Green sheen in F1 · 16:45");
+                clip(ui, C15_ADULT_CLIP, "Зелёный отлив F1 · 16:45", "Green sheen in F1 · 16:45");
                 clip(ui, 1208, "Отбор F1 · 20:08", "F1 selection · 20:08");
                 clip(ui, 1400, "Возврат к El Tigre · 23:20", "Backcross to El Tigre · 23:20");
                 clip(ui, 1515, "Рассказ о первых мальках · 25:15", "First fry reported · 25:15");
@@ -126,6 +141,9 @@ pub(crate) fn cross_notes(ui: &mut Ui, study: Study) {
         "Исходные окрасы и пропорции приближены по кадрам. Наследование использует учебную модель Guppy Garden.",
         "Founder colours and proportions are approximated from footage. Inheritance uses the Guppy Garden teaching model.",
     ));
+    if study == Study::WorkshopCross15 {
+        super::workshop_update10::related(ui, study);
+    }
 }
 
 fn clip(ui: &mut Ui, second: u16, ru: &'static str, en: &'static str) {

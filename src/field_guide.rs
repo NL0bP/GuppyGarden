@@ -22,6 +22,7 @@ mod video_strains;
 mod video_reference;
 pub(super) mod workshop;
 pub(super) mod workshop_ivory;
+pub(super) mod workshop_update10;
 pub(super) mod workshop_update11;
 pub(super) mod workshop_update13;
 pub(super) mod workshop_update14;
@@ -191,6 +192,7 @@ pub(super) struct GuidePage {
     zeke: zeke::Page,
     fish_ua: fish_ua::Page,
     workshop_entry: usize,
+    workshop_report10_entry: usize,
     show_reports: bool,
     readings: [usize; 2],
     regional_names: regional_names::Page,
@@ -239,7 +241,9 @@ pub(super) fn show(ui: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
         Topic::DatGuppy => return page.dat_guppy.show(ui),
         Topic::Zeke => return page.zeke.show(ui),
         Topic::FishUa => return page.fish_ua.show(ui),
-        Topic::Workshop => return workshop::show(ui, &mut page.workshop_entry),
+        Topic::Workshop => {
+            return workshop::show(ui, &mut page.workshop_entry, &mut page.workshop_report10_entry);
+        }
         Topic::ShowLibrary => return show_library::show(ui, page),
         Topic::MoscowCollection => return page.moscow_collection.show(ui),
         Topic::RegionalNames => return page.regional_names.show(ui),
