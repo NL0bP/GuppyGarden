@@ -11,7 +11,7 @@ const SERIES: &str = "QjwrDgZNge0";
 const PUBLISHER: &str = "Guppy Workshop";
 
 pub(super) fn title() -> &'static str {
-    pick("Guppy Workshop · выпуск №12", "Guppy Workshop · Update #12")
+    "Guppy Workshop"
 }
 
 pub(super) fn show(ui: &mut Ui, selected: &mut usize) -> Option<Strain> {
@@ -19,6 +19,7 @@ pub(super) fn show(ui: &mut Ui, selected: &mut usize) -> Option<Strain> {
         pick("Фиолетовый дракон", "Purple Dragon"),
         pick("Скрещивание №12", "Cross 12"),
         pick("Красная роза альбинос", "Albino Red Rose"),
+        super::workshop_ivory::title(),
     ];
     crate::navigation::picker(ui, SERIES, selected, entries.len(), |i| entries[i]);
     ui.heading(entries[*selected]);
@@ -60,7 +61,7 @@ pub(super) fn show(ui: &mut Ui, selected: &mut usize) -> Option<Strain> {
             });
             offer
         }
-        _ => {
+        2 => {
             ui.label(pick(
                 "В кадре молодь из первых двух выводков, примерно пять недель. Видны светлые корпуса и хвосты разной насыщенности, от почти прозрачных до оранжевых. По окраске хвоста автор только предварительно различает пол в этой группе.",
                 "These fish are from the first two broods and are about five weeks old. They have pale bodies and tails ranging from nearly clear to orange. The breeder uses tail colour as a tentative clue to sex in this group.",
@@ -78,6 +79,7 @@ pub(super) fn show(ui: &mut Ui, selected: &mut usize) -> Option<Strain> {
             });
             take_line(ui, strain)
         }
+        _ => super::workshop_ivory::show(ui),
     }
 }
 

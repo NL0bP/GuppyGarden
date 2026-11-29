@@ -2,6 +2,11 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 39
+
+- Added Ivory Purple Mosaic × Blue Metal Snakeskin to Atlas → Guppy Workshop, with two playable founder stocks, an F1 male comparison and eight offline clips.
+- Added a breeding lesson with the original pair, both backcrosses and an F2 pair.
+
 ## Build 38
 
 - Added Guppy Workshop Update #12 to the atlas. It covers Purple Dragon dorsal fin colour, Albino Red Rose fry at five weeks and Silverado selection at 15:22. Includes four playable stocks and ten offline clips.

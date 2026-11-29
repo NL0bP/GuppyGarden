@@ -218,6 +218,8 @@ pub enum Strain {
     WorkshopAlbinoRedRose,
     WorkshopMagnoliaTiger,
     WorkshopSilveradoBlue,
+    WorkshopIvoryPurpleMosaic,
+    WorkshopBlueMetalSnakeskin,
 }
 
 impl Strain {
@@ -534,6 +536,8 @@ impl Strain {
         Self::WorkshopAlbinoRedRose,
         Self::WorkshopMagnoliaTiger,
         Self::WorkshopSilveradoBlue,
+        Self::WorkshopIvoryPurpleMosaic,
+        Self::WorkshopBlueMetalSnakeskin,
     ];
 
     pub fn is_video_line(self) -> bool {
@@ -599,6 +603,8 @@ impl Strain {
             Self::WorkshopAlbinoRedRose => crate::localization::pick("Красная роза альбинос · Guppy Workshop", "Albino Red Rose · Guppy Workshop"),
             Self::WorkshopMagnoliaTiger => crate::localization::pick("Жёлтая тигровая Магнолия", "Yellow Magnolia Tiger"),
             Self::WorkshopSilveradoBlue => crate::localization::pick("Синий Сильверадо", "Silverado Blue"),
+            Self::WorkshopIvoryPurpleMosaic => crate::localization::pick("Пурпурная мозаика айвори", "Ivory Purple Mosaic"),
+            Self::WorkshopBlueMetalSnakeskin => crate::localization::pick("Синяя металлическая змеиная кожа", "Blue Metal Snakeskin"),
             Self::Zeke(line) => line.label(),
             Self::MoscowBlue => tr("Московская синяя"),
             Self::YellowPearl => tr("Перламутровая жёлтая"),

@@ -21,6 +21,7 @@ mod tests;
 mod video_strains;
 mod video_reference;
 pub(super) mod workshop;
+pub(super) mod workshop_ivory;
 use standards::{STANDARDS, Standard};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

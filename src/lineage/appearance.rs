@@ -209,6 +209,22 @@ fn lacks_fin_accent(pair: &Pair<Option<[u8; 3]>>) -> bool {
     *pair == no_fin_accent()
 }
 
+// Represents the observed colour interaction for these two workshop stocks.
+// It is a game model of their coat, separate from named biological loci.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
+enum WorkshopCoat {
+    IvoryMosaic,
+    BlueMetal,
+}
+
+fn no_workshop_coat() -> Pair<Option<WorkshopCoat>> {
+    Pair::same(None)
+}
+
+fn lacks_workshop_coat(pair: &Pair<Option<WorkshopCoat>>) -> bool {
+    *pair == no_workshop_coat()
+}
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct FinDetails {
     markings: [Locus; 4],
@@ -284,6 +300,8 @@ pub(super) struct Selection {
     crown: [Locus; 1],
     #[serde(default = "empty_markings", skip_serializing_if = "no_markings")]
     tail_spots: [Locus; 1],
+    #[serde(default = "no_workshop_coat", skip_serializing_if = "lacks_workshop_coat")]
+    workshop_coat: Pair<Option<WorkshopCoat>>,
 }
 
 impl Selection {
@@ -297,6 +315,7 @@ impl Selection {
             && self.tail_spots == reference.tail_spots
             && self.extensions == reference.extensions
             && self.surface_patterns == reference.surface_patterns
+            && self.workshop_coat == reference.workshop_coat
     }
 
     pub(super) fn founder(strain: Strain, sex: Sex) -> Self {
@@ -338,6 +357,11 @@ impl Selection {
                 tail_spots: [fixed_marking(SPARSE_TAIL_SPOTS)],
                 extensions: FIN_EXTENSIONS.map(fixed_marking),
                 surface_patterns: SURFACE_PATTERNS.map(fixed_marking),
+                workshop_coat: Pair::same(match strain {
+                    WorkshopIvoryPurpleMosaic => Some(WorkshopCoat::IvoryMosaic),
+                    WorkshopBlueMetalSnakeskin => Some(WorkshopCoat::BlueMetal),
+                    _ => None,
+                }),
                 ..Self::reference(profile.form)
             };
         }
@@ -464,6 +488,7 @@ impl Selection {
             tail_spots: empty_markings(),
             extensions: empty_markings(),
             surface_patterns: empty_markings(),
+            workshop_coat: no_workshop_coat(),
         };
         match strain {
             // Photo 1 identifies the female in the lower part of the group. The
@@ -634,6 +659,13 @@ impl Selection {
                 sire.regional_markings,
                 rng,
             ),
+            workshop_coat: if lacks_workshop_coat(&self.workshop_coat)
+                && lacks_workshop_coat(&sire.workshop_coat)
+            {
+                no_workshop_coat()
+            } else {
+                self.workshop_coat.cross(sire.workshop_coat, rng)
+            },
         }
     }
 
@@ -676,6 +708,7 @@ impl Selection {
             })
             && inherited_locus(self.crown[0], dam.crown[0], sire.crown[0])
             && inherited_locus(self.tail_spots[0], dam.tail_spots[0], sire.tail_spots[0])
+            && self.workshop_coat.inherited(dam.workshop_coat, sire.workshop_coat)
             && (0..FIN_EXTENSIONS.len()).all(|i| inherited_locus(self.extensions[i], dam.extensions[i], sire.extensions[i]))
             && (0..SURFACE_PATTERNS.len()).all(|i| inherited_locus(self.surface_patterns[i], dam.surface_patterns[i], sire.surface_patterns[i]))
             && (0..REGIONAL_MOTIFS.len()).all(|i| {
@@ -754,6 +787,13 @@ impl Selection {
             Some(GrassColour::SmoothBlue) => ornaments |= SHEER_FINS,
             None => {}
         }
+        let workshop_mix = grass.is_none()
+            && self.workshop_coat.has(Some(WorkshopCoat::IvoryMosaic))
+            && self.workshop_coat.has(Some(WorkshopCoat::BlueMetal));
+        if workshop_mix {
+            ornaments &= !(METAL_HEAD | MOSAIC | GOLD_PEDUNCLE);
+            ornaments |= COBRA | FINE_LACE;
+        }
         let backdrop = background.swatch();
         let a = body_pigment(self.body.0, backdrop, sex);
         let b = body_pigment(self.body.1, backdrop, sex);
@@ -775,6 +815,11 @@ impl Selection {
             (None, Pair(Some(a), Some(b))) => Some(mean_rgb(a, b)),
             (None, Pair(Some(a), None) | Pair(None, Some(a))) => Some(mean_rgb(a, accent.unwrap_or(fin))),
             _ => accent,
+        };
+        let (fin, accent) = if workshop_mix {
+            ([216, 214, 188], Some([187, 179, 128]))
+        } else {
+            (fin, accent)
         };
         let contrast = mean(self.contrast);
         let edge_sum = self.edge.0 + self.edge.1;
@@ -806,7 +851,9 @@ impl Selection {
                 paint(rgb)
             }
         };
-        let dorsal = if let Some(colour) = grass {
+        let dorsal = if workshop_mix {
+            Some(paint_fin([191, 196, 186]))
+        } else if let Some(colour) = grass {
             Some(paint(colour.fin_colours().1))
         } else {
             match self.fin_details.dorsal {

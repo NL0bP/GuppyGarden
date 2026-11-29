@@ -10,6 +10,14 @@ impl LineSession {
         ])
     }
 
+    fn study_starting_pair(&self, study: Study) -> Option<[FishId; 2]> {
+        self.book
+            .families
+            .iter()
+            .find(|family| family.study == study && family.branch_of.is_none())
+            .map(|family| family.starting_pair)
+    }
+
     fn child(&self, pair: [FishId; 2], sex: Sex, blond_only: bool) -> Option<FishId> {
         let fits = |id| {
             self.book
@@ -249,6 +257,7 @@ impl LineSession {
                     }
                 });
             }
+            Study::WorkshopIvoryCross => self.workshop_ivory_pairs(ui),
             Study::SilverCross
             | Study::VarTail
             | Study::MoscowCross
@@ -257,12 +266,7 @@ impl LineSession {
                 let initial = match study {
                     Study::VarTail => self.founder_pair(Variegated, Wild),
                     Study::SilverCross => self.founder_pair(SilverA, SilverB),
-                    Study::AustinDumbo | Study::WorkshopCross12 => self
-                        .book
-                        .families
-                        .iter()
-                        .find(|family| family.study == study && family.branch_of.is_none())
-                        .map(|family| family.starting_pair),
+                    Study::AustinDumbo | Study::WorkshopCross12 => self.study_starting_pair(study),
                     _ => self.founder_pair(HalfBlackWhite, MoscowBlack),
                 };
                 let reverse = (study == Study::VarTail)
@@ -332,6 +336,32 @@ impl LineSession {
             }
             _ => {}
         }
+    }
+
+    fn workshop_ivory_pairs(&mut self, ui: &mut Ui) {
+        let initial = self.study_starting_pair(Study::WorkshopIvoryCross);
+        let daughter = initial.and_then(|pair| self.child(pair, Sex::Dam, false));
+        let son = initial.and_then(|pair| self.child(pair, Sex::Sire, false));
+        ui.horizontal_wrapped(|ui| {
+            self.pair_action(
+                ui,
+                tr("Дочь F1 × самец металлической линии"),
+                daughter.zip(initial.map(|pair| pair[1])).map(|(dam, sire)| [dam, sire]),
+            );
+            self.pair_action(
+                ui,
+                tr("Самка айвори × сын F1"),
+                initial.map(|pair| pair[0]).zip(son).map(|(dam, sire)| [dam, sire]),
+            );
+            self.pair_action(
+                ui,
+                tr("Брат × сестра F1"),
+                daughter.zip(son).map(|(dam, sire)| [dam, sire]),
+            );
+            if initial != Some(self.book.family().pair) {
+                self.pair_action(ui, tr("Вернуть исходную пару"), initial);
+            }
+        });
     }
 
     fn blue_grass_pairs(&mut self, ui: &mut Ui) {

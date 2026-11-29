@@ -278,6 +278,20 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [73, 90],
             [29, 22, 23, 43],
         ),
+        WorkshopIvoryPurpleMosaic => model(
+            [[193, 192, 169], [144, 149, 193], [151, 154, 198]],
+            Fan,
+            MOSAIC,
+            [72, 88],
+            [29, 22, 19, 37],
+        ),
+        WorkshopBlueMetalSnakeskin => model(
+            [[132, 150, 138], [57, 111, 201], [94, 151, 216]],
+            Triangle,
+            METAL_HEAD | COBRA | GOLD_PEDUNCLE,
+            [74, 86],
+            [28, 21, 20, 36],
+        ),
         ViennaEmerald => model(
             [[83, 150, 126], [145, 199, 185], [168, 209, 199]],
             Triangle,

@@ -25,6 +25,7 @@ pub enum Study {
     BlueGrass,
     AustinDumbo,
     WorkshopCross12,
+    WorkshopIvoryCross,
 }
 
 impl Study {
@@ -33,6 +34,7 @@ impl Study {
         Self::BlueGrass,
         Self::AustinDumbo,
         Self::WorkshopCross12,
+        Self::WorkshopIvoryCross,
         Self::CarpetSelection,
         Self::SplitDelta,
         Self::FlamencoDelta,
@@ -53,6 +55,7 @@ impl Study {
             Self::BlueGrass => "Селекция Голубой травы",
             Self::AustinDumbo => "Ауткросс Дамбо · от F1 к F2",
             Self::WorkshopCross12 => "Скрещивание №12 · отбор Сильверадо",
+            Self::WorkshopIvoryCross => "Мозаика айвори × металлическая змеиная кожа",
             Self::CarpetSelection => "Ковровый веер",
             Self::SplitDelta => "Две синие ветви",
             Self::FlamencoDelta => "Танцор Фламенко",
@@ -82,6 +85,9 @@ impl Study {
             }
             Self::WorkshopCross12 => {
                 "Получите F1 от тигровой Магнолии и синего Сильверадо. Сравните F2 с возвратной ветвью. Среди самцов сравните яркость синего, рисунок хвоста и тёмную область у его основания."
+            }
+            Self::WorkshopIvoryCross => {
+                "Получите F1 от самки пурпурной мозаики айвори и самца синей металлической змеиной кожи. Сравните рисунок хвоста и металлический блеск головы. Затем попробуйте обе возвратные пары."
             }
             Self::CarpetSelection => {
                 "Сравните дочерей и сыновей от двух ковровых самок. Оставьте потомка с ковровым рисунком и раскрытым качественным хвостом и проверьте его потомство."
@@ -138,6 +144,9 @@ impl Study {
             }
             Self::WorkshopCross12 => {
                 "Guppy Workshop, выпуск №12. Автор сравнил F2 и потомство возвратного скрещивания и выбрал самцов для сохранения племенного материала. Игра использует визуальные приближения исходных линий."
+            }
+            Self::WorkshopIvoryCross => {
+                "Guppy Workshop. Автор решил скрестить две линии, когда у металлической змеиной кожи стали меньше выводки. В выпуске показаны родители, первое поколение и подбор возвратных пар."
             }
             Self::CarpetSelection => {
                 "Ф. М. Полканов, 1970, с. 184. Из шести самок одна дала только ковровых сыновей с узкими ломкими хвостами, другая — нужные веера и около половины ковровых. Форму и качество в игре задаёт количественная модель."
@@ -201,6 +210,7 @@ impl Study {
             Self::BlueGrass => (BlueGrass, BlueGrass),
             Self::AustinDumbo => (DumboMosaic, Zeke(crate::lineage::ZekeLine::DumboPlatinumRedMosaic)),
             Self::WorkshopCross12 => (WorkshopMagnoliaTiger, WorkshopSilveradoBlue),
+            Self::WorkshopIvoryCross => (WorkshopIvoryPurpleMosaic, WorkshopBlueMetalSnakeskin),
             Self::CarpetSelection => (Carpet, BroadFan),
             Self::SplitDelta => (BlueTopaz, BluePlatinum),
             Self::FlamencoDelta => (GreenDelta, Flamenco),
