@@ -179,7 +179,7 @@ fn show_contents(ui: &mut egui::Ui, session: &mut Session, t: f32) {
             (
                 tr("Линия со светлым фоном"),
                 tr("Выбирайте производителей в журнале, чтобы проследить следующие поколения."),
-                help::Tip::BlondSelection,
+                help::Tip::BlondFixed,
             )
         } else if session.journal.carrier_identified() {
             (

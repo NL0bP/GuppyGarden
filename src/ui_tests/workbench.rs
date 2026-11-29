@@ -6,6 +6,8 @@ use rand::{SeedableRng, rngs::StdRng};
 
 #[test]
 fn beginner_pair_tip_links_to_the_lesson_and_the_same_pairs_table_in_both_languages() {
+    use guppy_garden::lineage::{GenotypeSpec, Strain};
+
     for (lang, toggle, lesson, close, square, chance) in [
         (Language::Russian, "Подсказка · Как получить первый выводок?", "Генетика с нуля", "Закрыть справку",
          "Разобрать blond для этой пары", "шанс получить +/+"),
@@ -17,6 +19,11 @@ fn beginner_pair_tip_links_to_the_lesson_and_the_same_pairs_table_in_both_langua
         let mut game = Nursery::open_in(None);
         game.lines.open_tab(crate::lines_ui::Tab::Tank);
         game.language = lang;
+        let book = &mut game.lines.book;
+        let mut dam = GenotypeSpec::from_strain(Strain::Wild, Sex::Dam);
+        dam.blond = [false, true];
+        let dam = book.create_founder("Test dam", dam.build().unwrap()).unwrap();
+        book.select(dam).unwrap();
         let saved = serde_json::to_value(&game.lines.book).unwrap();
         let click = |game: &mut Nursery, label| click_with(&ctx, game, label, render_app);
         let visible = |game: &mut Nursery, part: &str| {

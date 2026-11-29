@@ -597,15 +597,21 @@ impl LineSession {
 
     fn pair_example(&mut self, ui: &mut Ui) {
         let dam = self.book.family().pair[0];
+        let mut show_blond = false;
         match self.book.planned_father() {
             Some(Parentage::Known(sire)) => {
                 let [mother, father] = [dam, sire].map(|id| self.book.fish(id).expect("recorded parent").genome.blond_locus());
                 let [ordinary, carriers, blond] = mother.odds(father).map(|n| n * 25);
-                ui.label(guppy_garden::localized_format!(
-                    "{} × {}. Для каждого малька этой пары шанс получить +/+ равен {ordinary}%, одну скрытую копию b — {carriers}%, а светлый фон b/b — {blond}%.",
-                    "{} × {}. Each fry of this pair has a {ordinary}% chance of +/+, a {carriers}% chance of carrying one hidden b, and a {blond}% chance of a blond b/b base.",
-                    self.book.name(dam), self.book.name(sire)
-                ));
+                show_blond = ordinary < 100;
+                let pair = format!("{} × {}", self.book.name(dam), self.book.name(sire));
+                if show_blond {
+                    ui.label(guppy_garden::localized_format!(
+                        "{pair}. Для каждого малька этой пары шанс получить +/+ равен {ordinary}%, одну скрытую копию b — {carriers}%, а светлый фон b/b — {blond}%.",
+                        "{pair}. Each fry of this pair has a {ordinary}% chance of +/+, a {carriers}% chance of carrying one hidden b, and a {blond}% chance of a blond b/b base."
+                    ));
+                } else {
+                    ui.label(pair);
+                }
             }
             Some(Parentage::Candidates(_)) => {
                 ui.label(tr("В выводке возможны два отца. Каждый расчёт показывает результат при указанном отце."));
@@ -615,8 +621,18 @@ impl LineSession {
                 return;
             }
         }
-        if ui.link(tr("Разобрать blond для этой пары")).clicked() {
-            self.punnett_view = punnett::PunnettView::default();
+        let link = if show_blond {
+            tr("Разобрать blond для этой пары")
+        } else {
+            guppy_garden::localization::pick("Открыть таблицу для этой пары", "Open the table for this pair")
+        };
+        if ui.link(link).clicked() {
+            if show_blond {
+                self.punnett_view = punnett::PunnettView::default();
+            } else {
+                self.punnett_view.select_current();
+                self.punnett_view.prefer_study(self.book.family().study);
+            }
             self.tab = Tab::Mendel;
         }
     }

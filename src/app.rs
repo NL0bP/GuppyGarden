@@ -272,6 +272,13 @@ impl Nursery {
     }
 
     fn toolbar(&mut self, ui: &mut Ui) {
+        use ToolbarAction::*;
+        enum ToolbarAction {
+            ShowTab(Tab),
+            ShowExperiments,
+            ShowHelp,
+        }
+
         let lines = self.page == Page::Lines;
         self.history.header(ui, |ui| {
             ui.label(RichText::new(tr("Питомник гуппи")).size(30.).strong());
@@ -280,30 +287,93 @@ impl Nursery {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            for (tab, title, hint) in [
-                (Some(Tab::Tank), "Скрещивание", "Подберите самку и самца и получите их потомство."),
-                (Some(Tab::Selection), "Отбор", "Найдите рыбу по внешности или скрытому гену и сравните двух производителей."),
-                (Some(Tab::Mendel), "Таблица Менделя", "Узнайте шансы до скрещивания или сравните прогноз с записанным выводком."),
-                (None, "Опыты", "Выберите учебный опыт или начните работу с одной из готовых семей."),
-                (Some(Tab::Families), "Семьи", "Создайте ветвь, чтобы испытать другую пару и продолжить обе линии."),
-                (Some(Tab::Journal), "Журнал", "Вернитесь к конкретному выводку, его родителям и результатам."),
-                (Some(Tab::Guide), "Атлас", "Сравните внешний вид и названия гуппи, найдите стандарт хвоста или возьмите рыбу в пару."),
-            ] {
-                let selected = match tab {
-                    Some(tab) => lines && self.lines.tab_selected(tab),
-                    None => !lines,
-                };
-                if ui.selectable_label(selected, tr(title)).on_hover_text(tr(hint)).clicked() {
-                    if let Some(tab) = tab {
-                        self.open_page(Page::Lines);
-                        self.lines.open_tab(tab);
+            const GROUP_GAP: f32 = 20.;
+            let groups: [&[_]; 3] = [
+                &[
+                    (ShowTab(Tab::Tank), "Скрещивание", "Подберите самку и самца и получите их потомство."),
+                    (ShowTab(Tab::Selection), "Отбор", "Найдите рыбу по внешности или скрытому гену и сравните двух производителей."),
+                    (ShowTab(Tab::Mendel), "Таблица Менделя", "Узнайте шансы до скрещивания или сравните прогноз с записанным выводком."),
+                    (ShowExperiments, "Опыты", "Выберите учебный опыт или начните работу с одной из готовых семей."),
+                ],
+                &[
+                    (ShowTab(Tab::Families), "Семьи", "Создайте ветвь, чтобы испытать другую пару и продолжить обе линии."),
+                    (ShowTab(Tab::Journal), "Журнал", "Вернитесь к конкретному выводку, его родителям и результатам."),
+                ],
+                &[
+                    (ShowTab(Tab::Guide), "Атлас", "Сравните внешний вид и названия гуппи, найдите стандарт хвоста или возьмите рыбу в пару."),
+                    (ShowHelp, "Помощь", "Справка по открытому разделу (F1)"),
+                ],
+            ];
+            let font = egui::TextStyle::Button.resolve(ui.style());
+            let button_padding = 2. * ui.spacing().button_padding.x;
+            let item_gap = ui.spacing().item_spacing.x;
+            for (index, group) in groups.into_iter().enumerate() {
+                if index != 0 {
+                    let group_width = group.iter().map(|&(_, title, _)| {
+                        let text = ui.painter().layout_no_wrap(tr(title).into(), font.clone(), Color32::WHITE);
+                        text.size().x.ceil() + button_padding
+                    }).sum::<f32>() + item_gap * (group.len() - 1) as f32;
+                    if ui.available_size_before_wrap().x < group_width + GROUP_GAP {
+                        ui.end_row();
                     } else {
-                        self.open_page(Page::Experiments(None));
+                        ui.add_space(GROUP_GAP);
+                    }
+                }
+                for (action, title, hint) in group {
+                    let title = tr(title);
+                    let hint = tr(hint);
+                    let button = match *action {
+                        ShowTab(tab) => ui
+                            .add(
+                                egui::Button::selectable(
+                                    lines && self.lines.tab_selected(tab),
+                                    title,
+                                )
+                                .frame(true)
+                                .frame_when_inactive(true),
+                            )
+                            .on_hover_text(hint),
+                        ShowExperiments => ui
+                            .add(
+                                egui::Button::selectable(!lines, title)
+                                    .frame(true)
+                                    .frame_when_inactive(true),
+                            )
+                            .on_hover_text(hint),
+                        ShowHelp => ui.button(title).on_hover_text(hint),
+                    };
+                    if !button.clicked() {
+                        continue;
+                    }
+                    match *action {
+                        ShowTab(tab) => {
+                            self.open_page(Page::Lines);
+                            self.lines.open_tab(tab);
+                        }
+                        ShowExperiments => self.open_page(Page::Experiments(None)),
+                        ShowHelp => self.open_help(),
                     }
                 }
             }
-            if ui.button(tr("Помощь")).on_hover_text(tr("Справка по открытому разделу (F1)")).clicked() {
-                self.open_help();
+            let reset_width = ui
+                .painter()
+                .layout_no_wrap(
+                    tr("Начать заново").into(),
+                    font,
+                    Color32::WHITE,
+                )
+                .size()
+                .x
+                .ceil()
+                + button_padding;
+            let available = ui.available_size_before_wrap().x;
+            if available < reset_width + GROUP_GAP + item_gap {
+                ui.end_row();
+                ui.add_space(
+                    (ui.available_size_before_wrap().x - reset_width - item_gap).max(0.),
+                );
+            } else {
+                ui.add_space(available - reset_width - item_gap);
             }
             if ui.add_enabled(self.writer.is_some(), egui::Button::new(tr("Начать заново")))
                 .on_disabled_hover_text(tr("Сброс доступен в окне или вкладке с правом записи."))

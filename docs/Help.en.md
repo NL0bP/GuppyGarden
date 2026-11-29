@@ -99,7 +99,7 @@ For blond you can calculate the chance of the visible trait from the parents' al
 <!-- tip:parents -->
 ### How do I get my first brood?
 
-On Breeding, look below the tank for the names of the selected female and male. You can start with your current pair. To follow the worked example, open Experiments and choose Gulf Stream.
+Choose a female and a male below the tank. Inspect opens a fish card. Any suggested pairs or steps for your experiment appear below the cross button.
 
 Under Mating conditions and forecast, choose Controlled pair. Next to the cross button, pick a brood size such as 12 fry. Click Cross this pair.
 
@@ -150,7 +150,7 @@ Body length excludes the tail and is shown in millimeters. Body depth and dorsal
 <!-- tip:brood -->
 ### How do I choose a fish and check its brood against the forecast?
 
-In Entire brood, look for a fish with the trait you want. Click its name to check its sex, measurements and parents. Keep in pair puts it in the breeding slot for its sex.
+Click a fish’s name to check its sex, measurements and parents. At the Adults stage, Keep in pair puts it in the breeding slot for its sex. Entire brood opens a separate view of the same fish.
 
 From its birth record, open Brood table and pick a trait. Compare Expected proportions with Observed offspring, which counts every fish in that brood.
 
@@ -170,13 +170,17 @@ With two possible fathers, each forecast assumes the named candidate is the fath
 In the M/G/E/X formula, ? means a copy is unknown. Storozhev's table names 16 base colors with matching copies at all four loci. Many mixed combinations have no color name in the table. The separate X/Y controls show where the sex-linked factors can occur. For the Green Variegated lines, the game also allows a rare exchange of Var between the father's X and Y, about 1.9%.
 
 <!-- tip:genotype -->
-### How can a male with a plain dorsal fin have a spotted son?
+### How do I check what an allele changes?
 
-In Hidden maculatus Spot, breed the starting pair to get a son. Choose F1 son × blond female and cross them. When this pair has a blond son, open his card and choose Show this fish's genotype.
+Use Load strain or copy a female or male from the current pair. Change one allele copy and compare the adult portrait and description. For example, the blond base is hidden in +/b and visible in b/b.
 
-Look for maculatus+ on his Y and b/b at the blond locus. He inherited the spot factor, but his blond base masks the dark spot on his dorsal fin.
+Copy appearance only changes coat, shape and body proportions while keeping the chosen alleles. Create and pair saves a separate founder with a new number.
 
-Choose Blond son × wild-type female and cross the pair. Every son gets his father's Y and a + from his +/+ mother. The spot shows on the sons' +/b base. Daughters receive their father's X.
+### How a blond base masks a dorsal spot
+
+In Hidden maculatus Spot, breed the starting pair to get a son. Use F1 son × blond female and cross the pair. When a blond son is born, open Show this fish's genotype on his card. He carries maculatus+ on his Y and the b/b base masks the dark spot.
+
+Choose Blond son × wild-type female and cross the pair. The sons receive their father's Y and a + from their +/+ mother. The spot shows on their +/b base. Daughters receive their father's X.
 
 <!-- help:selection -->
 ## Finding and comparing breeders
@@ -190,9 +194,9 @@ Click Compare beside two fish to see traits and genotypes side by side. Replace 
 <!-- tip:selection -->
 ### How do I select for a pattern and a fin shape together?
 
-In Snakeskin Fan, look at males with the snakeskin pattern first. Some have narrower tails than others. For a broad, strong tail, set Minimum opening to 75° and Minimum strength to 60.
+Choose a source of fish and set your filters. Use Minimum opening and Minimum strength to look for a broad, strong tail. If there are no candidates, relax the filters or choose another brood.
 
-Click Compare on two candidates. Check the pattern, opening and strength separately, then use Choose for pair on the male you prefer. In his next brood, look for sons that meet the same criteria.
+Click Compare on two candidates. Check the pattern, opening and strength separately, then use Choose for pair on the fish you prefer. Look for the same traits in its offspring.
 
 <!-- help:mendel -->
 ## Mendel table and observed results
@@ -228,7 +232,7 @@ Use the show-class filter when looking for breeders, or add a male or female of 
 <!-- tip:standards -->
 ### How do I compare tails on fish of different sizes?
 
-On a fish card, open Compare with show standard and select a class. Divide tail length by body length, measured without the tail. A 15 mm tail on a 30 mm body and a 12 mm tail on a 24 mm body both measure 50%.
+Select a show class for this fish. The relative tail length is measured against the body length without the tail. A 15 mm tail on a 30 mm body and a 12 mm tail on a 24 mm body both measure 50%.
 
 Next compare the opening angle and the rear edge. A triangle tail has a straight rear edge, while a fan tail has a convex one. Two tails of the same relative length can belong to different classes.
 
@@ -293,6 +297,11 @@ Open All offspring and select a blond female. Open the list again and select a b
 
 Cross the blond pair. Both parents are b/b in this experiment, so each passes a b copy to every fry. Check the new entry in the brood journal. Every fry should have a blond base.
 
+<!-- tip:blond-fixed -->
+### How do I continue breeding the blond line?
+
+Open All offspring and choose a blond female and male from the next generation. Check the parent numbers and blond counts in the brood journal. Crossing two blond b/b fish keeps the blond base in their offspring.
+
 <!-- help:blue-grass -->
 ## Breeding Blue Grass guppies
 
@@ -354,7 +363,7 @@ The 8 guppy strains and Popular guppies sections use two videos from the DANIO Y
 
 In **Guppies from Shorts**, choose a chart and its original English caption. The stock name, notes and portraits appear underneath. Click **Use strain** and select a female or male. Both charts lead to the same Purple Mosaic stock. Look beneath the body on Ribbon fish and along the free edge of the tail on Swallow fish.
 
-In **Guppies from Shorts → Top 5 guppies**, choose any of the five numbered fish. The video link opens its shot in The Yagami’s clip. **Use strain** opens breeder selection. The Full Black entry uses Black Moscow as an example of a solid dark phenotype.
+In **Guppies from Shorts → Top 5 guppies**, choose a fish from the list or use **Back** and **Next**. The video link opens its shot in The Yagami’s clip. **Use strain** opens breeder selection. The Full Black entry uses Black Moscow as an example of a solid dark phenotype.
 
 In **Guppies from Shorts → Ariyan Aquatic World**, choose one of the 23 French captions in chart order. The game shows the stock name, its description and a breeding pair. For example, *Double épée doré* opens Golden Double Sword. Select **Use strain** and choose a male or female for your family. The matches follow the males’ visible traits. The chart gives no pedigrees or crossing records.
 
@@ -377,28 +386,81 @@ In Aqua Paradise, four fish from the short swim together. Click the water to fee
 Click **Replay motion from the clip · 10 s** to see the game models follow the four filmed paths. Watch the gold guppy around the two-second mark. Its head has turned while the broad tail is still following the body around. Snout, tail base and trailing-edge positions were reconstructed from frames. The game animates fine strokes and fins hidden from the camera. Free swimming resumes after ten seconds. Click the water at any time to end the replay and feed the fish.
 
 <!-- tip:atlas -->
-### What can a photograph tell me about inheritance?
+### How do I find and inspect a photo?
 
-In Flamenco Dancer, find photos 015 and 016. One tail shows red streaks between its rays, the other curved dark bands. Under Pedigrees you can find the two strains Tomoko Young started with.
-
-Young published two examples without giving their generation or brood size. The photos let you study the patterns. To estimate how often a pattern appeared, you would need counts from a whole brood. For your own families, use Journal.
+Choose an album in Section. Browse with Back, Next or the thumbnails. Select Enlarge to see details and read the caption for the source and any known breeding stage. Use strain appears when the photo identifies a stock available in the game.
 
 <!-- tip:video-strains -->
 ### How do I add one of the eight strains to my pair?
 
-Choose a strain and compare its female and male portraits. Look for the two elongated tail rays on Blue Scissortail, for example. Click Use strain, then Use female or Use male. The new breeder appears in Breeding alongside the other parent in your pair.
+Choose a strain, open Video excerpt and compare it with the female and male portraits. Select Use strain, then Use female or Use male. This replaces the breeder of that sex in your pair.
 
 <!-- tip:popular-guppies -->
-### Where can I check hybrid ancestry and albinism?
+### How do I compare popular strains?
 
-Cross an Endler's guppy with a common guppy and open one of their offspring's cards. The card shows its hybrid ancestry. For albinism, choose White Albino, open Mendel table and select Albinism. An a/a fish has red eyes. An A/a fish carries one a copy and can pass it on to its offspring.
+Use Back and Next to browse. Compare body and fin colours in the still and the game portraits. To check inheritance for your own pair, use the strain and open Mendel table. For White Albino, use the Albinism marker.
 
 <!-- tip:strain-names -->
 ### How do I find the same strain under a different name?
 
-Search for HB Red Mosaic, «Испанцы» or HB Old Fashion. All three names lead to the same row in the European, Russian and Asian comparison. Select the row to see the pair and click Use strain to choose a breeder. A dash marks a region for which the video gives no separate name.
+Choose a group or search for a name you know. Compare the European, Russian and Asian names on the card. A dash marks a region for which the video gives no separate name.
 
-For Red Lutino, choose Lutino in the Mendel table and check the L and l copies. White Albino and other albino strains have red eyes associated with a separate locus, Albinism.
+<!-- tip:moscow-collection -->
+### How do I use the Berlin guppy tank?
+
+The tank at the top shows Berlin guppies. Click the water to feed them brine shrimp. Use Strain from the video below the tank to inspect another strain and open its clip.
+
+Fullscreen aquarium shows your selected strain. Screensaver cycles through all 17 strains. Move the pointer to the top edge to reveal the toolbar during playback.
+
+<!-- tip:aqua-paradise -->
+### How do I replay the fish movements from the clip?
+
+Select Replay motion from the clip · 10 s to see the game models follow the filmed paths. Clicking the water ends the replay and feeds the fish brine shrimp. Choose one of the four strains below the tank to see its still and portraits.
+
+<!-- tip:shorts-charts -->
+### How do I find a fish from a chart or a short clip?
+
+Choose a chart or Top 5 guppies, then select a label from the list. The game name, description and portraits appear below. Chart entries link to the original chart. Top 5 entries open the clip for the selected fish.
+
+<!-- tip:dat-guppy -->
+### How do I find a strain by its MS number?
+
+Open the list and type the number, original caption or strain name. Watch in the video opens the excerpt for the selected entry. MS65 shows a mixed group. Choose one of MS1–MS59 to add a breeder to your pair.
+
+<!-- tip:zeke -->
+### How do I filter the Zeke’s Guppy strains?
+
+Choose a group or search by name. Back and Next browse the matches. The time link opens the original chart, and Use strain lets you choose a game breeder.
+
+<!-- tip:fish-ua -->
+### How do I compare a strain chart with live fish?
+
+Under Strain charts, choose a group and a specimen. Under Fish in the planted tank, choose an episode. The time link plays the clip, and Female and Male switch the sex of the game portrait.
+
+<!-- tip:workshop -->
+### How do I follow a Guppy Workshop cross?
+
+Choose a cross or a report. Clip labels tell you where to see the parents, offspring and later selection. Find a playable cross by name in Experiments. Check your game forecast against the breeder’s observations on the atlas card.
+
+<!-- tip:show-library -->
+### How do I open a magazine or show report?
+
+Choose Magazines or Competitions, then select a title. Open publication shows the selected material. For WGCV-2024, use Open results and clips. Inspect your pair before a show uses the breeders selected in Breeding.
+
+<!-- tip:pedigrees -->
+### How do I read the pedigree of a strain?
+
+Choose an experiment in the History list and follow the founder stocks and offspring used in the next pairing. Where available, Open photos and diagrams takes you to the records for that case. Check the source for any stated sample size.
+
+<!-- tip:tail-forms -->
+### How do I compare show tail forms?
+
+Choose a class and compare its outline, opening angle and rear edge. Tail length is measured relative to the body without the tail. To assess your own fish, open Compare with show standard on its card.
+
+<!-- tip:archive -->
+### Where do I find the source of an archive entry?
+
+Choose an item in the Collection list and read its source notes. If the entry offers photos or diagrams, its button opens the related photo atlas album.
 
 <!-- help:glossary -->
 ## Glossary

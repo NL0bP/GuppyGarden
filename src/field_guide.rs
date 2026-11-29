@@ -177,6 +177,29 @@ pub(super) enum Topic {
     Sources,
 }
 
+impl Topic {
+    fn tip(self) -> crate::help::Tip {
+        use crate::help::Tip;
+        match self {
+            Self::Photos => Tip::Photos,
+            Self::VideoStrains => Tip::VideoStrains,
+            Self::Popular => Tip::PopularGuppies,
+            Self::AquaParadise => Tip::AquaParadise,
+            Self::MoscowCollection => Tip::MoscowCollection,
+            Self::ShortsCharts => Tip::ShortsCharts,
+            Self::DatGuppy => Tip::DatGuppy,
+            Self::Zeke => Tip::Zeke,
+            Self::FishUa => Tip::FishUa,
+            Self::Workshop => Tip::Workshop,
+            Self::ShowLibrary => Tip::ShowLibrary,
+            Self::RegionalNames => Tip::StrainNames,
+            Self::Pedigrees => Tip::Pedigrees,
+            Self::Standards => Tip::TailForms,
+            Self::Sources => Tip::Archive,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct GuidePage {
     pub(super) topic: Topic,
@@ -224,15 +247,7 @@ pub(super) fn show(ui: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
         }
     });
     ui.separator();
-    use crate::help::Tip;
-    match page.topic {
-        Topic::VideoStrains => Tip::VideoStrains,
-        Topic::Popular => Tip::PopularGuppies,
-        Topic::RegionalNames => Tip::StrainNames,
-        Topic::Standards => Tip::Standards,
-        _ => Tip::Atlas,
-    }
-    .show(ui);
+    page.topic.tip().show(ui);
     match page.topic {
         Topic::Photos => return page.gallery.show(ui),
         Topic::VideoStrains => return video_strains::show(ui, &mut page.video_strain),

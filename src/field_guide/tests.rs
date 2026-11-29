@@ -57,6 +57,51 @@ fn has_text(output: &FullOutput, part: &str) -> bool {
 }
 
 #[test]
+fn atlas_tip_follows_the_active_tab_in_both_languages() {
+    use guppy_garden::localization::{Language, with_language};
+
+    for (language, aquarium_tip, aquarium_answer, atlas_tab, photo_tip, photo_answer) in [
+        (
+            Language::Russian,
+            "Подсказка · Как пользоваться аквариумом берлинцев?",
+            "В аквариуме сверху плавают берлинцы.",
+            "Фотоатлас",
+            "Подсказка · Как найти и рассмотреть снимок?",
+            "Выберите альбом в поле",
+        ),
+        (
+            Language::English,
+            "Tip · How do I use the Berlin guppy tank?",
+            "The tank at the top shows Berlin guppies.",
+            "Photo atlas",
+            "Tip · How do I find and inspect a photo?",
+            "Choose an album in Section.",
+        ),
+    ] {
+        with_language(language, || {
+            let ctx = egui::Context::default();
+            let mut page = GuidePage { topic: Topic::MoscowCollection, ..Default::default() };
+            let mut draw = |ui: &mut egui::Ui| { show(ui, &mut page); };
+            let aquarium = frame(&ctx, Vec::new(), &mut draw);
+            assert!(has_text(&aquarium, aquarium_tip));
+            assert!(!has_text(&aquarium, photo_tip));
+            assert!(!has_text(&aquarium, aquarium_answer));
+
+            click(&ctx, aquarium_tip, &mut draw);
+            let opened = frame(&ctx, Vec::new(), &mut draw);
+            assert!(has_text(&opened, aquarium_answer));
+
+            click(&ctx, atlas_tab, &mut draw);
+            let photos = frame(&ctx, Vec::new(), &mut draw);
+            assert!(has_text(&photos, photo_tip));
+            assert!(!has_text(&photos, aquarium_tip));
+            assert!(!has_text(&photos, aquarium_answer));
+            assert!(!has_text(&photos, photo_answer));
+        });
+    }
+}
+
+#[test]
 fn atlas_portraits_keep_the_endler_smaller_at_the_same_zoom() {
     let sex = Sex::Sire;
     let endler = Genome::founder(Strain::Endler, sex).appearance(sex);

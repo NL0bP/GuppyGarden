@@ -76,3 +76,14 @@ fn parent_forecast_switches_language_without_changing_the_pair() {
         });
     }
 }
+
+#[test]
+fn parent_tip_offers_the_pair_table_when_blond_does_not_segregate() {
+    let mut session = LineSession::load(None, true);
+    session.book.open_study(Study::WorkshopCross1);
+    with_language(Language::English, || {
+        let text = labels(|ui| session.pair_example(ui));
+        assert!(text.iter().any(|line| line == "Open the table for this pair"));
+        assert!(text.iter().all(|line| !line.contains("blond")));
+    });
+}

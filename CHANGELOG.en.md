@@ -2,6 +2,23 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 48
+
+- Right-aligned the **Start a new nursery** button in the main menu. It moves to a new row when space is limited.
+
+## Build 47
+
+- Styled every main menu section as a button with a consistent background. The selected section remains highlighted in blue.
+
+## Build 46
+
+- Added spacing between related groups in the main menu and separated the reset button from navigation.
+
+## Build 45
+
+- All 15 atlas tabs have tips for their own material and controls. Tip links open the corresponding section of the manual.
+- Updated tips for breeding, selection and the genotype editor. The Blond experiment changes its tip when the blond line is established. The breeding pair tip explains blond when either parent can pass on b.
+
 ## Build 44
 
 - Added C1, Half Black Red Rose × Silverado Red. Select an F2 male to produce F3 or backcross to Red Rose.
