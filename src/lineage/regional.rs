@@ -292,6 +292,27 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [74, 86],
             [28, 21, 20, 36],
         ),
+        WorkshopViennaRoundtail => model(
+            [[150, 149, 110], [197, 153, 74], [174, 145, 99]],
+            Round,
+            FIN_SPOTS | BOLD_RAYS,
+            [42, 64],
+            [25, 20, 17, 34],
+        ),
+        WorkshopYellowSaddleback => model(
+            [[169, 174, 98], [226, 190, 66], [199, 172, 89]],
+            Lyre,
+            HALF_BLACK | BOLD_RAYS,
+            [61, 53],
+            [25, 20, 16, 32],
+        ),
+        WorkshopElTigre => model(
+            [[159, 185, 91], [151, 164, 99], [151, 162, 112]],
+            Round,
+            WILD_PATCHES | PEARL | SHEER_FINS,
+            [32, 57],
+            [23, 18, 14, 26],
+        ),
         ViennaEmerald => model(
             [[83, 150, 126], [145, 199, 185], [168, 209, 199]],
             Triangle,

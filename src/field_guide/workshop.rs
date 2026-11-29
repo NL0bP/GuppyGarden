@@ -3,8 +3,9 @@ use super::{take_line, video_strains};
 use crate::{egui::Ui, fish_art::BroodAge};
 use guppy_garden::{
     Sex,
+    breeding_room::Study,
     lineage::{Genome, Strain},
-    localization::pick,
+    localization::{pick, text as tr},
 };
 
 const SERIES: &str = "QjwrDgZNge0";
@@ -20,6 +21,9 @@ pub(super) fn show(ui: &mut Ui, selected: &mut usize) -> Option<Strain> {
         pick("Скрещивание №12", "Cross 12"),
         pick("Красная роза альбинос", "Albino Red Rose"),
         super::workshop_ivory::title(),
+        tr(Study::WorkshopCross11.label()),
+        tr(Study::WorkshopCross16.label()),
+        tr(Study::WorkshopCross15.label()),
     ];
     crate::navigation::picker(ui, SERIES, selected, entries.len(), |i| entries[i]);
     ui.heading(entries[*selected]);
@@ -79,7 +83,10 @@ pub(super) fn show(ui: &mut Ui, selected: &mut usize) -> Option<Strain> {
             });
             take_line(ui, strain)
         }
-        _ => super::workshop_ivory::show(ui),
+        3 => super::workshop_ivory::show(ui),
+        4 => super::workshop_update14::show(ui, Study::WorkshopCross11),
+        5 => super::workshop_update14::show(ui, Study::WorkshopCross16),
+        _ => super::workshop_update14::show(ui, Study::WorkshopCross15),
     }
 }
 

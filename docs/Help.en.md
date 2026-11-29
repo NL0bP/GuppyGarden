@@ -38,6 +38,7 @@ On Breeding, open How the source describes the experiment. It tells you whether 
 - In **Dumbo outcross · from F1 to F2**, cross the starting pair and inspect the adult offspring’s pectoral fins and tails. **F1 brother × sister** selects siblings from the starting pair. You can also choose siblings yourself. Cross them and compare both generations in **Journal**. Open **How the source describes the experiment** for the Austin Guppies clips and the breeder’s observations, including the counts of deformities. The game uses representative stocks and does not simulate deformity rates in this experiment.
 - In **Cross 12 · Silverado selection**, cross the starting pair to produce F1. **F1 brother × sister** selects an F2 pair. **Magnolia female × F1 son** selects a backcross pair for the game. Raise a brood from each pair and compare the blue colour, tail pattern and dark patch near the tail base in **Journal**. The source section includes the second selection at 15:22.
 - In **Ivory Mosaic × Metal Snakeskin**, produce F1 and compare its tail pattern and metallic sheen with the parents. Choose **F1 daughter × metal-line male** to backcross to the metal line or **Ivory female × F1 son** to backcross to Ivory. **F1 brother × sister** selects an F2 pair. The episode gives no offspring results for these pairs, so the game uses its teaching model.
+- Guppy Workshop Update #14 adds C11, C16 and C15. In C11, produce F1 and select **F1 daughter × Vienna · BC1**. Once BC1 is born, you can select siblings or backcross to Vienna again. In C16, produce C7 first, select **C7 daughter × Vienna male** and cross the pair again. In C15, produce F1 and compare F2 with both backcrosses. Use **Journal** to compare broods by their parents.
 - Two Blue Branches compares the same F1 sire with two different strains. Flamenco Dancer compares tail patterns with two examples in the photo atlas.
 - Pearl on Three Bases compares one overlay on lemon, gold and gray bases.
 - Raspberry Through a Daughter, Hidden maculatus Spot and Var variegated tail illustrate sex-linked traits. Compare daughters and sons separately.
@@ -330,6 +331,8 @@ Cancel closes the confirmation and returns to your nursery. In the browser, the 
 ## Guppy atlas, strain names and sources
 
 In **Atlas → Guppy Workshop**, compare video stills and game models for Purple Dragon, Albino Red Rose fry at five weeks and the founder lines of Cross 12. **Ivory Mosaic × Metal Snakeskin** compares an F1 male with a video still and offers both parent stocks for breeding. The clips are available offline.
+
+Open C11, C16 or C15 for Guppy Workshop Update #14. C11 shows the backcross group at 6:49. C16 traces the three founder lines. C15 shows the green sheen of F1 males and the first backcross pairing. The buttons below the models add founders to your family.
 
 Photo atlas contains curated photographs, sketches, tables, aquarium equipment and planted tanks. Select an album, browse the images and use Enlarge to see detail. Where a photo corresponds to a playable strain, Use strain lets you add a breeder.
 

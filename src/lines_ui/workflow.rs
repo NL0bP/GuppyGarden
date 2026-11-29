@@ -257,7 +257,20 @@ impl LineSession {
                     }
                 });
             }
-            Study::WorkshopIvoryCross => self.workshop_ivory_pairs(ui),
+            Study::WorkshopIvoryCross => self.workshop_reciprocal_pairs(
+                ui,
+                study,
+                tr("Дочь F1 × самец металлической линии"),
+                tr("Самка айвори × сын F1"),
+            ),
+            Study::WorkshopCross11 => self.workshop_cross11_pairs(ui),
+            Study::WorkshopCross15 => self.workshop_reciprocal_pairs(
+                ui,
+                study,
+                tr("Дочь F1 × самец El Tigre"),
+                tr("Самка Сильверадо × сын F1"),
+            ),
+            Study::WorkshopCross16 => self.workshop_cross16_pairs(ui),
             Study::SilverCross
             | Study::VarTail
             | Study::MoscowCross
@@ -338,19 +351,25 @@ impl LineSession {
         }
     }
 
-    fn workshop_ivory_pairs(&mut self, ui: &mut Ui) {
-        let initial = self.study_starting_pair(Study::WorkshopIvoryCross);
+    fn workshop_reciprocal_pairs(
+        &mut self,
+        ui: &mut Ui,
+        study: Study,
+        to_sire_label: &str,
+        to_dam_label: &str,
+    ) {
+        let initial = self.study_starting_pair(study);
         let daughter = initial.and_then(|pair| self.child(pair, Sex::Dam, false));
         let son = initial.and_then(|pair| self.child(pair, Sex::Sire, false));
         ui.horizontal_wrapped(|ui| {
             self.pair_action(
                 ui,
-                tr("Дочь F1 × самец металлической линии"),
+                to_sire_label,
                 daughter.zip(initial.map(|pair| pair[1])).map(|(dam, sire)| [dam, sire]),
             );
             self.pair_action(
                 ui,
-                tr("Самка айвори × сын F1"),
+                to_dam_label,
                 initial.map(|pair| pair[0]).zip(son).map(|(dam, sire)| [dam, sire]),
             );
             self.pair_action(
@@ -360,6 +379,68 @@ impl LineSession {
             );
             if initial != Some(self.book.family().pair) {
                 self.pair_action(ui, tr("Вернуть исходную пару"), initial);
+            }
+        });
+    }
+
+    fn workshop_cross11_pairs(&mut self, ui: &mut Ui) {
+        let study = Study::WorkshopCross11;
+        let Some(initial) = self.study_starting_pair(study) else {
+            return;
+        };
+        let vienna = initial[1];
+        let daughter = self.child(initial, Sex::Dam, false);
+        let first_backcross = |brood: &Litter| {
+            let dam_birth = self.book.birth(brood.dam)?;
+            (brood.father == Parentage::Known(vienna)
+                && self.book.families[brood.family].study == study
+                && dam_birth.dam == initial[0]
+                && dam_birth.father == Parentage::Known(vienna)
+                && self.book.families[dam_birth.family].study == study)
+                .then_some([brood.dam, vienna])
+        };
+        let selected = self.book.family().pair;
+        let branch = selected
+            .into_iter()
+            .filter_map(|id| self.book.birth(id))
+            .find_map(first_backcross)
+            .or_else(|| self.book.broods.iter().rev().find_map(first_backcross));
+        let bc_daughter = branch.and_then(|pair| self.child(pair, Sex::Dam, false));
+        let bc_son = branch.and_then(|pair| self.child(pair, Sex::Sire, false));
+        ui.horizontal_wrapped(|ui| {
+            self.pair_action(
+                ui,
+                tr("Дочь F1 × Vienna · BC1"),
+                daughter.map(|id| [id, vienna]),
+            );
+            self.pair_action(
+                ui,
+                tr("Дочь BC1 × Vienna · BC2"),
+                bc_daughter.map(|id| [id, vienna]),
+            );
+            self.pair_action(
+                ui,
+                tr("Брат × сестра BC1"),
+                bc_daughter.zip(bc_son).map(|(dam, sire)| [dam, sire]),
+            );
+            if selected != initial {
+                self.pair_action(ui, tr("Вернуть исходную пару"), Some(initial));
+            }
+        });
+    }
+
+    fn workshop_cross16_pairs(&mut self, ui: &mut Ui) {
+        let initial = self.study_starting_pair(Study::WorkshopCross16);
+        let c16 = initial.and_then(|pair| {
+            Some([
+                self.child(pair, Sex::Dam, false)?,
+                self.book.founders(Origin::Stock(Strain::WorkshopViennaRoundtail), Sex::Sire)?,
+            ])
+        });
+        ui.horizontal_wrapped(|ui| {
+            self.pair_action(ui, tr("Дочь C7 × самец Vienna"), c16);
+            if initial != Some(self.book.family().pair) {
+                self.pair_action(ui, tr("Вернуть пару C7"), initial);
             }
         });
     }

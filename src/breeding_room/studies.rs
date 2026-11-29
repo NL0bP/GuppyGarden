@@ -26,6 +26,9 @@ pub enum Study {
     AustinDumbo,
     WorkshopCross12,
     WorkshopIvoryCross,
+    WorkshopCross11,
+    WorkshopCross15,
+    WorkshopCross16,
 }
 
 impl Study {
@@ -35,6 +38,9 @@ impl Study {
         Self::AustinDumbo,
         Self::WorkshopCross12,
         Self::WorkshopIvoryCross,
+        Self::WorkshopCross11,
+        Self::WorkshopCross16,
+        Self::WorkshopCross15,
         Self::CarpetSelection,
         Self::SplitDelta,
         Self::FlamencoDelta,
@@ -56,6 +62,9 @@ impl Study {
             Self::AustinDumbo => "Ауткросс Дамбо · от F1 к F2",
             Self::WorkshopCross12 => "Скрещивание №12 · отбор Сильверадо",
             Self::WorkshopIvoryCross => "Мозаика айвори × металлическая змеиная кожа",
+            Self::WorkshopCross11 => "C11 · Красный дракон × Vienna",
+            Self::WorkshopCross15 => "C15 · Синий Сильверадо × El Tigre",
+            Self::WorkshopCross16 => "C16 · Дочь C7 × Vienna",
             Self::CarpetSelection => "Ковровый веер",
             Self::SplitDelta => "Две синие ветви",
             Self::FlamencoDelta => "Танцор Фламенко",
@@ -88,6 +97,15 @@ impl Study {
             }
             Self::WorkshopIvoryCross => {
                 "Получите F1 от самки пурпурной мозаики айвори и самца синей металлической змеиной кожи. Сравните рисунок хвоста и металлический блеск головы. Затем попробуйте обе возвратные пары."
+            }
+            Self::WorkshopCross11 => {
+                "Получите F1 и верните дочь к самцу Vienna. Среди потомков первой возвратной пары сравните хвосты и попробуйте второй возврат к Vienna или скрещивание внутри этой ветви."
+            }
+            Self::WorkshopCross15 => {
+                "Получите F1 от самки Сильверадо и самца El Tigre. Сравните зелёный отлив, форму и прозрачность хвоста, затем попробуйте F2 и оба направления возврата."
+            }
+            Self::WorkshopCross16 => {
+                "Сначала получите C7 от самки жёлтого тигра и самца Saddleback. Выберите дочь C7 для пары с самцом Vienna. Сравните окраску и хвосты их потомков C16."
             }
             Self::CarpetSelection => {
                 "Сравните дочерей и сыновей от двух ковровых самок. Оставьте потомка с ковровым рисунком и раскрытым качественным хвостом и проверьте его потомство."
@@ -147,6 +165,9 @@ impl Study {
             }
             Self::WorkshopIvoryCross => {
                 "Guppy Workshop. Автор решил скрестить две линии, когда у металлической змеиной кожи стали меньше выводки. В выпуске показаны родители, первое поколение и подбор возвратных пар."
+            }
+            Self::WorkshopCross11 | Self::WorkshopCross15 | Self::WorkshopCross16 => {
+                "Guppy Workshop, выпуск №14. Кадры и наблюдения заводчика приведены для сравнения с игровыми линиями."
             }
             Self::CarpetSelection => {
                 "Ф. М. Полканов, 1970, с. 184. Из шести самок одна дала только ковровых сыновей с узкими ломкими хвостами, другая — нужные веера и около половины ковровых. Форму и качество в игре задаёт количественная модель."
@@ -211,6 +232,9 @@ impl Study {
             Self::AustinDumbo => (DumboMosaic, Zeke(crate::lineage::ZekeLine::DumboPlatinumRedMosaic)),
             Self::WorkshopCross12 => (WorkshopMagnoliaTiger, WorkshopSilveradoBlue),
             Self::WorkshopIvoryCross => (WorkshopIvoryPurpleMosaic, WorkshopBlueMetalSnakeskin),
+            Self::WorkshopCross11 => (Zeke(crate::lineage::ZekeLine::RedDragon), WorkshopViennaRoundtail),
+            Self::WorkshopCross15 => (WorkshopSilveradoBlue, WorkshopElTigre),
+            Self::WorkshopCross16 => (YellowTigerMosaicHalfmoon, WorkshopYellowSaddleback),
             Self::CarpetSelection => (Carpet, BroadFan),
             Self::SplitDelta => (BlueTopaz, BluePlatinum),
             Self::FlamencoDelta => (GreenDelta, Flamenco),
@@ -234,6 +258,7 @@ impl Study {
             Self::PearlOnBodies => &[(PearlGold, Dam), (PearlGrey, Dam)],
             Self::DorsalSpot => &[(Wild, Dam)],
             Self::VarTail => &[(Wild, Dam), (Variegated, Sire)],
+            Self::WorkshopCross16 => &[(WorkshopViennaRoundtail, Sire)],
             _ => &[],
         }
     }

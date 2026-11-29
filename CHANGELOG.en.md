@@ -2,6 +2,11 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 40
+
+- Added three Guppy Workshop Update #14 experiments. C11 covers two Vienna backcrosses. C16 builds the three-way pedigree through C7. C15 compares F2 with both backcrosses.
+- Added Vienna Roundtail, Yellow Saddleback and El Tigre to the atlas, alongside still comparisons and 14 offline clips.
+
 ## Build 39
 
 - Added Ivory Purple Mosaic × Blue Metal Snakeskin to Atlas → Guppy Workshop, with two playable founder stocks, an F1 male comparison and eight offline clips.

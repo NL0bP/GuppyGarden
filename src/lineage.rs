@@ -220,6 +220,9 @@ pub enum Strain {
     WorkshopSilveradoBlue,
     WorkshopIvoryPurpleMosaic,
     WorkshopBlueMetalSnakeskin,
+    WorkshopViennaRoundtail,
+    WorkshopYellowSaddleback,
+    WorkshopElTigre,
 }
 
 impl Strain {
@@ -538,6 +541,9 @@ impl Strain {
         Self::WorkshopSilveradoBlue,
         Self::WorkshopIvoryPurpleMosaic,
         Self::WorkshopBlueMetalSnakeskin,
+        Self::WorkshopViennaRoundtail,
+        Self::WorkshopYellowSaddleback,
+        Self::WorkshopElTigre,
     ];
 
     pub fn is_video_line(self) -> bool {
@@ -605,6 +611,9 @@ impl Strain {
             Self::WorkshopSilveradoBlue => crate::localization::pick("Синий Сильверадо", "Silverado Blue"),
             Self::WorkshopIvoryPurpleMosaic => crate::localization::pick("Пурпурная мозаика айвори", "Ivory Purple Mosaic"),
             Self::WorkshopBlueMetalSnakeskin => crate::localization::pick("Синяя металлическая змеиная кожа", "Blue Metal Snakeskin"),
+            Self::WorkshopViennaRoundtail => crate::localization::pick("Венская круглохвостая", "Vienna Roundtail"),
+            Self::WorkshopYellowSaddleback => crate::localization::pick("Жёлтая седловидная Saddleback", "Yellow Saddleback"),
+            Self::WorkshopElTigre => crate::localization::pick("Эндлер El Tigre", "El Tigre Endler"),
             Self::Zeke(line) => line.label(),
             Self::MoscowBlue => tr("Московская синяя"),
             Self::YellowPearl => tr("Перламутровая жёлтая"),
@@ -917,10 +926,10 @@ impl Genome {
                 Strain::SmoothBlue => Locus(1, 1),
                 _ => normal_pigment(),
             },
-            ancestry: if matches!(strain, Strain::Endler | Strain::RedEndler) {
-                GuppyAncestry::Wingei
-            } else {
-                GuppyAncestry::Reticulata
+            ancestry: match strain {
+                Strain::Endler | Strain::RedEndler | Strain::WorkshopElTigre => GuppyAncestry::Wingei,
+                Strain::WorkshopYellowSaddleback => GuppyAncestry::Hybrid,
+                _ => GuppyAncestry::Reticulata,
             },
             background: Background::founder(strain),
             chromosomes: Pair(x, second),
