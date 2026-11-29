@@ -13,6 +13,7 @@ mod austin_outcross;
 mod brood_aquarium;
 mod editor;
 mod growth;
+mod kinship;
 mod maternity;
 mod punnett;
 mod records;
@@ -482,6 +483,7 @@ impl LineSession {
                 self.picker(ui, Sex::Sire);
             }
         }
+        kinship::show(ui, &self.book, self.book.family().pair);
         ui.horizontal_wrapped(|ui| {
             let (action, hint) = match self.book.family().mating {
                 Mating::Pair => (tr("Скрестить пару"), ""),

@@ -12,8 +12,10 @@ use std::{
 
 mod designer;
 mod import;
+mod kinship;
 mod studies;
 pub use studies::Study;
+pub use kinship::{AncestryCertainty, CommonAncestor, PairAncestry};
 
 pub type FishId = u32;
 const MIN_LITTER: u8 = 1;

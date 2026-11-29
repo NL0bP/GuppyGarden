@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 49
+
+- Added an expandable pair pedigree check before crossing. It lists shared recorded ancestors, their generation distances, and marks relationships through possible sires as uncertain. Help explains the limits; the game does not calculate an inbreeding coefficient or predict health.
+
 ## Build 48
 
 - Right-aligned the **Start a new nursery** button in the main menu. It moves to a new row when space is limited.

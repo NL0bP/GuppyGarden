@@ -105,6 +105,12 @@ Under Mating conditions and forecast, choose Controlled pair. Next to the cross 
 
 After the birth, open Entire brood and click a young fish's name. Under Parents, find the two fish numbers you started with.
 
+### Check the pedigree before crossing
+
+Below the parent selectors, expand Pair pedigree. It lists ancestors recorded in the nursery that both sides share, with the number of parent-to-child steps from the dam and sire. If the sire is one of several candidates or an older record has no identified father, those relationships are marked as possible or incomplete.
+
+Founders mark the start of the saved pedigree, so their own parents may be unknown. Not finding a shared ancestor therefore does not prove that the original lines are biologically unrelated. This panel checks nursery records; it does not calculate an inbreeding coefficient or predict offspring health.
+
 ### What can I observe before birth?
 
 Open Before birth on the Breeding screen or in an adult female's card. The first image shows her at the start of the observation. The second shows the same female in the selected game week. On a phone the images appear one above the other. Compare the outline of her belly and the spot just ahead of the anal fin. At week zero you can compare two identical views.
