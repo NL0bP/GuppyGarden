@@ -329,7 +329,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             Round,
             WILD_PATCHES | PEARL | SHEER_FINS,
             [32, 57],
-            [23, 18, 14, 26],
+            [23, 19, 14, 26],
         ),
         WorkshopDragonImport => model(
             [[169, 173, 122], [45, 47, 37], [61, 66, 58]],

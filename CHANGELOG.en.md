@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 50
+
+- Corrected the El Tigre founder profile so its body-depth alleles stay within the valid range.
+
 ## Build 49
 
 - Added an expandable pair pedigree check before crossing. It lists shared recorded ancestors, their generation distances, and marks relationships through possible sires as uncertain. Help explains the limits; the game does not calculate an inbreeding coefficient or predict health.

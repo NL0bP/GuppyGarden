@@ -398,7 +398,15 @@ fn every_founder_can_cross_and_offspring_survive_serialization_and_parentage_val
         assert!(dam.valid(), "invalid founder dam: {dam_line:?}");
         for &sire_line in Strain::ALL {
             let sire = Genome::founder(sire_line, Sire);
-            assert!(sire.valid(), "invalid founder sire: {sire_line:?}");
+            assert!(
+                sire.valid(),
+                "invalid founder sire: {sire_line:?}; selection={}, morphology={}, secondary marks={:?}, Y markers=({}, {})",
+                sire.selection.valid(),
+                sire.morphology.valid(),
+                sire.chromosomes.1,
+                sire.y_maculatus,
+                sire.y_silverado_red,
+            );
             for sex in [Dam, Sire] {
                 let fry = Genome::offspring(dam, sire, sex, &mut rng);
                 let decoded: Genome =
