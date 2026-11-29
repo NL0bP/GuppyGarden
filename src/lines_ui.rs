@@ -43,6 +43,7 @@ pub(super) struct Location {
     shown_brood: Option<usize>,
     prediction_brood: Option<usize>,
     aquarium: Option<usize>,
+    moscow_aquarium: Option<usize>,
 }
 
 pub(super) struct LineSession {
@@ -232,6 +233,7 @@ impl LineSession {
                 None
             },
             aquarium: self.opened_aquarium_brood(),
+            moscow_aquarium: self.guide.opened_moscow_aquarium(),
         }
     }
 
@@ -261,9 +263,15 @@ impl LineSession {
             Tab::Mendel => self.punnett_view.litter = page.prediction_brood,
             _ => {}
         }
-        match page.aquarium {
-            Some(index) => self.open_brood_aquarium(index, time),
-            None => self.close_brood_aquarium(),
+        match (page.aquarium, page.moscow_aquarium) {
+            (Some(index), _) => self.open_brood_aquarium(index, time),
+            (None, Some(index)) => self.guide.open_moscow_aquarium(
+                index,
+                self.screensaver,
+                false,
+                time,
+            ),
+            (None, None) => self.close_brood_aquarium(),
         }
     }
 
@@ -388,6 +396,16 @@ impl LineSession {
                     self.guide.show_exhibit_pair(ui, &self.book);
                 }
             }
+        }
+        if self.tab == Tab::Guide
+            && let Some((index, start_screensaver)) = self.guide.take_moscow_aquarium_request()
+        {
+            self.guide.open_moscow_aquarium(
+                index,
+                self.screensaver,
+                start_screensaver,
+                t,
+            );
         }
     }
 

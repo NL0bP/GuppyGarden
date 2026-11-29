@@ -250,6 +250,51 @@ pub(super) fn show(ui: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
     None
 }
 
+impl GuidePage {
+    pub(super) fn take_moscow_aquarium_request(&mut self) -> Option<(usize, bool)> {
+        self.moscow_collection.take_fullscreen_request()
+    }
+
+    pub(super) fn moscow_aquarium_open(&self) -> bool {
+        self.moscow_collection.fullscreen_open()
+    }
+
+    pub(super) fn opened_moscow_aquarium(&self) -> Option<usize> {
+        self.moscow_collection.opened_fullscreen_index()
+    }
+
+    pub(super) fn open_moscow_aquarium(
+        &mut self,
+        index: usize,
+        settings: crate::storage::ScreensaverSettings,
+        start_screensaver: bool,
+        time: f32,
+    ) {
+        self.topic = Topic::MoscowCollection;
+        self.moscow_collection
+            .open_fullscreen(index, settings, start_screensaver, time);
+    }
+
+    pub(super) fn close_moscow_aquarium(&mut self) {
+        self.moscow_collection.close_fullscreen();
+    }
+
+    pub(super) fn moscow_compressor_playing(&self) -> bool {
+        self.moscow_collection.compressor_playing()
+    }
+
+    pub(super) fn show_moscow_aquarium(
+        &mut self,
+        ui: &mut egui::Ui,
+        settings: &mut crate::storage::ScreensaverSettings,
+        time: f32,
+        history: &mut crate::navigation::History,
+    ) -> (bool, bool) {
+        self.moscow_collection
+            .show_fullscreen(ui, settings, time, history)
+    }
+}
+
 fn take_line(ui: &mut egui::Ui, strain: Strain) -> Option<Strain> {
     ui.button(guppy_garden::localized_format!(
         "Взять линию · {}",

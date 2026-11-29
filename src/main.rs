@@ -126,7 +126,7 @@ fn screen(
         });
         *styled = true;
     }
-    let margin = if nursery.lines.brood_aquarium_open() {
+    let margin = if nursery.lines.fullscreen_aquarium_open() {
         0
     } else {
         18
@@ -134,7 +134,7 @@ fn screen(
     egui::CentralPanel::default()
         .frame(egui::Frame::new().fill(BG).inner_margin(margin))
         .show(ctx, |ui| render_app(ui, &mut nursery, time.elapsed_secs()));
-    let fullscreen = nursery.lines.brood_aquarium_open();
+    let fullscreen = nursery.lines.fullscreen_aquarium_open();
     #[cfg(target_arch = "wasm32")]
     if fullscreen != *browser_fullscreen {
         *browser_fullscreen = fullscreen;

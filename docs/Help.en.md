@@ -350,6 +350,8 @@ In **WGCV-2024 · results**, choose **Open results and clips**. The page lists t
 
 In **Moscow Guppies · 2023**, the upper tank shows 24 Berlin guppies. Watch them swim or click the water to feed brine shrimp. Use **Strain from the video** below the tank to see the female and male of any of the 17 strains. The video link opens its close-up. **Use strain** brings that stock into breeding. The menu follows the breeder’s title cards, so HB White appears in the collection as Half Black White (Canada).
 
+**Fullscreen aquarium** opens the line currently selected in the list. Change the line from the top panel; click the water to release brine shrimp. Choose **Screensaver** to cycle through all 17 lines. Its panel lets you set how often the fish and background change, enable compressor sound, and start or apply the settings. Choose **Return to atlas** or press Esc to leave. Move the pointer to the top edge to reveal the panel if it is hidden.
+
 In Aqua Paradise, four fish from the short swim together. Click the water to feed them brine shrimp. Choose a colour below the tank and click Use strain to bring the fish into your breeding collection. Snow White represents the platinum-white fish.
 
 Click **Replay motion from the clip · 10 s** to see the game models follow the four filmed paths. Watch the gold guppy around the two-second mark. Its head has turned while the broad tail is still following the body around. Snout, tail base and trailing-edge positions were reconstructed from frames. The game animates fine strokes and fins hidden from the camera. Free swimming resumes after ten seconds. Click the water at any time to end the replay and feed the fish.

@@ -2,6 +2,11 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 36
+
+- Added a fullscreen aquarium for the selected line in **Atlas → Moscow Guppies · 2023**, plus a screensaver that cycles through all 17 lines. Set separate intervals for fish and background changes, and enable compressor sound.
+- Updated the help with instructions for fullscreen viewing and screensaver controls.
+
 ## Build 35
 
 - Fixed horizontal rotation in the inspection card: the fish now turns in the direction of mouse movement.

@@ -60,6 +60,49 @@ pub fn water(painter: &Painter, rect: Rect, time: f32) -> Scenery {
     scenery
 }
 
+pub(super) struct ToolbarSlide {
+    shown_until: f32,
+    last_frame: f32,
+    progress: f32,
+    pub(super) height: f32,
+}
+
+impl ToolbarSlide {
+    pub(super) fn new(time: f32) -> Self {
+        Self {
+            shown_until: time + 2.5,
+            last_frame: time,
+            progress: 1.,
+            height: 48.,
+        }
+    }
+
+    pub(super) fn offset(
+        &mut self,
+        viewport: Rect,
+        pointer: Option<bevy_egui::egui::Pos2>,
+        editing: bool,
+        time: f32,
+    ) -> Option<f32> {
+        let distance = self.height + 14.;
+        let visible_height = (distance * self.progress).max(22.);
+        let over_panel = pointer.is_some_and(|point| {
+            viewport.contains(point) && point.y <= viewport.top() + visible_height
+        });
+        if over_panel || editing {
+            self.shown_until = time + 1.65;
+        }
+        let elapsed = (time - self.last_frame).clamp(0., 0.1);
+        self.last_frame = time;
+        let direction = if time < self.shown_until { 1. } else { -1. };
+        self.progress = (self.progress + direction * elapsed / 0.25).clamp(0., 1.);
+        (self.progress > 0.).then(|| {
+            let eased = self.progress * self.progress * (3. - 2. * self.progress);
+            -distance * (1. - eased)
+        })
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct FeedingLevels {
     pub surface: f32,

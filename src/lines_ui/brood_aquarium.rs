@@ -1,5 +1,5 @@
 use super::*;
-use guppy_garden::localization::text as tr;
+use guppy_garden::localization::{pick, text as tr};
 use storage::ScreensaverSettings;
 
 pub(super) struct BroodAquarium {
@@ -10,50 +10,7 @@ pub(super) struct BroodAquarium {
     artemia: fish_art::Artemia,
     settings_open: bool,
     playback: Option<Playback>,
-    panel: ToolbarSlide,
-}
-
-struct ToolbarSlide {
-    shown_until: f32,
-    last_frame: f32,
-    progress: f32,
-    height: f32,
-}
-
-impl ToolbarSlide {
-    fn new(time: f32) -> Self {
-        Self {
-            shown_until: time + 2.5,
-            last_frame: time,
-            progress: 1.,
-            height: 48.,
-        }
-    }
-
-    fn offset(
-        &mut self,
-        viewport: egui::Rect,
-        pointer: Option<egui::Pos2>,
-        editing: bool,
-        time: f32,
-    ) -> Option<f32> {
-        let distance = self.height + 14.;
-        let visible_height = (distance * self.progress).max(22.);
-        let over_panel = pointer.is_some_and(|point| {
-            viewport.contains(point) && point.y <= viewport.top() + visible_height
-        });
-        if over_panel || editing {
-            self.shown_until = time + 1.65;
-        }
-        let elapsed = (time - self.last_frame).clamp(0., 0.1);
-        self.last_frame = time;
-        let direction = if time < self.shown_until { 1. } else { -1. };
-        self.progress = (self.progress + direction * elapsed / 0.25).clamp(0., 1.);
-        (self.progress > 0.).then(|| {
-            let eased = self.progress * self.progress * (3. - 2. * self.progress);
-            -distance * (1. - eased)
-        })
-    }
+    panel: aquarium::ToolbarSlide,
 }
 
 struct Playback {
@@ -169,13 +126,13 @@ impl BroodAquarium {
                 ui.add(
                     egui::DragValue::new(&mut settings.background_seconds)
                         .range(ScreensaverSettings::SECONDS)
-                        .suffix(tr(" с")),
+                        .suffix(pick(" с", " s")),
                 );
                 ui.label(tr("Менять выводок каждые"));
                 ui.add(
                     egui::DragValue::new(&mut settings.brood_seconds)
                         .range(ScreensaverSettings::SECONDS)
-                        .suffix(tr(" с")),
+                        .suffix(pick(" с", " s")),
                 );
                 #[cfg(target_arch = "wasm32")]
                 ui.checkbox(&mut settings.compressor_sound, tr("Звук компрессора"));
@@ -196,12 +153,22 @@ impl BroodAquarium {
 }
 
 impl LineSession {
+    #[cfg(test)]
     pub(crate) fn brood_aquarium_open(&self) -> bool {
-        self.brood_aquarium.is_some()
+        self.fullscreen_aquarium_open()
+    }
+
+    pub(crate) fn fullscreen_aquarium_open(&self) -> bool {
+        self.brood_aquarium.is_some() || self.guide.moscow_aquarium_open()
     }
 
     pub(crate) fn close_brood_aquarium(&mut self) {
+        self.close_fullscreen_aquarium();
+    }
+
+    pub(crate) fn close_fullscreen_aquarium(&mut self) {
         self.brood_aquarium = None;
+        self.guide.close_moscow_aquarium();
     }
 
     pub(super) fn opened_aquarium_brood(&self) -> Option<usize> {
@@ -214,6 +181,7 @@ impl LineSession {
             .as_ref()
             .and_then(|view| view.playback.as_ref())
             .is_some_and(|playback| playback.settings.compressor_sound)
+            || self.guide.moscow_compressor_playing()
     }
 
     pub(super) fn brood_aquarium_button(&mut self, ui: &mut Ui, index: usize, time: f32) {
@@ -226,6 +194,7 @@ impl LineSession {
         let Some(brood) = self.book.broods.get(index) else {
             return;
         };
+        self.guide.close_moscow_aquarium();
         let count = usize::from(brood.count);
         let mut rng = rand::rng();
         let backdrop = aquarium::Backdrop::choose(self.previous_backdrop, &mut rng);
@@ -239,7 +208,7 @@ impl LineSession {
             artemia: Default::default(),
             settings_open: false,
             playback: None,
-            panel: ToolbarSlide::new(time),
+            panel: aquarium::ToolbarSlide::new(time),
         });
     }
 
@@ -249,6 +218,18 @@ impl LineSession {
         t: f32,
         history: &mut crate::navigation::History,
     ) {
+        if self.guide.moscow_aquarium_open() {
+            let (close, save) = self
+                .guide
+                .show_moscow_aquarium(ui, &mut self.screensaver, t, history);
+            if close {
+                self.guide.close_moscow_aquarium();
+            }
+            if save {
+                self.store();
+            }
+            return;
+        }
         if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
             self.close_brood_aquarium();
             return;
@@ -327,6 +308,15 @@ impl LineSession {
             self.store();
         }
     }
+
+    pub(crate) fn show_fullscreen_aquarium(
+        &mut self,
+        ui: &mut Ui,
+        t: f32,
+        history: &mut crate::navigation::History,
+    ) {
+        self.show_brood_aquarium(ui, t, history);
+    }
 }
 
 #[cfg(test)]
@@ -336,7 +326,7 @@ mod tests {
 
     #[test]
     fn toolbar_slides_offscreen_and_only_wakes_at_the_top_or_when_editing() {
-        let mut panel = ToolbarSlide::new(0.);
+        let mut panel = aquarium::ToolbarSlide::new(0.);
         let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1080., 820.));
         for item in 0..=210 {
             panel.offset(
@@ -378,7 +368,7 @@ mod tests {
             artemia: Default::default(),
             settings_open: true,
             playback: None,
-            panel: ToolbarSlide::new(100.),
+            panel: aquarium::ToolbarSlide::new(100.),
         };
         aquarium.start(
             &book,

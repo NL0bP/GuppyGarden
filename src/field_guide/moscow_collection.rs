@@ -2,12 +2,13 @@ use super::{Strain, video_strains};
 use crate::{
     aquarium::{Backdrop, full_water},
     fish_art::{Artemia, BroodAge, BroodRoute, brood_routes, brood_swim_at_age},
+    storage::ScreensaverSettings,
 };
-use bevy_egui::egui::{self, vec2};
+use bevy_egui::egui::{self, Ui, vec2};
 use guppy_garden::{
     Sex,
     lineage::{Appearance, Genome},
-    localization::pick,
+    localization::{pick, text as tr},
 };
 use rand::{SeedableRng, rngs::SmallRng};
 
@@ -228,6 +229,9 @@ pub(super) struct Page {
     selected: usize,
     routes: Vec<BroodRoute>,
     artemia: Artemia,
+    fullscreen_request: Option<bool>,
+    previous_backdrop: Option<Backdrop>,
+    fullscreen: Option<MoscowAquarium>,
 }
 
 impl Default for Page {
@@ -239,14 +243,24 @@ impl Default for Page {
                 .unwrap(),
             routes: Vec::new(),
             artemia: Artemia::default(),
+            fullscreen_request: None,
+            previous_backdrop: None,
+            fullscreen: None,
         }
     }
 }
 
 impl Page {
     pub(super) fn show(&mut self, ui: &mut egui::Ui) -> Option<Strain> {
+        let time = ui.input(|i| i.time) as f32;
         ui.horizontal_wrapped(|ui| {
             ui.strong(pick("Аквариум берлинцев", "Berlin guppy tank"));
+            if ui.button(pick("Во весь экран", "Fullscreen aquarium")).clicked() {
+                self.fullscreen_request = Some(false);
+            }
+            if ui.button(tr("Заставка")).clicked() {
+                self.fullscreen_request = Some(true);
+            }
             crate::media::clip(ui, SOURCE, 140, pick("Общий план в ролике · 2:20", "Wide shot in the video · 2:20"), title());
         });
         let width = ui.available_width();
@@ -255,7 +269,6 @@ impl Page {
             egui::Sense::click(),
         );
         if ui.is_rect_visible(rect) {
-            let time = ui.input(|i| i.time) as f32;
             if self.routes.is_empty() {
                 let mut rng = SmallRng::seed_from_u64(2023);
                 self.routes = brood_routes(TANK_SIZE, time, &mut rng);
@@ -303,5 +316,293 @@ impl Page {
             (e.strain, e.seconds, e.description[0], e.description[1]),
             SOURCE,
         )
+    }
+
+    pub(super) fn take_fullscreen_request(&mut self) -> Option<(usize, bool)> {
+        self.fullscreen_request
+            .take()
+            .map(|screensaver| (self.selected, screensaver))
+    }
+
+    pub(super) fn fullscreen_open(&self) -> bool {
+        self.fullscreen.is_some()
+    }
+
+    pub(super) fn opened_fullscreen_index(&self) -> Option<usize> {
+        self.fullscreen.as_ref().map(|view| view.opened_index)
+    }
+
+    pub(super) fn open_fullscreen(
+        &mut self,
+        index: usize,
+        settings: ScreensaverSettings,
+        start_screensaver: bool,
+        time: f32,
+    ) {
+        let mut rng = rand::rng();
+        let backdrop = Backdrop::choose(self.previous_backdrop, &mut rng);
+        let mut view = MoscowAquarium::new(index, backdrop, time);
+        if start_screensaver {
+            view.start(settings, time);
+        }
+        self.fullscreen = Some(view);
+    }
+
+    pub(super) fn close_fullscreen(&mut self) {
+        if let Some(view) = &self.fullscreen {
+            self.previous_backdrop = Some(view.backdrop);
+        }
+        self.fullscreen = None;
+    }
+
+    pub(super) fn compressor_playing(&self) -> bool {
+        self.fullscreen
+            .as_ref()
+            .and_then(|view| view.playback.as_ref())
+            .is_some_and(|playback| playback.settings.compressor_sound)
+    }
+
+    pub(super) fn show_fullscreen(
+        &mut self,
+        ui: &mut Ui,
+        settings: &mut ScreensaverSettings,
+        time: f32,
+        history: &mut crate::navigation::History,
+    ) -> (bool, bool) {
+        let Some(view) = &mut self.fullscreen else {
+            return (false, false);
+        };
+        let result = view.show(ui, settings, time, history);
+        self.previous_backdrop = Some(view.backdrop);
+        if result.0 {
+            self.fullscreen = None;
+        }
+        result
+    }
+}
+
+struct Playback {
+    settings: ScreensaverSettings,
+    next_background: f32,
+    next_line: f32,
+}
+
+impl Playback {
+    fn new(settings: ScreensaverSettings, time: f32) -> Self {
+        Self {
+            settings,
+            next_background: time + settings.background_seconds as f32,
+            next_line: time + settings.brood_seconds as f32,
+        }
+    }
+}
+
+struct MoscowAquarium {
+    opened_index: usize,
+    index: usize,
+    backdrop: Backdrop,
+    fish: Vec<(Sex, Appearance)>,
+    routes: Vec<BroodRoute>,
+    artemia: Artemia,
+    settings_open: bool,
+    playback: Option<Playback>,
+    panel: crate::aquarium::ToolbarSlide,
+}
+
+impl MoscowAquarium {
+    fn new(index: usize, backdrop: Backdrop, time: f32) -> Self {
+        let index = index.min(LINES.len() - 1);
+        let mut view = Self {
+            opened_index: index,
+            index,
+            backdrop,
+            fish: Vec::new(),
+            routes: Vec::new(),
+            artemia: Artemia::default(),
+            settings_open: false,
+            playback: None,
+            panel: crate::aquarium::ToolbarSlide::new(time),
+        };
+        view.show_line(index, time);
+        view
+    }
+
+    fn show_line(&mut self, index: usize, time: f32) {
+        self.index = index.min(LINES.len() - 1);
+        self.fish = (0..TANK_SIZE)
+            .map(|i| {
+                let sex = if i % 3 == 1 { Sex::Dam } else { Sex::Sire };
+                (
+                    sex,
+                    Genome::founder(LINES[self.index].strain, sex).appearance(sex),
+                )
+            })
+            .collect();
+        let mut rng = rand::rng();
+        self.routes = brood_routes(TANK_SIZE, time, &mut rng);
+        for (i, route) in self.routes.iter_mut().enumerate() {
+            match i % 6 {
+                0..=2 => route.prefer_height(0.15),
+                3 => route.prefer_height(0.84),
+                _ => {}
+            }
+        }
+        self.artemia = Artemia::default();
+    }
+
+    fn start(&mut self, settings: ScreensaverSettings, time: f32) {
+        self.settings_open = false;
+        self.playback = Some(Playback::new(settings.normalized(), time));
+    }
+
+    fn advance(&mut self, time: f32) {
+        let Some(playback) = &mut self.playback else {
+            return;
+        };
+        let change_background = time >= playback.next_background;
+        let change_line = time >= playback.next_line;
+        if change_background {
+            playback.next_background = time + playback.settings.background_seconds as f32;
+        }
+        if change_line {
+            playback.next_line = time + playback.settings.brood_seconds as f32;
+        }
+        if change_background {
+            self.backdrop = self.backdrop.next();
+        }
+        if change_line {
+            self.show_line((self.index + 1) % LINES.len(), time);
+        }
+    }
+
+    fn show(
+        &mut self,
+        ui: &mut Ui,
+        settings: &mut ScreensaverSettings,
+        time: f32,
+        history: &mut crate::navigation::History,
+    ) -> (bool, bool) {
+        if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            return (true, false);
+        }
+        self.advance(time);
+        let (available, response) =
+            ui.allocate_exact_size(ui.available_size(), egui::Sense::click());
+        if !available.is_positive() {
+            return (false, false);
+        }
+        let painter = ui.painter_at(available);
+        let levels = full_water(&painter, available, time, self.backdrop);
+        brood_swim_at_age(
+            &painter,
+            available,
+            levels,
+            self.fish.iter().copied(),
+            &mut self.routes,
+            &mut self.artemia,
+            time,
+            self.backdrop,
+            BroodAge::ADULT,
+        );
+        let pointer = ui.input(|input| {
+            input.pointer.hover_pos().or_else(|| {
+                if input.pointer.any_pressed() {
+                    input.pointer.interact_pos()
+                } else {
+                    None
+                }
+            })
+        });
+        let click = crate::tank_click(&response);
+        let Some(offset) = self.panel.offset(available, pointer, self.settings_open, time) else {
+            if let Some(point) = click {
+                self.artemia.scatter(available, point);
+            }
+            return (false, false);
+        };
+        let ((close, save), panel_rect) = ui
+            .scope_builder(
+                egui::UiBuilder::new().max_rect(available.shrink(10.).translate(vec2(0., offset))),
+                |ui| {
+                    let panel = egui::Frame::new()
+                        .fill(crate::BG.gamma_multiply(0.88))
+                        .corner_radius(6)
+                        .inner_margin(egui::Margin::symmetric(8, 6))
+                        .show(ui, |ui| self.toolbar(ui, settings, time, history));
+                    (panel.inner, panel.response.rect)
+                },
+            )
+            .inner;
+        self.panel.height = panel_rect.height();
+        if let Some(point) = click
+            && !panel_rect.contains(point)
+        {
+            self.artemia.scatter(available, point);
+        }
+        (close, save)
+    }
+
+    fn toolbar(
+        &mut self,
+        ui: &mut Ui,
+        settings: &mut ScreensaverSettings,
+        time: f32,
+        history: &mut crate::navigation::History,
+    ) -> (bool, bool) {
+        let close = history.header(ui, |ui| {
+            let close = ui.button(tr("Вернуться в атлас")).clicked();
+            ui.strong(title());
+            ui.strong(LINES[self.index].name());
+            if self.playback.is_some() {
+                crate::small(ui, &guppy_garden::localized_format!(
+                    "Линия {} из {} · фон {} из {}",
+                    "Line {} of {} · background {} of {}",
+                    self.index + 1,
+                    LINES.len(),
+                    self.backdrop.number(),
+                    Backdrop::COUNT
+                ));
+                if ui.button(tr("Остановить заставку")).clicked() {
+                    self.playback = None;
+                    self.settings_open = false;
+                }
+            }
+            if ui.button(tr("Заставка")).clicked() {
+                self.settings_open = !self.settings_open;
+            }
+            close
+        });
+        let mut index = self.index;
+        crate::navigation::picker(ui, "moscow-fullscreen-line", &mut index, LINES.len(), |i| LINES[i].name());
+        if index != self.index {
+            self.show_line(index, time);
+            if let Some(playback) = &mut self.playback {
+                playback.next_line = time + playback.settings.brood_seconds as f32;
+            }
+        }
+        let mut save = false;
+        if self.settings_open {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(tr("Менять фон каждые"));
+                ui.add(egui::DragValue::new(&mut settings.background_seconds)
+                    .range(ScreensaverSettings::SECONDS).suffix(pick(" с", " s")));
+                ui.label(tr("Менять линию каждые"));
+                ui.add(egui::DragValue::new(&mut settings.brood_seconds)
+                    .range(ScreensaverSettings::SECONDS).suffix(pick(" с", " s")));
+                #[cfg(target_arch = "wasm32")]
+                ui.checkbox(&mut settings.compressor_sound, tr("Звук компрессора"));
+                let action = if self.playback.is_some() {
+                    tr("Применить настройки")
+                } else {
+                    tr("Запустить заставку")
+                };
+                if ui.button(action).clicked() {
+                    *settings = settings.normalized();
+                    self.start(*settings, time);
+                    save = true;
+                }
+            });
+        }
+        (close, save)
     }
 }

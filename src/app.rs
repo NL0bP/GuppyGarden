@@ -179,7 +179,7 @@ impl Nursery {
         };
         Location {
             destination,
-            help: if self.lines.brood_aquarium_open() {
+            help: if self.lines.fullscreen_aquarium_open() {
                 None
             } else {
                 self.help.location()
@@ -217,14 +217,14 @@ impl Nursery {
         self.help.follow_tip(ui);
         #[cfg(target_arch = "wasm32")]
         if crate::CLOSE_BROOD_AQUARIUM.replace(false) {
-            self.lines.close_brood_aquarium();
+            self.lines.close_fullscreen_aquarium();
         }
         #[cfg(target_arch = "wasm32")]
         if crate::HELP_REQUEST.replace(false) {
             self.help.open(help::Topic::Start);
         }
-        if self.lines.brood_aquarium_open() {
-            self.lines.show_brood_aquarium(ui, time, &mut self.history);
+        if self.lines.fullscreen_aquarium_open() {
+            self.lines.show_fullscreen_aquarium(ui, time, &mut self.history);
             return;
         }
         let f1 = !self.reset_confirmation
