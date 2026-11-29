@@ -3,9 +3,9 @@ use bevy_egui::egui::{Color32, ColorImage, Context, Id, TextureHandle, TextureOp
 use guppy_garden::{
     Sex,
     lineage::{
-        ALBINO, Appearance, BOLD_RAYS, CARPET, COBRA, DARK_RIM, DUMBO, ENDLER_PATCHES,
+        ALBINO, Appearance, BLUE_CAP, BOLD_RAYS, CARPET, COBRA, DARK_RIM, DUMBO, ENDLER_PATCHES,
         FIN_SPOTS, FINE_LACE, GOLD_PEDUNCLE, GRASS_STIPPLE, HALF_BLACK, KOI_CAP, LUTINO, MACULATUS,
-        GrassColour, MALINKA, METAL_HEAD, MOSAIC, PEARL, RED_FLANK, SHEER_BODY, SHEER_FINS, STREAKS, TIGER_BANDS, VAR, WILD_PATCHES,
+        GrassColour, MALINKA, METAL_HEAD, MOSAIC, PEARL, RED_FLANK, SADDLEBACK_BAND, SHEER_BODY, SHEER_FINS, STREAKS, TIGER_BANDS, VAR, WILD_PATCHES,
     },
 };
 use image::RgbaImage;
@@ -144,6 +144,9 @@ struct Texel {
     flank: u8,
     pearl: u8,
     half: u8,
+    saddleback: u8,
+    saddle_ray: u8,
+    saddle_spot: u8,
     gold: u8,
     maculatus: u8,
     carpet: u8,
@@ -520,6 +523,10 @@ impl Template {
                         * (1. - smooth(0.58, 0.93, across)),
                 ),
                 half: byte(half),
+                saddleback: byte(smooth(0.03, 0.17, across)
+                    * (1. - smooth(0.48, 0.70, across))
+                    * (1. - smooth(0.29, 0.48, along + 0.12 * across))),
+                saddle_spot: byte(patch(0.62, 0.52, 0.10, 0.15)),
                 gold: byte(gold),
                 koi_cap: byte(patch(0.91, 0.18, 0.21, 0.56) * (1. - dorsal)),
                 endler_black: if male {
@@ -574,6 +581,8 @@ impl Template {
                 let back = (root - u).max(0.001);
                 let center = if male { 0.501 } else { 0.539 };
                 let offset = (v - center) * aspect;
+                let centre_band = 0.10 + 0.19 * reach.max(0.);
+                t.saddle_ray = byte(1. - smooth(centre_band * 0.65, centre_band, offset.abs()));
                 let (top, bottom) = vertical_edges[x as usize];
                 let side = if v < center {
                     center - top
@@ -819,6 +828,17 @@ impl Template {
                         let strength = mix_channel(0, t.koi_cap, if female { 207 } else { 246 });
                         rgb = mix(rgb, [249, 76 + t.tone / 3, 23 + t.tone / 6], strength);
                     }
+                    if dye.marks & SADDLEBACK_BAND != 0 {
+                        let shade = [18 + t.tone / 10, 24 + t.tone / 8, 32 + t.tone / 7];
+                        rgb = mix(rgb, shade, t.saddleback);
+                    }
+                    if dye.marks & BLUE_CAP != 0 {
+                        let sheen = mix([42, 86, 148], [136, 213, 255], t.tone);
+                        let blue_mask = mix_channel(0, t.upper_flank, 185)
+                            .max(mix_channel(0, t.koi_cap, 112));
+                        rgb = mix(rgb, sheen, blue_mask);
+                        rgb = mix(rgb, [236, 107 + t.tone / 5, 34], t.saddle_spot);
+                    }
                     if dye.marks & METAL_HEAD != 0 {
                         let shine = t.tone / 2;
                         rgb = mix(rgb, [87 + shine, 105 + shine, 137u8.saturating_add(shine)], if spotted_rays { t.metal_head / 3 } else { t.metal_head });
@@ -938,6 +958,15 @@ impl Template {
                     }
                     if endler {
                         rgb = mix(rgb, [247, 94 + t.fin_tone / 5, 29], t.tail_print.outer_rays);
+                    }
+                    if dye.marks & SADDLEBACK_BAND != 0 {
+                        let stripe = if dye.marks & BLUE_CAP != 0 {
+                            rgb = mix(rgb, [209, 174 + t.fin_tone / 5, 64], t.tail_print.outer_rays / 2);
+                            mix([16, 38, 70], [52, 105, 152], t.fin_tone)
+                        } else {
+                            [22 + t.fin_tone / 12, 27 + t.fin_tone / 10, 27 + t.fin_tone / 8]
+                        };
+                        rgb = mix(rgb, stripe, mix_channel(0, t.saddle_ray, 209));
                     }
                     if wild {
                         rgb = mix(rgb, [229, 163 + t.fin_tone / 7, 39], t.tail_print.outer_rays / 2);

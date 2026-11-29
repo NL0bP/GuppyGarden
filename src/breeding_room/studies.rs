@@ -29,6 +29,8 @@ pub enum Study {
     WorkshopCross11,
     WorkshopCross15,
     WorkshopCross16,
+    WorkshopCross7,
+    WorkshopCross10,
 }
 
 impl Study {
@@ -38,6 +40,8 @@ impl Study {
         Self::AustinDumbo,
         Self::WorkshopCross12,
         Self::WorkshopIvoryCross,
+        Self::WorkshopCross7,
+        Self::WorkshopCross10,
         Self::WorkshopCross11,
         Self::WorkshopCross16,
         Self::WorkshopCross15,
@@ -65,6 +69,8 @@ impl Study {
             Self::WorkshopCross11 => "C11 · Красный дракон × Vienna",
             Self::WorkshopCross15 => "C15 · Синий Сильверадо × El Tigre",
             Self::WorkshopCross16 => "C16 · Дочь C7 × Vienna",
+            Self::WorkshopCross7 => "C7 · Жёлтый тигр × Saddleback",
+            Self::WorkshopCross10 => "C10 · Сильверадо × C7",
             Self::CarpetSelection => "Ковровый веер",
             Self::SplitDelta => "Две синие ветви",
             Self::FlamencoDelta => "Танцор Фламенко",
@@ -106,6 +112,12 @@ impl Study {
             }
             Self::WorkshopCross16 => {
                 "Сначала получите C7 от самки жёлтого тигра и самца Saddleback. Выберите дочь C7 для пары с самцом Vienna. Сравните окраску и хвосты их потомков C16."
+            }
+            Self::WorkshopCross7 => {
+                "Получите F1 и F2. Сравните хвосты и седловидную полосу, затем верните самца F1 к самке жёлтого тигра. Для сравнения можно также получить F3."
+            }
+            Self::WorkshopCross10 => {
+                "Получите C7 или возьмите самца из уже записанного выводка C7 F1. Скрестите его с самкой Сильверадо. Сравните самцов C10 по синему отливу и рисунку корпуса."
             }
             Self::CarpetSelection => {
                 "Сравните дочерей и сыновей от двух ковровых самок. Оставьте потомка с ковровым рисунком и раскрытым качественным хвостом и проверьте его потомство."
@@ -168,6 +180,9 @@ impl Study {
             }
             Self::WorkshopCross11 | Self::WorkshopCross15 | Self::WorkshopCross16 => {
                 "Guppy Workshop, выпуск №14. Кадры и наблюдения заводчика приведены для сравнения с игровыми линиями."
+            }
+            Self::WorkshopCross7 | Self::WorkshopCross10 => {
+                "Guppy Workshop, выпуск №13. Автор сравнивает рыб C7 F2 и отбирает две группы самцов C10 F1."
             }
             Self::CarpetSelection => {
                 "Ф. М. Полканов, 1970, с. 184. Из шести самок одна дала только ковровых сыновей с узкими ломкими хвостами, другая — нужные веера и около половины ковровых. Форму и качество в игре задаёт количественная модель."
@@ -234,7 +249,9 @@ impl Study {
             Self::WorkshopIvoryCross => (WorkshopIvoryPurpleMosaic, WorkshopBlueMetalSnakeskin),
             Self::WorkshopCross11 => (Zeke(crate::lineage::ZekeLine::RedDragon), WorkshopViennaRoundtail),
             Self::WorkshopCross15 => (WorkshopSilveradoBlue, WorkshopElTigre),
-            Self::WorkshopCross16 => (YellowTigerMosaicHalfmoon, WorkshopYellowSaddleback),
+            Self::WorkshopCross7 | Self::WorkshopCross10 | Self::WorkshopCross16 => {
+                (YellowTigerMosaicHalfmoon, WorkshopYellowSaddleback)
+            }
             Self::CarpetSelection => (Carpet, BroadFan),
             Self::SplitDelta => (BlueTopaz, BluePlatinum),
             Self::FlamencoDelta => (GreenDelta, Flamenco),
@@ -259,6 +276,7 @@ impl Study {
             Self::DorsalSpot => &[(Wild, Dam)],
             Self::VarTail => &[(Wild, Dam), (Variegated, Sire)],
             Self::WorkshopCross16 => &[(WorkshopViennaRoundtail, Sire)],
+            Self::WorkshopCross10 => &[(WorkshopSilveradoBlue, Dam)],
             _ => &[],
         }
     }

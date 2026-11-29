@@ -2,6 +2,11 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 41
+
+- Added C7 and C10 from Guppy Workshop Update #13. Compare C7 F2, F3 and the Yellow Tiger backcross. C10 records its C7 sire and offers pair presets for blue sheen or body markings.
+- Added C7 and C10 atlas comparisons, including possible Blue Caps, and 15 offline clips.
+
 ## Build 40
 
 - Added three Guppy Workshop Update #14 experiments. C11 covers two Vienna backcrosses. C16 builds the three-way pedigree through C7. C15 compares F2 with both backcrosses.

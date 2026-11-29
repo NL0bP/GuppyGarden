@@ -31,6 +31,8 @@ pub const SWALLOW: u32 = 1 << 25;
 pub const SHEER_BODY: u32 = 1 << 26;
 pub const RED_FLANK: u32 = 1 << 27;
 pub const GRASS_STIPPLE: u32 = 1 << 23;
+pub const SADDLEBACK_BAND: u32 = 1 << 30;
+pub const BLUE_CAP: u32 = 1 << 31;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct Appearance {
@@ -63,6 +65,8 @@ impl Appearance {
             (MACULATUS, tr("чёрное пятно на спинном плавнике")),
             (MALINKA, tr("малиновые точки на хвосте")),
             (HALF_BLACK, tr("тёмная задняя половина корпуса")),
+            (SADDLEBACK_BAND, crate::localization::pick("седловидная полоса", "saddleback band")),
+            (BLUE_CAP, crate::localization::pick("синий отлив Blue Cap", "Blue Cap sheen")),
             (GOLD_PEDUNCLE, tr("жёлтая зона у основания хвоста")),
             (STREAKS, tr("штрихи на хвосте")),
             (FINE_LACE, tr("мелкое кружево на боку и плавниках")),
@@ -833,6 +837,15 @@ impl Selection {
                 | FINE_LACE
                 | BOLD_RAYS
                 | TIGER_BANDS);
+        }
+        // Use the inherited palette copies so fish already saved from C7 can
+        // participate. The named paint effect is a rule of this game model.
+        if ornaments & HALF_BLACK != 0 && self.fin.has(regional::WORKSHOP_SADDLEBACK_TAIL) {
+            ornaments &= !HALF_BLACK;
+            ornaments |= SADDLEBACK_BAND;
+            if sex == Sex::Sire && self.fin.has(regional::WORKSHOP_SILVERADO_TAIL) {
+                ornaments |= BLUE_CAP;
+            }
         }
         let male_patches = ENDLER_PATCHES | WILD_PATCHES | RED_FLANK;
         let sword_female = sex == Sex::Dam && ornaments & male_patches != 0;

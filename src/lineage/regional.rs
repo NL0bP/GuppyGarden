@@ -11,6 +11,9 @@ pub(super) struct Profile {
     pub(super) body: [u8; 4],
 }
 
+pub(super) const WORKSHOP_SILVERADO_TAIL: [u8; 3] = [39, 70, 102];
+pub(super) const WORKSHOP_SADDLEBACK_TAIL: [u8; 3] = [226, 190, 66];
+
 const fn model(
     colours: [[u8; 3]; 3],
     form: TailForm,
@@ -272,7 +275,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [29, 23, 23, 43],
         ),
         WorkshopSilveradoBlue => model(
-            [[114, 166, 200], [39, 70, 102], [68, 119, 165]],
+            [[114, 166, 200], WORKSHOP_SILVERADO_TAIL, [68, 119, 165]],
             Triangle,
             PEARL,
             [73, 90],
@@ -300,7 +303,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [25, 20, 17, 34],
         ),
         WorkshopYellowSaddleback => model(
-            [[169, 174, 98], [226, 190, 66], [199, 172, 89]],
+            [[169, 174, 98], WORKSHOP_SADDLEBACK_TAIL, [199, 172, 89]],
             Lyre,
             HALF_BLACK | BOLD_RAYS,
             [61, 53],

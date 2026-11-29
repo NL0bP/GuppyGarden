@@ -22,6 +22,7 @@ mod video_strains;
 mod video_reference;
 pub(super) mod workshop;
 pub(super) mod workshop_ivory;
+pub(super) mod workshop_update13;
 pub(super) mod workshop_update14;
 use standards::{STANDARDS, Standard};
 

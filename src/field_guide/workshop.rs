@@ -21,6 +21,8 @@ pub(super) fn show(ui: &mut Ui, selected: &mut usize) -> Option<Strain> {
         pick("Скрещивание №12", "Cross 12"),
         pick("Красная роза альбинос", "Albino Red Rose"),
         super::workshop_ivory::title(),
+        tr(Study::WorkshopCross7.label()),
+        tr(Study::WorkshopCross10.label()),
         tr(Study::WorkshopCross11.label()),
         tr(Study::WorkshopCross16.label()),
         tr(Study::WorkshopCross15.label()),
@@ -84,8 +86,10 @@ pub(super) fn show(ui: &mut Ui, selected: &mut usize) -> Option<Strain> {
             take_line(ui, strain)
         }
         3 => super::workshop_ivory::show(ui),
-        4 => super::workshop_update14::show(ui, Study::WorkshopCross11),
-        5 => super::workshop_update14::show(ui, Study::WorkshopCross16),
+        4 => super::workshop_update13::show(ui, Study::WorkshopCross7),
+        5 => super::workshop_update13::show(ui, Study::WorkshopCross10),
+        6 => super::workshop_update14::show(ui, Study::WorkshopCross11),
+        7 => super::workshop_update14::show(ui, Study::WorkshopCross16),
         _ => super::workshop_update14::show(ui, Study::WorkshopCross15),
     }
 }

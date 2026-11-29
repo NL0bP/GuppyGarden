@@ -1,5 +1,6 @@
 use super::*;
-use guppy_garden::lineage::CARPET;
+use guppy_garden::breeding_room::Specimen;
+use guppy_garden::lineage::{BLUE_CAP, CARPET, MOSAIC, TIGER_BANDS};
 use guppy_garden::localization::text as tr;
 
 impl LineSession {
@@ -19,30 +20,38 @@ impl LineSession {
     }
 
     fn child(&self, pair: [FishId; 2], sex: Sex, blond_only: bool) -> Option<FishId> {
-        let fits = |id| {
+        self.offspring_matching(
+            sex,
+            |brood| {
+                brood.dam == pair[0]
+                    && brood.father == Parentage::Known(pair[1])
+                    && self.book.families[brood.family].study == self.book.family().study
+            },
+            |fish| !blond_only || fish.look().blond,
+        )
+    }
+
+    fn offspring_matching(
+        &self,
+        sex: Sex,
+        brood_matches: impl Fn(&Litter) -> bool,
+        specimen_matches: impl Fn(Specimen) -> bool,
+    ) -> Option<FishId> {
+        let fish_matches = |id| {
             self.book
                 .fish(id)
-                .is_some_and(|fish| fish.sex == sex && (!blond_only || fish.look().blond))
-                && self.book.birth(id).is_some_and(|b| {
-                    b.dam == pair[0]
-                        && b.father == Parentage::Known(pair[1])
-                        && self.book.families[b.family].study == self.book.family().study
-                })
+                .is_some_and(|fish| fish.sex == sex && specimen_matches(fish))
         };
         let selected = self.book.family().pair[sex.slot()];
-        if fits(selected) {
+        if fish_matches(selected) && self.book.birth(selected).is_some_and(&brood_matches) {
             return Some(selected);
         }
         self.book
             .broods
             .iter()
             .rev()
-            .filter(|b| {
-                b.dam == pair[0]
-                    && b.father == Parentage::Known(pair[1])
-                    && self.book.families[b.family].study == self.book.family().study
-            })
-            .find_map(|b| b.ids().find(|&id| fits(id)))
+            .filter(|b| brood_matches(b))
+            .find_map(|b| b.ids().find(|&id| fish_matches(id)))
     }
 
     fn make_pair(&mut self, pair: [FishId; 2]) {
@@ -271,6 +280,8 @@ impl LineSession {
                 tr("Самка Сильверадо × сын F1"),
             ),
             Study::WorkshopCross16 => self.workshop_cross16_pairs(ui),
+            Study::WorkshopCross7 => self.workshop_cross7_pairs(ui),
+            Study::WorkshopCross10 => self.workshop_cross10_pairs(ui),
             Study::SilverCross
             | Study::VarTail
             | Study::MoscowCross
@@ -429,11 +440,117 @@ impl LineSession {
         });
     }
 
+    fn is_c7_brood(&self, brood: &Litter) -> bool {
+        let Parentage::Known(father) = brood.father else {
+            return false;
+        };
+        let founder = |id, stock| {
+            self.book
+                .fish(id)
+                .is_some_and(|fish| fish.birth == Birth::Founder(Origin::Stock(stock)))
+        };
+        founder(brood.dam, Strain::YellowTigerMosaicHalfmoon)
+            && founder(father, Strain::WorkshopYellowSaddleback)
+    }
+
+    fn c7_child(&self, sex: Sex) -> Option<FishId> {
+        self.offspring_matching(sex, |brood| self.is_c7_brood(brood), |_| true)
+    }
+
+    fn workshop_cross7_pairs(&mut self, ui: &mut Ui) {
+        let study = Study::WorkshopCross7;
+        let Some(initial) = self.study_starting_pair(study) else {
+            return;
+        };
+        let f1_daughter = self.child(initial, Sex::Dam, false);
+        let f1_son = self.child(initial, Sex::Sire, false);
+        let is_f2 = |brood: &Litter| {
+            let Parentage::Known(sire) = brood.father else {
+                return false;
+            };
+            let is_local_f1 = |id| self.book.birth(id).is_some_and(|b| {
+                b.dam == initial[0] && b.father == Parentage::Known(initial[1])
+            });
+            self.book.families[brood.family].study == study
+                && is_local_f1(brood.dam)
+                && is_local_f1(sire)
+        };
+        let current = self.book.family().pair;
+        let f2_parents = current.into_iter().filter_map(|id| self.book.birth(id))
+            .find(|brood| is_f2(brood))
+            .or_else(|| self.book.broods.iter().rev().find(|brood| is_f2(brood)))
+            .and_then(|brood| match brood.father {
+                Parentage::Known(sire) => Some([brood.dam, sire]),
+                _ => None,
+            });
+        let f3 = f2_parents.and_then(|pair| {
+            Some([self.child(pair, Sex::Dam, false)?, self.child(pair, Sex::Sire, false)?])
+        });
+        ui.horizontal_wrapped(|ui| {
+            self.pair_action(ui, tr("Брат × сестра F1"), f1_daughter.zip(f1_son).map(|(dam, sire)| [dam, sire]));
+            self.pair_action(ui, tr("Самка жёлтого тигра × сын C7 F1"), f1_son.map(|sire| [initial[0], sire]));
+            self.pair_action(ui, tr("Брат × сестра C7 F2 · для F3"), f3);
+            if current != initial {
+                self.pair_action(ui, tr("Вернуть пару C7"), Some(initial));
+            }
+        });
+    }
+
+    fn workshop_cross10_pairs(&mut self, ui: &mut Ui) {
+        let study = Study::WorkshopCross10;
+        let initial = self.study_starting_pair(study);
+        let silverado = self.book.founders(Origin::Stock(Strain::WorkshopSilveradoBlue), Sex::Dam);
+        let entry_pair = silverado.zip(self.c7_child(Sex::Sire)).map(|(dam, sire)| [dam, sire]);
+        let is_c10_pair = |dam, sire| {
+            self.book.fish(dam).is_some_and(|fish| {
+                fish.birth == Birth::Founder(Origin::Stock(Strain::WorkshopSilveradoBlue))
+            }) && self.book.birth(sire).is_some_and(|b| self.is_c7_brood(b))
+        };
+        let c10_parents = |brood: &Litter| {
+            let Parentage::Known(sire) = brood.father else {
+                return None;
+            };
+            (self.book.families[brood.family].study == study && is_c10_pair(brood.dam, sire))
+                .then_some([brood.dam, sire])
+        };
+        let current = self.book.family().pair;
+        let c10 = is_c10_pair(current[0], current[1])
+            .then_some(current)
+            .or_else(|| current.into_iter().filter_map(|id| self.book.birth(id)).find_map(c10_parents))
+            .or_else(|| self.book.broods.iter().rev().find_map(c10_parents))
+            .or(entry_pair);
+        let daughter = c10.and_then(|pair| self.child(pair, Sex::Dam, false));
+        let son = c10.and_then(|pair| self.child(pair, Sex::Sire, false));
+        let select_son = |filter: fn(guppy_garden::lineage::Appearance) -> bool| {
+            let [dam, sire] = c10?;
+            self.offspring_matching(
+                Sex::Sire,
+                |b| b.dam == dam && b.father == Parentage::Known(sire)
+                    && self.book.families[b.family].study == study,
+                |fish| filter(fish.look()),
+            )
+        };
+        let blue = select_son(|look| look.ornaments & BLUE_CAP != 0);
+        let patterned = select_son(|look| look.ornaments & BLUE_CAP == 0
+            && look.ornaments & (MOSAIC | TIGER_BANDS) != 0);
+        let with_daughter = |male: Option<FishId>| daughter.zip(male).map(|(dam, sire)| [dam, sire]);
+        ui.horizontal_wrapped(|ui| {
+            self.pair_action(ui, tr("Самка Сильверадо × сын C7"), entry_pair);
+            self.pair_action(ui, tr("Брат × сестра F1"), with_daughter(son));
+            self.pair_action(ui, tr("F2 · от самца с синим отливом"), with_daughter(blue));
+            self.pair_action(ui, tr("F2 · от самца с рисунком"), with_daughter(patterned));
+            self.pair_action(ui, tr("Самка Сильверадо × сын C10 F1"), silverado.zip(son).map(|(dam, sire)| [dam, sire]));
+            if initial != Some(current) {
+                self.pair_action(ui, tr("Вернуть пару C7"), initial);
+            }
+        });
+    }
+
     fn workshop_cross16_pairs(&mut self, ui: &mut Ui) {
         let initial = self.study_starting_pair(Study::WorkshopCross16);
         let c16 = initial.and_then(|pair| {
             Some([
-                self.child(pair, Sex::Dam, false)?,
+                self.child(pair, Sex::Dam, false).or_else(|| self.c7_child(Sex::Dam))?,
                 self.book.founders(Origin::Stock(Strain::WorkshopViennaRoundtail), Sex::Sire)?,
             ])
         });
