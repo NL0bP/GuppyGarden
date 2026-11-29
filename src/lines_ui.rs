@@ -555,6 +555,9 @@ impl LineSession {
                 if study == Study::AustinDumbo {
                     austin_outcross::show_source(ui);
                 }
+                if study == Study::WorkshopCross12 {
+                    field_guide::workshop::cross_notes(ui);
+                }
                 if study == Study::BlueGrass {
                     ui.horizontal_wrapped(|ui| {
                         crate::media::clip(ui, "BcnC5Hkjads", 139, tr("Расщепление · 2:19"), "Blue Grass");

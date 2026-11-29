@@ -2,6 +2,11 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 38
+
+- Added Guppy Workshop Update #12 to the atlas. It covers Purple Dragon dorsal fin colour, Albino Red Rose fry at five weeks and Silverado selection at 15:22. Includes four playable stocks and ten offline clips.
+- Added **Cross 12 · Silverado selection** with pair presets for F2 and a backcross.
+
 ## Build 37
 
 - Added **Dumbo outcross · from F1 to F2**, based on the Austin Guppies report. Cross two stock lines, select an F1 sibling pair, and compare their offspring with the first generation. The lesson includes the breeder’s observations and six offline clips.

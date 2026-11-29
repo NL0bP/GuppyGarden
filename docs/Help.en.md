@@ -36,6 +36,7 @@ On Breeding, open How the source describes the experiment. It tells you whether 
 
 - In Snakeskin Fan, which female has more sons with both the pattern and a strong, open tail?
 - In **Dumbo outcross · from F1 to F2**, cross the starting pair and inspect the adult offspring’s pectoral fins and tails. **F1 brother × sister** selects siblings from the starting pair. You can also choose siblings yourself. Cross them and compare both generations in **Journal**. Open **How the source describes the experiment** for the Austin Guppies clips and the breeder’s observations, including the counts of deformities. The game uses representative stocks and does not simulate deformity rates in this experiment.
+- In **Cross 12 · Silverado selection**, cross the starting pair to produce F1. **F1 brother × sister** selects an F2 pair. **Magnolia female × F1 son** selects a backcross pair for the game. Raise a brood from each pair and compare the blue colour, tail pattern and dark patch near the tail base in **Journal**. The source section includes the second selection at 15:22.
 - Two Blue Branches compares the same F1 sire with two different strains. Flamenco Dancer compares tail patterns with two examples in the photo atlas.
 - Pearl on Three Bases compares one overlay on lemon, gold and gray bases.
 - Raspberry Through a Daughter, Hidden maculatus Spot and Var variegated tail illustrate sex-linked traits. Compare daughters and sons separately.
@@ -326,6 +327,8 @@ Cancel closes the confirmation and returns to your nursery. In the browser, the 
 
 <!-- help:atlas -->
 ## Guppy atlas, strain names and sources
+
+In **Atlas → Guppy Workshop · Update #12**, compare video stills and game models for Purple Dragon, Albino Red Rose fry at five weeks and the founder lines of Cross 12. Look for the darkening dorsal fin on the dragon and the variation in tail colour among the Red Rose fry. The clips are available offline.
 
 Photo atlas contains curated photographs, sketches, tables, aquarium equipment and planted tanks. Select an album, browse the images and use Enlarge to see detail. Where a photo corresponds to a playable strain, Use strain lets you add a breeder.
 

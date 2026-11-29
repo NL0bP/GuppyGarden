@@ -249,11 +249,15 @@ impl LineSession {
                     }
                 });
             }
-            Study::SilverCross | Study::VarTail | Study::MoscowCross | Study::AustinDumbo => {
+            Study::SilverCross
+            | Study::VarTail
+            | Study::MoscowCross
+            | Study::AustinDumbo
+            | Study::WorkshopCross12 => {
                 let initial = match study {
                     Study::VarTail => self.founder_pair(Variegated, Wild),
                     Study::SilverCross => self.founder_pair(SilverA, SilverB),
-                    Study::AustinDumbo => self
+                    Study::AustinDumbo | Study::WorkshopCross12 => self
                         .book
                         .families
                         .iter()
@@ -295,6 +299,11 @@ impl LineSession {
                 });
                 ui.horizontal_wrapped(|ui| {
                     self.pair_action(ui, tr("Брат × сестра F1"), siblings);
+                    if study == Study::WorkshopCross12 {
+                        let backcross = initial
+                            .and_then(|pair| Some([pair[0], self.child(pair, Sex::Sire, false)?]));
+                        self.pair_action(ui, tr("Самка Магнолии × сын F1"), backcross);
+                    }
                     if study == Study::VarTail {
                         self.pair_action(ui, tr("Пёстрая самка × дикий самец"), initial);
                         self.pair_action(ui, tr("Дикая самка × пёстрый самец"), reverse);

@@ -214,6 +214,10 @@ pub enum Strain {
     PlantedMosaic,
     PlantedYellowMosaic,
     GoldBlackPhoenix,
+    WorkshopPurpleDragon,
+    WorkshopAlbinoRedRose,
+    WorkshopMagnoliaTiger,
+    WorkshopSilveradoBlue,
 }
 
 impl Strain {
@@ -526,6 +530,10 @@ impl Strain {
         Self::Zeke(ZekeLine::LazuliMagenta),
         Self::Zeke(ZekeLine::RioAbre),
         Self::Zeke(ZekeLine::MedusaRibbon),
+        Self::WorkshopPurpleDragon,
+        Self::WorkshopAlbinoRedRose,
+        Self::WorkshopMagnoliaTiger,
+        Self::WorkshopSilveradoBlue,
     ];
 
     pub fn is_video_line(self) -> bool {
@@ -587,6 +595,10 @@ impl Strain {
             Self::PlantedMosaic => crate::localization::pick("Пёстрая мозаика из травника", "Planted Tank Mosaic"),
             Self::PlantedYellowMosaic => crate::localization::pick("Жёлтая мозаика из травника", "Planted Tank Yellow Mosaic"),
             Self::GoldBlackPhoenix => crate::localization::pick("Золотисто-чёрный феникс", "Gold and Black Phoenix"),
+            Self::WorkshopPurpleDragon => crate::localization::pick("Фиолетовый дракон · Guppy Workshop", "Purple Dragon · Guppy Workshop"),
+            Self::WorkshopAlbinoRedRose => crate::localization::pick("Красная роза альбинос · Guppy Workshop", "Albino Red Rose · Guppy Workshop"),
+            Self::WorkshopMagnoliaTiger => crate::localization::pick("Жёлтая тигровая Магнолия", "Yellow Magnolia Tiger"),
+            Self::WorkshopSilveradoBlue => crate::localization::pick("Синий Сильверадо", "Silverado Blue"),
             Self::Zeke(line) => line.label(),
             Self::MoscowBlue => tr("Московская синяя"),
             Self::YellowPearl => tr("Перламутровая жёлтая"),
@@ -865,6 +877,7 @@ impl Genome {
         let a = u8::from(matches!(
             strain,
             Strain::Albino
+                | Strain::WorkshopAlbinoRedRose
                 | Strain::FullRedAlbino
                 | Strain::MoscowAlbino
                 | Strain::AlbinoMosaic

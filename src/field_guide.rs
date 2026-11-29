@@ -20,6 +20,7 @@ mod standards;
 mod tests;
 mod video_strains;
 mod video_reference;
+pub(super) mod workshop;
 use standards::{STANDARDS, Standard};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -161,6 +162,7 @@ pub(super) enum Topic {
     DatGuppy,
     Zeke,
     FishUa,
+    Workshop,
     ShowLibrary,
     Popular,
     RegionalNames,
@@ -184,6 +186,7 @@ pub(super) struct GuidePage {
     dat_guppy: dat_guppy::Page,
     zeke: zeke::Page,
     fish_ua: fish_ua::Page,
+    workshop_entry: usize,
     show_reports: bool,
     readings: [usize; 2],
     regional_names: regional_names::Page,
@@ -203,6 +206,7 @@ pub(super) fn show(ui: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
             (Topic::DatGuppy, dat_guppy::title()),
             (Topic::Zeke, zeke::title()),
             (Topic::FishUa, fish_ua::title()),
+            (Topic::Workshop, workshop::title()),
             (Topic::ShowLibrary, show_library::title()),
             (Topic::RegionalNames, tr("Названия пород")),
             (Topic::Pedigrees, tr("Родословные")),
@@ -231,6 +235,7 @@ pub(super) fn show(ui: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
         Topic::DatGuppy => return page.dat_guppy.show(ui),
         Topic::Zeke => return page.zeke.show(ui),
         Topic::FishUa => return page.fish_ua.show(ui),
+        Topic::Workshop => return workshop::show(ui, &mut page.workshop_entry),
         Topic::ShowLibrary => return show_library::show(ui, page),
         Topic::MoscowCollection => return page.moscow_collection.show(ui),
         Topic::RegionalNames => return page.regional_names.show(ui),

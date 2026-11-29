@@ -235,6 +235,16 @@ pub(super) fn preview_fish(ui: &mut egui::Ui, strain: Strain, sex: Sex, max_heig
 }
 
 pub(super) fn portrait(ui: &mut egui::Ui, sex: Sex, look: guppy_garden::lineage::Appearance, max_height: f32) {
+    portrait_at_age(ui, sex, look, max_height, crate::fish_art::BroodAge::ADULT);
+}
+
+pub(super) fn portrait_at_age(
+    ui: &mut egui::Ui,
+    sex: Sex,
+    look: guppy_garden::lineage::Appearance,
+    max_height: f32,
+    age: crate::fish_art::BroodAge,
+) {
     let width = ui.available_width();
     let size = vec2(width, (width * 0.52).clamp(80., max_height));
     let (response, painter) = ui.allocate_painter(size, egui::Sense::hover());
@@ -245,13 +255,14 @@ pub(super) fn portrait(ui: &mut egui::Ui, sex: Sex, look: guppy_garden::lineage:
         let portrait_size = (size.x * 0.31)
             .min(size.y * 0.74)
             .min(crate::fish_art::line_portrait_limit(sex, look, size) * 0.90);
-        crate::fish_art::line_portrait(
+        crate::fish_art::line_portrait_at_age(
             &painter,
             sex,
             look,
             response.rect.center(),
             portrait_size,
             ui.input(|input| input.time) as f32,
+            age,
         );
     }
 }
