@@ -2,6 +2,11 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 44
+
+- Added C1, Half Black Red Rose × Silverado Red. Select an F2 male to produce F3 or backcross to Red Rose.
+- Added the teaching markers X(Hb) and Y(Sr) to the Punnett square and genotype editor. The atlas compares nine filmed F2 males with game models and includes 10 offline clips.
+
 ## Build 43
 
 - Added **Weekly Update #10** to the Guppy Workshop atlas, with five chapters and 17 offline video clips.

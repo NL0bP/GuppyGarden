@@ -36,6 +36,7 @@ struct Pigment {
     body: [u8; 3],
     body_accent: Option<[u8; 3]>,
     half_black_strength: u8,
+    silverado_red: bool,
     fin: [u8; 3],
     fin_accent: Option<[u8; 3]>,
     dorsal: Option<[u8; 3]>,
@@ -78,6 +79,7 @@ fn pigments(sex: Sex, look: Appearance, small: bool, age: BroodAge) -> Pigment {
         body: if uncoloured { [165, 166, 151] } else { look.body },
         body_accent: look.body_accent.filter(|_| !uncoloured),
         half_black_strength: look.half_black_strength,
+        silverado_red: look.silverado_red && !uncoloured,
         fin: if uncoloured { [205, 212, 192] } else { look.fin },
         fin_accent: look.fin_accent.filter(|_| !uncoloured),
         dorsal: look.dorsal.filter(|_| !uncoloured),
@@ -839,7 +841,10 @@ impl Template {
                         rgb = mix(rgb, sheen, blue_mask);
                         rgb = mix(rgb, [236, 107 + t.tone / 5, 34], t.saddle_spot);
                     }
-                    if dye.marks & METAL_HEAD != 0 {
+                    if dye.silverado_red {
+                        let shine = t.tone / 3;
+                        rgb = mix(rgb, [156 + shine, 158 + shine, 153 + shine], t.metal_head);
+                    } else if dye.marks & METAL_HEAD != 0 {
                         let shine = t.tone / 2;
                         rgb = mix(rgb, [87 + shine, 105 + shine, 137u8.saturating_add(shine)], if spotted_rays { t.metal_head / 3 } else { t.metal_head });
                     }

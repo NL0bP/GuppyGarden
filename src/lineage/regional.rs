@@ -13,6 +13,7 @@ pub(super) struct Profile {
 
 pub(super) const WORKSHOP_SILVERADO_TAIL: [u8; 3] = [39, 70, 102];
 pub(super) const WORKSHOP_SADDLEBACK_TAIL: [u8; 3] = [226, 190, 66];
+pub(super) const WORKSHOP_RED_ROSE_BODY: [u8; 3] = [155, 126, 113];
 
 const fn model(
     colours: [[u8; 3]; 3],
@@ -280,6 +281,20 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             PEARL,
             [73, 90],
             [29, 22, 23, 43],
+        ),
+        WorkshopHalfBlackRedRose => model(
+            [WORKSHOP_RED_ROSE_BODY, [196, 45, 17], [177, 54, 29]],
+            Fan,
+            0,
+            [65, 91],
+            [30, 23, 21, 36],
+        ),
+        WorkshopSilveradoRed => model(
+            [[209, 207, 196], [228, 68, 26], [205, 82, 47]],
+            Triangle,
+            0,
+            [60, 76],
+            [28, 21, 19, 35],
         ),
         WorkshopIvoryPurpleMosaic => model(
             [[193, 192, 169], [144, 149, 193], [151, 154, 198]],

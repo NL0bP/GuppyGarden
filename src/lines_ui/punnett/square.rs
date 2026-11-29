@@ -20,10 +20,11 @@ pub(super) enum Marker {
     Malinka,
     Maculatus,
     Var,
+    WorkshopCross1,
 }
 
 impl Marker {
-    pub(super) const ALL: [Self; 12] = [
+    pub(super) const ALL: [Self; 13] = [
         Self::Blond,
         Self::Albino,
         Self::Lutino,
@@ -36,6 +37,7 @@ impl Marker {
         Self::Malinka,
         Self::Maculatus,
         Self::Var,
+        Self::WorkshopCross1,
     ];
     pub(super) fn label(self) -> &'static str {
         match self {
@@ -51,6 +53,7 @@ impl Marker {
             Self::Malinka => tr("Малинка на X-хромосоме"),
             Self::Maculatus => tr("Пятно maculatus на Y и blond"),
             Self::Var => tr("Пёстрый хвост Var"),
+            Self::WorkshopCross1 => guppy_garden::localization::pick("C1 · X(Hb) и Y(Sr)", "C1 · X(Hb) and Y(Sr)"),
         }
     }
     fn loci(self) -> &'static [usize] {
@@ -64,7 +67,7 @@ impl Marker {
         }
     }
     pub(super) fn linked(self) -> bool {
-        matches!(self, Self::Malinka | Self::Maculatus | Self::Var)
+        matches!(self, Self::Malinka | Self::Maculatus | Self::Var | Self::WorkshopCross1)
     }
 }
 
@@ -140,6 +143,14 @@ impl Gamete {
             Marker::Malinka if self.y => "Y".into(),
             Marker::Malinka => format!("X({})", if self.first { tr("мал") } else { "+" }),
             Marker::Var => format!("{chrom}({})", if self.first { "Var" } else { "Var+" }),
+            Marker::WorkshopCross1 => format!(
+                "{chrom}({}){a}",
+                match (self.y, self.first) {
+                    (true, true) => "Sr",
+                    (false, true) => "Hb",
+                    _ => "+",
+                }
+            ),
             Marker::Maculatus if self.y => {
                 format!("Y({}) · {b}{a}", if self.second { "mac+" } else { "mac-" })
             }
@@ -234,6 +245,13 @@ fn gametes(marker: Marker, parent: &GenotypeSpec, track_grass: bool) -> Result<V
                 },
             ]
         }
+        Marker::WorkshopCross1 => {
+            let [first, second] = parent.rose_half_black;
+            vec![
+                Gamete::new(first),
+                Gamete { y: sire, ..Gamete::new(if sire { parent.silverado_red } else { second }) },
+            ]
+        }
         Marker::GE => {
             let first = copies(1)?;
             let second = copies(2)?;
@@ -250,7 +268,7 @@ fn gametes(marker: Marker, parent: &GenotypeSpec, track_grass: bool) -> Result<V
         }
         _ => copies(marker.loci()[0])?.map(Gamete::new).to_vec(),
     };
-    if marker == Marker::Maculatus && parent.albino.contains(&true) {
+    if matches!(marker, Marker::Maculatus | Marker::WorkshopCross1) && parent.albino.contains(&true) {
         Ok(result.into_iter().flat_map(|gamete| {
             parent.albino.map(|albino| Gamete { albino, ..gamete })
         }).collect())
@@ -383,6 +401,33 @@ pub(super) fn classify(marker: Marker, fish: &GenotypeSpec) -> Outcome {
             }
             (genotype, visible)
         }
+        Marker::WorkshopCross1 => {
+            use guppy_garden::localization::pick;
+            let mut hb = fish.rose_half_black;
+            if !male {
+                hb.sort_unstable();
+            }
+            let [first, second] = hb.map(|present| if present { "Hb" } else { "+" });
+            let second = if male {
+                if fish.silverado_red { "Y(Sr)".into() } else { "Y(+)".into() }
+            } else {
+                format!("X({second})")
+            };
+            let mut genotype = format!("X({first}) / {second}");
+            if fish.albino.contains(&true) {
+                genotype.push_str(" · ");
+                genotype.push_str(albino_label(fish.albino));
+            }
+            let visible_hb = hb.contains(&true) && fish.albino != [true, true];
+            let visible_sr = male && fish.silverado_red;
+            let phenotype = match (visible_hb, visible_sr) {
+                (true, true) => pick("Получёрный корпус и отлив Сильверадо", "Half-black body and Silverado sheen"),
+                (true, false) => pick("Получёрный корпус", "Half-black body"),
+                (false, true) => pick("Отлив Сильверадо", "Silverado sheen"),
+                (false, false) => pick("Без окраски от маркеров C1", "No colour from C1 markers"),
+            };
+            (genotype, phenotype)
+        }
         _ => {
             let genotype = marker
                 .loci()
@@ -479,6 +524,11 @@ impl Square {
                     }
                     Marker::Var => child.var = alleles,
                     Marker::Malinka => child.malinka = alleles,
+                    Marker::WorkshopCross1 => {
+                        child.rose_half_black = [a.first, !b.y && b.first];
+                        child.silverado_red = b.y && b.first;
+                        child.albino = [a.albino, b.albino];
+                    }
                     _ => {
                         let indices = marker.loci();
                         child.background[indices[0]] = alleles.map(Some);

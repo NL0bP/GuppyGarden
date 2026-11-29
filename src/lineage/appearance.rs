@@ -40,6 +40,7 @@ pub struct Appearance {
     pub body: [u8; 3],
     pub body_accent: Option<[u8; 3]>,
     pub half_black_strength: u8,
+    pub silverado_red: bool,
     pub fin: [u8; 3],
     pub fin_accent: Option<[u8; 3]>,
     pub dorsal: Option<[u8; 3]>,
@@ -115,6 +116,9 @@ impl Appearance {
         if !markings.is_empty() {
             description.push_str(". ");
             description.push_str(&markings.join(", "));
+        }
+        if self.silverado_red {
+            description.push_str(crate::localization::pick(". Серебристый отлив Сильверадо", ". Silverado sheen"));
         }
         if let Some(accent) = self.fin_accent {
             description.push_str(tr(". Дополнительный цвет хвоста — "));
@@ -627,6 +631,15 @@ impl Selection {
         traits
     }
 
+    pub(super) fn rose_half_black_strength(self, sex: Sex, dose: u8) -> u8 {
+        let rose_body = Some(regional::WORKSHOP_RED_ROSE_BODY);
+        let copies = u8::from(self.body.0 == rose_body) + u8::from(self.body.1 == rose_body);
+        match sex {
+            Sex::Dam => 60 + 25 * dose + 18 * copies,
+            Sex::Sire => 135 + 55 * copies,
+        }
+    }
+
     pub(super) fn reference(form: TailForm) -> Self {
         let mut traits = Self::founder(Strain::Wild, Sex::Sire);
         let (length, angle, edge) = form.reference();
@@ -901,6 +914,7 @@ impl Selection {
             grass,
             body: paint(body),
             half_black_strength: 255 - 102 * berlin_dose,
+            silverado_red: false,
             body_accent: accent_body.then(|| paint(vivid_body)),
             fin: paint_fin(fin),
             fin_accent: accent.map(paint_fin),

@@ -3,6 +3,25 @@ use guppy_garden::{
     Sex::{Dam, Sire},
     lineage::{Genome, Strain},
 };
+use rand::SeedableRng;
+
+#[test]
+fn workshop_cross1_square_separates_f2_from_red_rose_backcross() {
+    let mut rng = rand::rngs::SmallRng::seed_from_u64(19);
+    let rose = Genome::founder(Strain::WorkshopHalfBlackRedRose, Dam);
+    let silverado = Genome::founder(Strain::WorkshopSilveradoRed, Sire);
+    let daughter = Genome::offspring(rose, silverado, Dam, &mut rng);
+    let son = Genome::offspring(rose, silverado, Sire, &mut rng);
+    let f2 = Square::cross(Marker::WorkshopCross1, daughter.genotype(), son.genotype()).unwrap();
+    assert_eq!(f2.total, 4);
+    assert_eq!(f2.distribution.genotypes[&(Group::Sons, "X(Hb) / Y(Sr)".into())], 1);
+    assert_eq!(f2.distribution.genotypes[&(Group::Sons, "X(+) / Y(Sr)".into())], 1);
+    assert_eq!(f2.distribution.genotypes[&(Group::Daughters, "X(Hb) / X(Hb)".into())], 1);
+    assert_eq!(f2.distribution.genotypes[&(Group::Daughters, "X(+) / X(Hb)".into())], 1);
+    let f2_sire = Genome::offspring(daughter, son, Sire, &mut rng);
+    let bc = Square::cross(Marker::WorkshopCross1, rose.genotype(), f2_sire.genotype()).unwrap();
+    assert_eq!(bc.distribution.genotypes[&(Group::Sons, "X(Hb) / Y(Sr)".into())], 2);
+}
 
 fn parents() -> (GenotypeSpec, GenotypeSpec) {
     (

@@ -21,6 +21,10 @@ pub struct GenotypeSpec {
     #[serde(default, skip_serializing_if = "no_mutant_copies")]
     pub grass: [bool; 2],
     pub maculatus: bool,
+    #[serde(default, skip_serializing_if = "no_mutant_copies")]
+    pub rose_half_black: [bool; 2],
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub silverado_red: bool,
     selection: Selection,
     #[serde(default)]
     pub(super) morphology: Morphology,
@@ -46,6 +50,8 @@ impl Genome {
             malinka: [first.malinka, second.malinka],
             grass: [first.grass, second.grass],
             maculatus: self.y_maculatus,
+            rose_half_black: [first.rose_half_black, second.rose_half_black],
+            silverado_red: self.y_silverado_red,
             // Keep the exact individual, including its quantitative alleles,
             // for graphics and any later crosses by this new founder.
             selection: self.selection,
@@ -74,10 +80,14 @@ impl GenotypeSpec {
     pub fn set_sex(&mut self, sex: Sex) {
         self.sex = sex;
         match sex {
-            Sex::Dam => self.maculatus = false,
+            Sex::Dam => {
+                self.maculatus = false;
+                self.silverado_red = false;
+            }
             Sex::Sire => {
                 self.malinka[1] = false;
                 self.grass[1] = false;
+                self.rose_half_black[1] = false;
             }
         }
     }
@@ -105,6 +115,7 @@ impl GenotypeSpec {
             var: self.var[i],
             malinka: self.malinka[i],
             grass: self.grass[i],
+            rose_half_black: self.rose_half_black[i],
         });
         let genome = Genome {
             sex: self.sex,
@@ -116,6 +127,7 @@ impl GenotypeSpec {
             background: Background(self.background.map(|[a, b]| Pair(a, b))),
             chromosomes: Pair(chromosomes[0], chromosomes[1]),
             y_maculatus: self.maculatus,
+            y_silverado_red: self.silverado_red,
             selection: self.selection,
             morphology: self.morphology,
         };

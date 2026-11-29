@@ -21,6 +21,7 @@ mod tests;
 mod video_strains;
 mod video_reference;
 pub(super) mod workshop;
+pub(super) mod workshop_cross1;
 pub(super) mod workshop_ivory;
 pub(super) mod workshop_update10;
 pub(super) mod workshop_update11;

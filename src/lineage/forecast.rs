@@ -61,6 +61,19 @@ pub fn forecast(dam: Genome, sire: Genome) -> Vec<String> {
             tr("Все сыновья получают отцовский Y-фактор пятна, в том числе светлые b/b.").into(),
         );
     }
+    let rose_sons = u32::from(dam.chromosomes.0.rose_half_black) + u32::from(dam.chromosomes.1.rose_half_black);
+    let rose_daughters = if sire.chromosomes.0.rose_half_black { 2 } else { rose_sons };
+    if rose_daughters != 0 {
+        rows.push(per_sex(
+            crate::localization::pick("C1 · видимое затемнение от X(Hb)", "C1 · visible darkening from X(Hb)"),
+            rose_daughters * (4 - albino_quarters),
+            rose_sons * (4 - albino_quarters),
+            8,
+        ));
+    }
+    if sire.y_silverado_red {
+        rows.push(per_sex("C1 · Y(Sr)", 0, 1, 1));
+    }
     let maternal_var = u32::from(dam.chromosomes.0.var) + u32::from(dam.chromosomes.1.var);
     let sire_x = u32::from(sire.chromosomes.0.var);
     let sire_y = u32::from(sire.chromosomes.1.var);

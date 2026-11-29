@@ -32,6 +32,7 @@ pub enum Study {
     WorkshopCross7,
     WorkshopCross10,
     WorkshopDragonParentage,
+    WorkshopCross1,
 }
 
 impl Study {
@@ -39,6 +40,7 @@ impl Study {
         Self::Gulfstream,
         Self::BlueGrass,
         Self::AustinDumbo,
+        Self::WorkshopCross1,
         Self::WorkshopCross12,
         Self::WorkshopIvoryCross,
         Self::WorkshopDragonParentage,
@@ -67,6 +69,7 @@ impl Study {
             Self::BlueGrass => "Селекция Голубой травы",
             Self::AustinDumbo => "Ауткросс Дамбо · от F1 к F2",
             Self::WorkshopCross12 => "Скрещивание №12 · отбор Сильверадо",
+            Self::WorkshopCross1 => "C1 · Получёрная красная роза × красный Сильверадо",
             Self::WorkshopIvoryCross => "Мозаика айвори × металлическая змеиная кожа",
             Self::WorkshopCross11 => "C11 · Красный дракон × Vienna",
             Self::WorkshopCross15 => "C15 · Синий Сильверадо × El Tigre",
@@ -103,6 +106,9 @@ impl Study {
             }
             Self::WorkshopCross12 => {
                 "Получите F1 от тигровой Магнолии и синего Сильверадо. Сравните F2 с возвратной ветвью. Среди самцов сравните яркость синего, рисунок хвоста и тёмную область у его основания."
+            }
+            Self::WorkshopCross1 => {
+                "Получите F1 и скрестите брата с сестрой. В F2 осмотрите самцов, сравните затемнение корпуса и оставьте выбранного самца в паре. С ним можно получить F3 или сделать возврат к линии красной розы."
             }
             Self::WorkshopIvoryCross => {
                 "Получите F1 от самки пурпурной мозаики айвори и самца синей металлической змеиной кожи. Сравните рисунок хвоста и металлический блеск головы. Затем попробуйте обе возвратные пары."
@@ -180,6 +186,9 @@ impl Study {
             }
             Self::WorkshopCross12 => {
                 "Guppy Workshop, выпуск №12. Автор сравнил F2 и потомство возвратного скрещивания и выбрал самцов для сохранения племенного материала. Игра использует визуальные приближения исходных линий."
+            }
+            Self::WorkshopCross1 => {
+                "Guppy Workshop, скрещивание C1. Автор показал девять самцов F2 и отнёс четырёх к получёрным, включая два слабых случая. В игре таблица рассчитывает прогноз по условной схеме X(Hb) и Y(Sr)."
             }
             Self::WorkshopIvoryCross => {
                 "Guppy Workshop. Автор решил скрестить две линии, когда у металлической змеиной кожи стали меньше выводки. В выпуске показаны родители, первое поколение и подбор возвратных пар."
@@ -262,6 +271,7 @@ impl Study {
             Self::BlueGrass => (BlueGrass, BlueGrass),
             Self::AustinDumbo => (DumboMosaic, Zeke(crate::lineage::ZekeLine::DumboPlatinumRedMosaic)),
             Self::WorkshopCross12 => (WorkshopMagnoliaTiger, WorkshopSilveradoBlue),
+            Self::WorkshopCross1 => (WorkshopHalfBlackRedRose, WorkshopSilveradoRed),
             Self::WorkshopIvoryCross => (WorkshopIvoryPurpleMosaic, WorkshopBlueMetalSnakeskin),
             Self::WorkshopCross11 => (Zeke(crate::lineage::ZekeLine::RedDragon), WorkshopViennaRoundtail),
             Self::WorkshopCross15 => (WorkshopSilveradoBlue, WorkshopElTigre),

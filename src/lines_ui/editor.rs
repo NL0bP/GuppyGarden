@@ -253,10 +253,22 @@ fn controls(ui: &mut Ui, spec: &mut GenotypeSpec) {
                 ui.label("—");
             }
             ui.end_row();
+            ui.label(guppy_garden::localization::pick("Получёрный рисунок C1 (Hb)", "C1 half-black (Hb)"));
+            ui.push_id("rose-hb-x", |ui| ui.checkbox(&mut spec.rose_half_black[0], ""));
+            if spec.sex == Sex::Dam {
+                ui.push_id("rose-hb-xx", |ui| ui.checkbox(&mut spec.rose_half_black[1], ""));
+            } else {
+                ui.label("—");
+            }
+            ui.end_row();
             if spec.sex == Sex::Sire {
                 ui.label(tr("Пятно maculatus"));
                 ui.label("—");
                 ui.checkbox(&mut spec.maculatus, "");
+                ui.end_row();
+                ui.label(guppy_garden::localization::pick("Отлив Сильверадо C1 (Sr)", "C1 Silverado sheen (Sr)"));
+                ui.label("—");
+                ui.checkbox(&mut spec.silverado_red, "");
                 ui.end_row();
             }
         });

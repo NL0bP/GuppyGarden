@@ -558,6 +558,9 @@ impl LineSession {
                 if study == Study::WorkshopCross12 {
                     field_guide::workshop::cross_notes(ui);
                 }
+                if study == Study::WorkshopCross1 {
+                    field_guide::workshop_cross1::cross_notes(ui);
+                }
                 if study == Study::WorkshopIvoryCross {
                     field_guide::workshop_ivory::cross_notes(ui);
                 }

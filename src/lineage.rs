@@ -226,6 +226,8 @@ pub enum Strain {
     WorkshopElTigre,
     WorkshopDragonImport,
     WorkshopDragonTrioBlue,
+    WorkshopHalfBlackRedRose,
+    WorkshopSilveradoRed,
 }
 
 impl Strain {
@@ -549,6 +551,8 @@ impl Strain {
         Self::WorkshopElTigre,
         Self::WorkshopDragonImport,
         Self::WorkshopDragonTrioBlue,
+        Self::WorkshopHalfBlackRedRose,
+        Self::WorkshopSilveradoRed,
     ];
 
     pub fn is_video_line(self) -> bool {
@@ -614,6 +618,8 @@ impl Strain {
             Self::WorkshopAlbinoRedRose => crate::localization::pick("Красная роза альбинос · Guppy Workshop", "Albino Red Rose · Guppy Workshop"),
             Self::WorkshopMagnoliaTiger => crate::localization::pick("Жёлтая тигровая Магнолия", "Yellow Magnolia Tiger"),
             Self::WorkshopSilveradoBlue => crate::localization::pick("Синий Сильверадо", "Silverado Blue"),
+            Self::WorkshopHalfBlackRedRose => crate::localization::pick("Получёрная красная роза · Guppy Workshop", "Half Black Red Rose · Guppy Workshop"),
+            Self::WorkshopSilveradoRed => crate::localization::pick("Красный Сильверадо", "Silverado Red"),
             Self::WorkshopIvoryPurpleMosaic => crate::localization::pick("Пурпурная мозаика айвори", "Ivory Purple Mosaic"),
             Self::WorkshopBlueMetalSnakeskin => crate::localization::pick("Синяя металлическая змеиная кожа", "Blue Metal Snakeskin"),
             Self::WorkshopViennaRoundtail => crate::localization::pick("Венская круглохвостая", "Vienna Roundtail"),
@@ -845,6 +851,8 @@ struct SexMarks {
     malinka: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     grass: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    rose_half_black: bool,
 }
 
 // Khoo et al., 1999, Green Variegated. Applied solely to the paternal Var
@@ -874,6 +882,8 @@ pub struct Genome {
     background: Background,
     chromosomes: Pair<SexMarks>,
     y_maculatus: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    y_silverado_red: bool,
     selection: Selection,
     #[serde(default)]
     morphology: Morphology,
@@ -886,6 +896,7 @@ impl Genome {
             var: strain == Strain::Variegated,
             malinka: strain == Strain::Malinka,
             grass,
+            rose_half_black: strain == Strain::WorkshopHalfBlackRedRose,
         };
         // The reference Var male is the usual X(Var) Y(Var) parent in the
         // reciprocal cross. The paper also describes a separate exceptional pair.
@@ -893,6 +904,7 @@ impl Genome {
             var: x.var,
             malinka: x.malinka && sex == Sex::Dam,
             grass: x.grass && sex == Sex::Dam,
+            rose_half_black: x.rose_half_black && sex == Sex::Dam,
         };
         // The named blond stocks use the game’s recessive blond background.
         let b = u8::from(matches!(strain, Strain::Blond | Strain::RedBlond | Strain::RedKoiBlond | Strain::GlassRedBlond | Strain::Zeke(ZekeLine::BlondPanda)));
@@ -941,6 +953,7 @@ impl Genome {
             background: Background::founder(strain),
             chromosomes: Pair(x, second),
             y_maculatus: strain == Strain::Maculatus && sex == Sex::Sire,
+            y_silverado_red: strain == Strain::WorkshopSilveradoRed && sex == Sex::Sire,
             selection: Selection::founder(strain, sex),
             morphology: Morphology::founder(strain),
         }
@@ -971,6 +984,7 @@ impl Genome {
             background: dam.background.cross(sire.background, rng),
             chromosomes: Pair(maternal, paternal),
             y_maculatus: sex == Sex::Sire && sire.y_maculatus,
+            y_silverado_red: sex == Sex::Sire && sire.y_silverado_red,
             selection: dam.selection.cross(sire.selection, rng),
             morphology: dam.morphology.cross(sire.morphology, rng),
             albino: pigment_cross(dam.albino, sire.albino, rng),
@@ -1002,8 +1016,10 @@ impl Genome {
             && dam.chromosomes.has(self.chromosomes.0)
             && self.chromosomes.1.malinka == sire.paternal_marks(sex).malinka
             && self.chromosomes.1.grass == sire.paternal_marks(sex).grass
+            && self.chromosomes.1.rose_half_black == sire.paternal_marks(sex).rose_half_black
             && [sire.chromosomes.0.var, sire.chromosomes.1.var].contains(&self.chromosomes.1.var)
             && self.y_maculatus == (sex == Sex::Sire && sire.y_maculatus)
+            && self.y_silverado_red == (sex == Sex::Sire && sire.y_silverado_red)
             && self.selection.inherited(dam.selection, sire.selection)
             && self.morphology.inherited(dam.morphology, sire.morphology)
     }
@@ -1029,20 +1045,30 @@ impl Genome {
                 markings |= MALINKA;
             }
         }
+        let rose_dose = u8::from(self.chromosomes.0.rose_half_black)
+            + u8::from(self.chromosomes.1.rose_half_black);
+        if rose_dose != 0 {
+            markings |= HALF_BLACK;
+        }
         let mut measures = self.morphology.measures(sex);
         if sex == Sex::Sire && self.ancestry == GuppyAncestry::Wingei {
             // Express the shorter adult male without rewriting inherited
             // length alleles in existing nurseries.
             measures[0] -= 4;
         }
-        self.selection.express(
+        let mut appearance = self.selection.express(
             sex,
             self.background,
             blond,
             markings,
             self.grass_colour(),
             measures,
-        )
+        );
+        if rose_dose != 0 && appearance.ornaments & HALF_BLACK != 0 {
+            appearance.half_black_strength = self.selection.rose_half_black_strength(sex, rose_dose);
+        }
+        appearance.silverado_red = sex == Sex::Sire && self.y_silverado_red;
+        appearance
     }
 
     pub fn grass_colour(self) -> Option<GrassColour> {
@@ -1066,9 +1092,10 @@ impl Genome {
         let var = |present| if present { "Var" } else { "Var⁺" };
         let x = |marks: SexMarks| {
             let grass = if marks.grass { ", Gra" } else { "" };
+            let rose = if marks.rose_half_black { ", Hb" } else { "" };
             guppy_garden::localized_format!(
-                "X({}, малинка{}{grass})",
-                "X({}, raspberry{}{grass})",
+                "X({}, малинка{}{grass}{rose})",
+                "X({}, raspberry{}{grass}{rose})",
                 var(marks.var),
                 sign(marks.malinka)
             )
@@ -1076,9 +1103,10 @@ impl Genome {
         let second = match sex {
             Sex::Dam => x(self.chromosomes.1),
             Sex::Sire => format!(
-                "Y({}, maculatus{})",
+                "Y({}, maculatus{}{})",
                 var(self.chromosomes.1.var),
-                sign(self.y_maculatus)
+                sign(self.y_maculatus),
+                if self.y_silverado_red { ", Sr" } else { "" },
             ),
         };
         let background = match (self.background.name(), self.background.loci()) {
@@ -1136,6 +1164,7 @@ impl Genome {
             && self.background == reference.background
             && self.chromosomes == reference.chromosomes
             && self.y_maculatus == reference.y_maculatus
+            && self.y_silverado_red == reference.y_silverado_red
             && self.selection.has_same_markers(reference.selection)
     }
 
@@ -1144,8 +1173,9 @@ impl Genome {
             && valid_locus(self.albino)
             && valid_locus(self.lutino)
             && valid_locus(self.asian_blau)
-            && (self.sex == Sex::Sire || !self.y_maculatus)
-            && (self.sex == Sex::Dam || !(self.chromosomes.1.malinka || self.chromosomes.1.grass))
+            && (self.sex == Sex::Sire || !(self.y_maculatus || self.y_silverado_red))
+            && (self.sex == Sex::Dam
+                || !(self.chromosomes.1.malinka || self.chromosomes.1.grass || self.chromosomes.1.rose_half_black))
             && self.selection.valid()
             && self.morphology.valid()
     }

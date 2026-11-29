@@ -272,6 +272,7 @@ impl LineSession {
                 tr("Дочь F1 × самец металлической линии"),
                 tr("Самка айвори × сын F1"),
             ),
+            Study::WorkshopCross1 => self.workshop_cross1_pairs(ui),
             Study::WorkshopCross11 => self.workshop_cross11_pairs(ui),
             Study::WorkshopCross15 => self.workshop_reciprocal_pairs(
                 ui,
@@ -393,6 +394,53 @@ impl LineSession {
                 self.pair_action(ui, tr("Вернуть исходную пару"), initial);
             }
         });
+    }
+
+    fn workshop_cross1_pairs(&mut self, ui: &mut Ui) {
+        use guppy_garden::localization::pick;
+
+        let study = Study::WorkshopCross1;
+        let Some(initial) = self.study_starting_pair(study) else {
+            return;
+        };
+        let is_f1 = |id| {
+            self.book.birth(id).is_some_and(|brood| {
+                brood.dam == initial[0] && brood.father == Parentage::Known(initial[1])
+                    && self.book.families[brood.family].study == study
+            })
+        };
+        let is_f2 = |brood: &Litter| {
+            self.book.families[brood.family].study == study && is_f1(brood.dam)
+                && matches!(brood.father, Parentage::Known(sire) if is_f1(sire))
+        };
+        let f2_pair = self.child(initial, Sex::Dam, false)
+            .zip(self.child(initial, Sex::Sire, false))
+            .map(|(dam, sire)| [dam, sire]);
+        let chosen_sire = self.offspring_matching(Sex::Sire, is_f2, |_| true);
+        let f3_pair = chosen_sire.and_then(|sire| {
+            let brood = self.book.birth(sire)?;
+            let Parentage::Known(father) = brood.father else { return None };
+            self.child([brood.dam, father], Sex::Dam, false).map(|dam| [dam, sire])
+        });
+        ui.horizontal_wrapped(|ui| {
+            self.pair_action(ui, tr("Брат × сестра F1"), f2_pair);
+            self.pair_action(ui, pick("Самка и самец F2 · для F3", "F2 female and male · produce F3"), f3_pair);
+            self.pair_action(
+                ui,
+                pick("Красная роза × самец F2 · возврат", "Red Rose × F2 male · backcross"),
+                chosen_sire.map(|sire| [initial[0], sire]),
+            );
+            if self.book.family().pair != initial {
+                self.pair_action(ui, tr("Вернуть исходную пару"), Some(initial));
+            }
+        });
+        if let Some(id) = chosen_sire {
+            ui.weak(guppy_garden::localized_format!(
+                "Самец F2 для следующего скрещивания · {}. Чтобы взять другого, нажмите «Оставить в пару» в его карточке.",
+                "F2 male for the next cross · {}. To choose another, use Keep in pair on his card.",
+                self.book.name(id)
+            ));
+        }
     }
 
     fn workshop_cross11_pairs(&mut self, ui: &mut Ui) {

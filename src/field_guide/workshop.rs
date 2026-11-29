@@ -30,6 +30,7 @@ pub(super) fn show(ui: &mut Ui, selected: &mut usize, report10: &mut usize) -> O
         super::workshop_update11::vacation_title(),
         super::workshop_update11::planted_title(),
         super::workshop_update10::title(),
+        tr(Study::WorkshopCross1.label()),
     ];
     crate::navigation::picker(ui, SERIES, selected, entries.len(), |i| entries[i]);
     ui.heading(entries[*selected]);
@@ -104,10 +105,11 @@ pub(super) fn show(ui: &mut Ui, selected: &mut usize, report10: &mut usize) -> O
             super::workshop_update11::show_planted(ui);
             None
         }
-        _ => {
+        12 => {
             super::workshop_update10::show(ui, report10);
             None
         }
+        _ => super::workshop_cross1::show(ui),
     }
 }
 

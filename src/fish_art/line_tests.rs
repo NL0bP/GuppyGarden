@@ -166,6 +166,7 @@ fn stock() -> Appearance {
         body: [122, 131, 139],
         body_accent: None,
         half_black_strength: 255,
+        silverado_red: false,
         fin: [76, 160, 150],
         fin_accent: None,
         dorsal: None,

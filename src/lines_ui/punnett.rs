@@ -36,6 +36,8 @@ impl PunnettView {
     pub(super) fn prefer_study(&mut self, study: Study) {
         if study == Study::BlueGrass {
             self.marker = Marker::AsianBlau;
+        } else if study == Study::WorkshopCross1 {
+            self.marker = Marker::WorkshopCross1;
         }
     }
 
@@ -91,6 +93,12 @@ impl LineSession {
             }
             Marker::Malinka => {
                 ui.weak(tr("Сын получает X от матери и Y от отца. Дочь получает по одной X от каждого родителя. В изученной семье рисунок виден у самцов."));
+            }
+            Marker::WorkshopCross1 => {
+                ui.weak(guppy_garden::localization::pick(
+                    "Учебная гипотеза C1. Hb на X даёт затемнение корпуса, Sr на Y даёт отлив сыновьям. Сила затемнения меняется. Альбинизм скрывает затемнение. В реальной выборке F2 заводчик отнёс к получёрным 4 из 9 самцов.",
+                    "C1 teaching hypothesis. Hb on X darkens the body, while Sr on Y adds sheen in sons. Darkness varies and albinism masks it. In the real F2 sample the breeder classified 4 of 9 males as half-black.",
+                ));
             }
             Marker::Maculatus => {
                 ui.weak(tr("Фактор пятна на Y передаётся сыну. Рецессивный фон b/b скрывает пятно. В таблицу включены X/Y и обе родительские копии blond."));

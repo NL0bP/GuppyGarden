@@ -3,6 +3,42 @@ use crate::Sex::{Dam, Sire};
 use rand::{SeedableRng, rngs::StdRng};
 
 #[test]
+fn workshop_cross1_tracks_the_two_chromosomes_and_preserves_genomes_on_reload() {
+    let mut rng = StdRng::seed_from_u64(44);
+    let rose = Genome::founder(Strain::WorkshopHalfBlackRedRose, Sex::Dam);
+    let silverado = Genome::founder(Strain::WorkshopSilveradoRed, Sex::Sire);
+    let daughter = Genome::offspring(rose, silverado, Sex::Dam, &mut rng);
+    let son = Genome::offspring(rose, silverado, Sex::Sire, &mut rng);
+    assert_eq!(daughter.genotype().rose_half_black, [true, false]);
+    assert!(!daughter.genotype().silverado_red);
+    assert_eq!(son.genotype().rose_half_black, [true, false]);
+    assert!(son.genotype().silverado_red);
+    let mut darkening = std::collections::BTreeSet::new();
+    let mut plain = 0;
+    for _ in 0..64 {
+        let grandson = Genome::offspring(daughter, son, Sex::Sire, &mut rng);
+        assert!(grandson.possible_child(daughter, son, Sex::Sire));
+        let look = grandson.appearance(Sex::Sire);
+        assert!(grandson.genotype().silverado_red && look.silverado_red);
+        assert!(!grandson.genotype().rose_half_black[1]);
+        if grandson.genotype().rose_half_black[0] {
+            assert!(look.ornaments & HALF_BLACK != 0);
+            darkening.insert(look.half_black_strength);
+        } else {
+            assert_eq!(look.ornaments & HALF_BLACK, 0);
+            plain += 1;
+        }
+        let loaded: Genome = serde_json::from_str(&serde_json::to_string(&grandson).unwrap()).unwrap();
+        assert_eq!(loaded, grandson);
+        assert_eq!(loaded.genotype().build().unwrap(), grandson);
+        let backcross = Genome::offspring(rose, grandson, Sex::Sire, &mut rng);
+        assert_eq!(backcross.genotype().rose_half_black, [true, false]);
+        assert!(backcross.genotype().silverado_red);
+    }
+    assert!(plain > 0 && darkening.len() > 1);
+}
+
+#[test]
 fn khoo_allele_notation_and_recombination_parameter_follow_the_paternal_chromosome() {
     let mut rng = StdRng::seed_from_u64(431);
     for (mother, father, x_allele, y_allele) in [
@@ -359,10 +395,10 @@ fn every_founder_can_cross_and_offspring_survive_serialization_and_parentage_val
     let mut rng = StdRng::seed_from_u64(2026);
     for &dam_line in Strain::ALL {
         let dam = Genome::founder(dam_line, Dam);
-        assert!(dam.valid());
+        assert!(dam.valid(), "invalid founder dam: {dam_line:?}");
         for &sire_line in Strain::ALL {
             let sire = Genome::founder(sire_line, Sire);
-            assert!(sire.valid());
+            assert!(sire.valid(), "invalid founder sire: {sire_line:?}");
             for sex in [Dam, Sire] {
                 let fry = Genome::offspring(dam, sire, sex, &mut rng);
                 let decoded: Genome =
