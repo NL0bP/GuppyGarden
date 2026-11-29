@@ -1,0 +1,355 @@
+use super::*;
+use egui::{Event, FullOutput, PointerButton, Pos2, Rect, vec2};
+use guppy_garden::{
+    Sex,
+    lineage::{Genome, TailForm},
+};
+
+fn frame(
+    ctx: &egui::Context,
+    events: Vec<Event>,
+    mut draw: impl FnMut(&mut egui::Ui),
+) -> FullOutput {
+    ctx.run(
+        egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1080., 1150.))),
+            events,
+            ..Default::default()
+        },
+        |ctx| {
+            egui::CentralPanel::default().show(ctx, &mut draw);
+        },
+    )
+}
+
+fn click(ctx: &egui::Context, text: &str, mut draw: impl FnMut(&mut egui::Ui)) {
+    let before = frame(ctx, Vec::new(), &mut draw);
+    let point = before
+        .shapes
+        .iter()
+        .find_map(|entry| match &entry.shape {
+            egui::Shape::Text(t) if t.galley.text() == text => Some(t.pos + t.galley.size() * 0.5),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("action not drawn: {text}"));
+    for pressed in [true, false] {
+        frame(
+            ctx,
+            vec![
+                Event::PointerMoved(point),
+                Event::PointerButton {
+                    pos: point,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ],
+            &mut draw,
+        );
+    }
+}
+
+fn has_text(output: &FullOutput, part: &str) -> bool {
+    output
+        .shapes
+        .iter()
+        .any(|entry| matches!(&entry.shape, egui::Shape::Text(t) if t.galley.text().contains(part)))
+}
+
+#[test]
+fn atlas_portraits_keep_the_endler_smaller_at_the_same_zoom() {
+    let sex = Sex::Sire;
+    let endler = Genome::founder(Strain::Endler, sex).appearance(sex);
+    let red_endler = Genome::founder(Strain::RedEndler, sex).appearance(sex);
+    assert!((19..=20).contains(&endler.body_length_mm));
+    assert!((19..=20).contains(&red_endler.body_length_mm));
+
+    let width = |body_length_mm| {
+        let out = frame(&egui::Context::default(), Vec::new(), |ui| {
+            video_strains::portrait(
+                ui,
+                sex,
+                Appearance { body_length_mm, ..endler },
+                320.,
+            );
+        });
+        out.shapes.iter().rev().find_map(|shape| match &shape.shape {
+            egui::Shape::Mesh(mesh) => Some(mesh.calc_bounds().width()),
+            _ => None,
+        }).unwrap()
+    };
+    let ratio = width(endler.body_length_mm) / width(28);
+    assert!((ratio - f32::from(endler.body_length_mm) / 28.).abs() < 0.03, "{ratio}");
+}
+
+#[test]
+fn numbered_picker_stops_at_each_end_and_counts_only_listed_items() {
+    let ctx = egui::Context::default();
+    let entries = ["Red", "Blue"];
+    let mut index = 0;
+    let mut draw = |ui: &mut egui::Ui| {
+        crate::navigation::picker(ui, "matching-fish", &mut index, entries.len(), |i| entries[i]);
+    };
+    click(&ctx, "Назад", &mut draw);
+    assert!(has_text(&frame(&ctx, vec![], &mut draw), "1 / 2"));
+    click(&ctx, "Далее", &mut draw);
+    click(&ctx, "Далее", &mut draw);
+    let last = frame(&ctx, vec![], &mut draw);
+    assert!(has_text(&last, "2 / 2") && has_text(&last, "Blue"));
+    click(&ctx, "Назад", &mut draw);
+    assert_eq!(index, 0);
+    index = 1;
+    let only = frame(&ctx, vec![], |ui| {
+        crate::navigation::picker(ui, "matching-fish", &mut index, 1, |_| "Red");
+    });
+    assert!(has_text(&only, "1 / 1"));
+    let empty = frame(&ctx, vec![], |ui| {
+        crate::navigation::pager(ui, &mut index, 0, |_, _| panic!("empty picker"));
+    });
+    assert!(!has_text(&empty, "Далее"));
+}
+
+#[test]
+fn gulfstream_photo_actions_select_the_correct_founders_and_skip_the_daughter() {
+    let ctx = egui::Context::default();
+    let mut page = GuidePage::default();
+    let mut received = None;
+    let mut draw = |ui: &mut egui::Ui| {
+        if let Some(stock) = show(ui, &mut page) {
+            received = Some(stock);
+        }
+    };
+    click(&ctx, "Взять линию · Московская синяя", &mut draw);
+    assert_eq!(received.take(), Some(Strain::MoscowBlue));
+    click(&ctx, "Далее", |ui| {
+        show(ui, &mut page);
+    });
+    click(
+        &ctx,
+        "Взять линию · Перламутровая жёлтая",
+        |ui| {
+            if let Some(stock) = show(ui, &mut page) {
+                received = Some(stock);
+            }
+        },
+    );
+    assert_eq!(received.take(), Some(Strain::YellowPearl));
+    click(&ctx, "Далее", |ui| {
+        show(ui, &mut page);
+    });
+    let daughter = frame(&ctx, Vec::new(), |ui| {
+        show(ui, &mut page);
+    });
+    assert!(has_text(&daughter, "Самка первого поколения"));
+    assert!(!has_text(&daughter, "Взять линию"));
+}
+
+#[test]
+fn each_pedigree_import_button_returns_the_identified_stock() {
+    use Strain::*;
+    let ctx = egui::Context::default();
+    let mut page = GuidePage {
+        topic: Topic::Pedigrees,
+        ..Default::default()
+    };
+    let expected: &[(Study, &[Strain])] = &[
+        (Study::Gulfstream, &[MoscowBlue, YellowPearl, Marlboro]),
+        (Study::FlamencoDelta, &[Flamenco, GreenDelta]),
+        (Study::SplitDelta, &[BlueTopaz, BluePlatinum, GreenDelta]),
+        (Study::CarpetSelection, &[Carpet, CarpetFixed, BroadFan]),
+        (Study::PearlOnBodies, &[PearlLemon, PearlGold, PearlGrey]),
+        (Study::MoscowCross, &[MoscowBlack, HalfBlackWhite]),
+        (Study::DorsalSpot, &[Wild, Blond, Maculatus]),
+        (Study::VarTail, &[Wild, Variegated]),
+        (Study::RedSpots, &[MoscowVeil, Malinka]),
+        (
+            Study::SilverCross,
+            &[SilverA, SilverB, BackgroundGrey, BackgroundClear],
+        ),
+    ];
+    for &(study, stocks) in expected {
+        page.case = pedigrees::CASES
+            .iter()
+            .position(|case| case.study == study)
+            .unwrap();
+        for &strain in stocks {
+            let mut received = None;
+            click(
+                &ctx,
+                &format!("Взять линию · {}", strain.label()),
+                |ui| {
+                    if let Some(stock) = show(ui, &mut page) {
+                        received = Some(stock);
+                    }
+                },
+            );
+            assert_eq!(received, Some(strain));
+        }
+    }
+}
+
+#[test]
+fn inspecting_another_standard_preserves_the_real_shape_and_uses_this_fishs_body_length() {
+    let ctx = egui::Context::default();
+    let fish = Appearance {
+        tail_length: 80,
+        tail_angle: 80,
+        tail_edge: 0,
+        ..Genome::form_founder(TailForm::Triangle, Sex::Sire).appearance(Sex::Sire)
+    };
+    let mut draw = |ui: &mut egui::Ui| standard_inspector(ui, fish, 25.);
+    let first = frame(&ctx, Vec::new(), &mut draw);
+    assert!(has_text(&first, "20,0 мм"));
+    assert!(has_text(&first, "минимум 12,5 мм"));
+    assert!(has_text(&first, "Контур рыбы · Триангель"));
+    click(&ctx, "12. Триангель", &mut draw);
+    click(&ctx, "13. Веерохвостые", &mut draw);
+    let second = frame(&ctx, Vec::new(), &mut draw);
+    assert!(has_text(&second, "Контур рыбы · Триангель"));
+    assert!(has_text(&second, "прямая · отличается от ориентира"));
+    assert!(has_text(&second, "75°"));
+}
+
+#[test]
+fn a_breeder_can_filter_real_founders_by_shape_and_only_published_limits() {
+    use TailForm::*;
+    for &form in TailForm::ALL {
+        let male = Genome::form_founder(form, Sex::Sire).appearance(Sex::Sire);
+        let assessment = standard_match(form, male);
+        assert!(
+            assessment.matches_form && assessment.meets_known_limits,
+            "{form:?}"
+        );
+        assert_eq!(
+            assessment.ideal_dimensions, assessment.specified_ideals,
+            "{form:?}"
+        );
+        assert!(standard_hint(form).contains("корпус"));
+    }
+    let female = Genome::form_founder(Triangle, Sex::Dam).appearance(Sex::Dam);
+    let assessment = standard_match(Triangle, female);
+    assert!(assessment.matches_form && assessment.meets_known_limits);
+    assert_eq!(
+        (assessment.ideal_dimensions, assessment.specified_ideals),
+        (0, 2)
+    );
+    let sword = Appearance {
+        tail_length: 60,
+        tail_angle: 100,
+        tail_edge: 1,
+        ..Genome::form_founder(LowerSword, Sex::Sire).appearance(Sex::Sire)
+    };
+    let sword_result = standard_match(LowerSword, sword);
+    assert!(sword_result.matches_form && sword_result.meets_known_limits);
+    assert_eq!(
+        (sword_result.ideal_dimensions, sword_result.specified_ideals),
+        (0, 1)
+    );
+    let fan_result = standard_match(Fan, sword);
+    assert!(!fan_result.matches_form);
+    assert!(fan_result.meets_known_limits);
+    assert!(
+        !standard_match(
+            LowerSword,
+            Appearance {
+                tail_length: 59,
+                ..sword
+            }
+        )
+        .meets_known_limits
+    );
+}
+
+#[test]
+fn a_class_with_only_a_length_ideal_can_pass_without_reaching_it() {
+    use TailForm::*;
+    let fan = Genome::form_founder(AcuteFan, Sex::Sire).appearance(Sex::Sire);
+    for (length, angle, edge, passes, ideals) in [
+        (30, 30, 0, true, 0),
+        (99, 55, 0, true, 0),
+        (100, 45, 0, true, 2),
+        (100, 29, 0, false, 1),
+        (100, 56, 0, false, 1),
+        (100, 45, -1, false, 2),
+    ] {
+        let result = standard_match(
+            AcuteFan,
+            Appearance {
+                tail_length: length,
+                tail_angle: angle,
+                tail_edge: edge,
+                ..fan
+            },
+        );
+        assert_eq!(result.meets_known_limits, passes);
+        assert_eq!(
+            (result.ideal_dimensions, result.specified_ideals),
+            (ideals, 2)
+        );
+    }
+    let flag = Genome::form_founder(Flag, Sex::Sire).appearance(Sex::Sire);
+    for (length, pass) in [(59, false), (60, true), (80, true), (81, false)] {
+        let result = standard_match(
+            Flag,
+            Appearance {
+                tail_length: length,
+                ..flag
+            },
+        );
+        assert_eq!(result.meets_known_limits, pass);
+        assert_eq!((result.ideal_dimensions, result.specified_ideals), (0, 0));
+    }
+}
+
+#[test]
+fn the_workbench_displays_the_comparison_for_its_requested_target() {
+    let ctx = egui::Context::default();
+    let fish = Appearance {
+        body_length_mm: 25,
+        body_depth_pct: 32,
+        dorsal_length_pct: 48,
+        dorsal_height_pct: 20,
+        ..Genome::form_founder(TailForm::Triangle, Sex::Sire).appearance(Sex::Sire)
+    };
+    let output = frame(&ctx, Vec::new(), |ui| {
+        standard_comparison(ui, TailForm::Fan, fish, f32::from(fish.body_length_mm))
+    });
+    assert!(has_text(&output, "Контур рыбы · Триангель"));
+    assert!(has_text(&output, "Веерохвостые"));
+    assert!(has_text(&output, "минимум 12,5 мм"));
+    assert!(has_text(&output, "Идеальные размеры · 1 из 2"));
+    assert!(has_text(&output, "Высота корпуса · 8,0 мм (32% корпуса)"));
+    assert!(has_text(
+        &output,
+        "Спинной плавник · длина 12,0 мм (48% корпуса), высота 5,0 мм (20% корпуса)"
+    ));
+}
+
+#[test]
+fn an_archive_photo_identifies_the_book_and_the_page_without_opening_an_external_file() {
+    let ctx = egui::Context::default();
+    let mut page = GuidePage {
+        topic: Topic::Sources,
+        ..Default::default()
+    };
+    click(
+        &ctx,
+        "Посмотреть вилочную гуппи и гвоздику",
+        |ui| {
+            show(ui, &mut page);
+        },
+    );
+    let photo = frame(&ctx, Vec::new(), |ui| {
+        show(ui, &mut page);
+    });
+    assert!(has_text(&photo, "Вилочная гуппи"));
+    assert!(has_text(&photo, "с. 7, верхний кадр"));
+    assert!(has_text(&photo, "guppi_i_drugie_zhivorodyashie.rar"));
+    assert!(
+        photo
+            .platform_output
+            .commands
+            .iter()
+            .all(|cmd| !matches!(cmd, egui::OutputCommand::OpenUrl(_)))
+    );
+}

@@ -1,0 +1,188 @@
+use super::{Pose, smooth};
+use bevy::math::Vec3;
+use bevy_egui::egui::{Color32, ColorImage, Mesh, Vec2, epaint::Vertex, pos2};
+use guppy_garden::Sex;
+use image::RgbaImage;
+use std::sync::OnceLock;
+
+fn layers(sex: Sex) -> &'static RgbaImage {
+    static LAYERS: [OnceLock<RgbaImage>; 2] = [const { OnceLock::new() }; 2];
+    LAYERS[sex.slot()].get_or_init(|| {
+        let bytes: &[u8] = match sex {
+            Sex::Sire => include_bytes!("../../assets/guppy-male-fins.png"),
+            Sex::Dam => include_bytes!("../../assets/guppy-female-fins.png"),
+        };
+        image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+            .expect("valid pectoral layers")
+            .into_rgba8()
+    })
+}
+
+// Each layer contains the scales behind the folded fin and a strip of the
+// original fin rays, unwrapped from insertion to tip.
+pub(super) fn uncover_flank(photo: &mut RgbaImage, sex: Sex) {
+    let (x, y, w, h) = match sex {
+        Sex::Sire => (736, 230, 120, 112),
+        Sex::Dam => (643, 103, 170, 141),
+    };
+    let layer = layers(sex);
+    for row in 0..h {
+        for col in 0..w {
+            photo.put_pixel(x + col, y + row, *layer.get_pixel(col, row));
+        }
+    }
+}
+
+const TILE_U: (f32, f32) = (0.795, 0.955);
+const TILE_V: (f32, f32) = (0.012, 0.134);
+
+pub(super) fn pack_membrane(image: &mut ColorImage, sex: Sex, w: usize, h: usize) {
+    pack_pectoral(image, sex, w, h, None);
+}
+
+pub(super) fn pack_pectoral(image: &mut ColorImage, sex: Sex, w: usize, h: usize, tint: Option<[u8; 3]>) {
+    let layer = layers(sex);
+    let x0 = (TILE_U.0 * w as f32).floor() as usize;
+    let x1 = (TILE_U.1 * w as f32).ceil() as usize;
+    let y0 = (TILE_V.0 * h as f32).floor() as usize;
+    let y1 = (TILE_V.1 * h as f32).ceil() as usize;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let tx = (x - x0) * 127 / (x1 - x0 - 1);
+            let ty = (y - y0) * 79 / (y1 - y0 - 1);
+            let [r, g, b, a] = layer.get_pixel(176 + tx as u32, ty as u32).0;
+            let [r, g, b, a] = if let Some([red, green, blue]) = tint {
+                [red + r / 8, green + g / 8, blue + b / 7, a.saturating_add(a / 2)]
+            } else {
+                [r, g, b, a]
+            };
+            image[(x, y)] = Color32::from_rgba_unmultiplied(r, g, b, a);
+        }
+    }
+}
+
+// Both source portraits have clear water above the snout. The body mesh
+// skips the material swatch packed there.
+pub(super) fn top_row(u: f32) -> f32 {
+    if u >= 0.75 { 0.15 } else { 0. }
+}
+
+pub(super) fn insertion(sex: Sex) -> (f32, f32) {
+    match sex {
+        Sex::Sire => (0.815, 0.537),
+        Sex::Dam => (0.770, 0.577),
+    }
+}
+
+/// Projected attachment and axes, with depth toward the viewer in z.
+pub(super) struct FinFrame {
+    pub joint: Vec3,
+    pub forward: Vec3,
+    pub outward: Vec3,
+    pub down: Vec3,
+    pub lowering: f32,
+}
+
+pub(super) fn lit(light: Color32, gain: f32) -> Color32 {
+    let channel = |c| (f32::from(c) * gain).min(255.) as u8;
+    Color32::from_rgb(channel(light.r()), channel(light.g()), channel(light.b()))
+}
+
+pub(super) fn pectoral(
+    mesh: &mut Mesh,
+    mut depths: Option<&mut Vec<f32>>,
+    frame: FinFrame,
+    pose: &Pose,
+    side: f32,
+    sculling: f32,
+    atlas: Vec2,
+    light: Color32,
+) {
+    const RAYS: usize = 10;
+    const NODES: [f32; 4] = [0., 0.38, 0.73, 1.];
+    let first = mesh.vertices.len() as u32;
+    let steering = (side * pose.turn_speed * 0.26).clamp(-0.65, 0.65);
+    let strength = (0.21 + 0.70 * sculling + 0.38 * steering).clamp(0.12, 1.);
+    // The power stroke opens a broad fan. On recovery it feathers and takes
+    // a narrower, higher path. Distal rays follow the wrist a little later.
+    let phase = pose.fin_phase + side * (0.55 + 0.21 * (pose.beat * 0.33).sin()) + steering;
+    let cycle = NODES.map(|r| {
+        let angle = phase - 0.72 * r * r;
+        // The fin spends longer extended, then slices back close to the flank.
+        (angle + 0.30 * angle.cos()).sin_cos()
+    });
+    let (depth, broadside) = pose.yaw.sin_cos();
+    for ray in 0..RAYS {
+        let q = ray as f32 / (RAYS - 1) as f32;
+        let across = 2. * q - 1.;
+        let round_edge = (1. - across * across).max(0.).sqrt();
+        let radius = 0.215 * (0.60 + 0.40 * round_edge) * (1. - 0.13 * q.powi(3));
+        for (j, &r) in NODES.iter().enumerate() {
+            let (beat, lift) = cycle[j];
+            let sweep = 0.16 + strength * (0.70 + 0.64 * beat) + 0.13 * r * across;
+            let (out, back) = sweep.sin_cos();
+            let spread = 0.73 + strength * 0.42 * lift + steering * 0.20 * lift.max(0.);
+            let drop = 0.17 + frame.lowering - 0.34 * strength * lift;
+            let h = across * (0.018 * (1. - r) + 0.066 * r * spread) + r * radius * drop;
+            let pos = frame.joint
+                + frame.forward * (-r * radius * back - 0.005 * across)
+                + frame.outward * (r * radius * out)
+                + frame.down * h;
+            let uv = pos2(
+                (TILE_U.0 + r * (TILE_U.1 - TILE_U.0)) / atlas.x,
+                (TILE_V.0 + q * (TILE_V.1 - TILE_V.0)) / atlas.y,
+            );
+            let facing_glass = (broadside * back + side * depth * out).abs();
+            let glint = 0.73 + 0.24 * facing_glass + 0.12 * lift * r;
+            mesh.vertices.push(Vertex {
+                pos: pos2(pos.x, pos.y),
+                uv,
+                color: lit(light, glint),
+            });
+            if let Some(depths) = depths.as_deref_mut() {
+                depths.push(pos.z);
+            }
+        }
+    }
+    let stride = NODES.len() as u32;
+    for ray in 0..RAYS as u32 - 1 {
+        for node in 0..stride - 1 {
+            let a = first + ray * stride + node;
+            mesh.add_triangle(a, a + 1, a + stride);
+            mesh.add_triangle(a + 1, a + stride + 1, a + stride);
+        }
+    }
+}
+
+/// Flex relative to the insertion. x is longitudinal displacement, y is
+/// extension, z is lateral deflection, all in units of local ray height.
+pub(super) fn dorsal_flex(pose: &Pose, rear: f32, free: f32, effort: f32) -> (f32, f32, f32) {
+    let soft = smooth(0., 1., free) * (0.25 + 0.75 * rear);
+    let ripple = (pose.beat - 2.8 * rear - 0.75 * free).sin();
+    let flutter = (pose.fin_phase * 0.52 - 3.5 * rear - free).sin();
+    let loading = (pose.turn_speed.abs() * 0.30).min(1.);
+    let load = 0.54 * effort + 0.46 * loading;
+    let wave = (0.20 + 0.49 * load) * ripple + 0.34 * flutter;
+    (
+        -soft * (0.21 * effort + 0.15 * wave),
+        1. + soft * (0.14 * wave - 0.09 * effort + 0.13 * loading),
+        soft * (0.22 * wave + 0.13 * pose.turn_speed.clamp(-2., 2.)),
+    )
+}
+
+/// Swing about the vent. The male's narrow gonopodium stays close to the belly;
+/// the female's wider membrane can spread as she brakes. Return axial, vertical
+/// and lateral offsets per unit of free fin below the photographed body outline.
+pub(super) fn anal_flex(pose: &Pose, sex: Sex, u: f32) -> (f32, f32, f32) {
+    let (rear, joint, amplitude) = match sex {
+        Sex::Sire => (0.49, 0.66, 0.35),
+        Sex::Dam => (0.30, 0.45, 0.60),
+    };
+    let mask = smooth(rear - 0.035, rear + 0.025, u) * (1. - smooth(joint - 0.035, joint, u));
+    if mask == 0. { return (0., 0., 0.); }
+    let reach = ((joint - u) / (joint - rear)).clamp(0., 1.);
+    let trim = (pose.fin_phase * 0.43 - 1.15 * reach).sin();
+    let steer = (pose.turn_speed * 0.34).clamp(-1., 1.);
+    let angle = amplitude * mask * (0.36 * trim + 0.42 * steer.abs() - 0.22 * pose.thrust);
+    (0.38 * angle, angle, mask * amplitude * (0.47 * steer + 0.23 * trim))
+}

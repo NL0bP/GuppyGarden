@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#103c3b">
+  <title>От пары до выводка · Питомник гуппи</title>
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="brand"><strong>Питомник гуппи</strong><span>Руководство по игре</span></div>
+    <nav class="tools interactive" aria-label="Просмотр презентации">
+      <button id="language" type="button" hidden>English</button>
+      <button id="contents" type="button" aria-haspopup="dialog">Содержание</button>
+      <button id="fullscreen" type="button">Во весь экран</button>
+    </nav>
+  </header>
+  <main id="deck">
+    <section class="slide cover" id="cover" aria-labelledby="h-cover">
+      <div class="cover-type">
+        <p class="eyebrow">Практикум по селекции</p>
+        <h1 id="h-cover">От пары<br><em>до выводка</em></h1>
+        <p class="intro">Скрестите двух гуппи, предскажите окрас потомства и выберите рыбу для следующего поколения.</p>
+      </div>
+      <figure class="cover-fish"><img src="media/male.webp" alt="Игровой самец гуппи с алым веерным хвостом"></figure>
+    </section>
+
+    <section class="slide" id="start" aria-labelledby="h-start">
+      <header class="heading"><p class="eyebrow">Начало работы</p><h2 id="h-start">Откройте свой питомник</h2></header>
+      <div class="split">
+        <div class="copy">
+          <h3>Если вам прислали ссылку</h3>
+          <p>Откройте её в Chrome, Edge или Firefox. Перейдите в <b>«Опыты»</b> и выберите <b>«Гольфстрим»</b>.</p>
+          <h3>Если вам прислали архив</h3>
+          <p>Распакуйте его целиком. В Windows запустите <b>«start-local.cmd»</b>. Для запуска игры нужен Python 3. Окно запуска оставьте открытым на время игры.</p>
+          <p class="note">Чтобы продолжить позже, откройте тот же адрес и порт в том же профиле браузера. Там хранится ваш питомник.</p>
+        </div>
+        <figure class="figure"><img data-zoom src="media/start.webp" alt="Начальный экран «Гольфстрим». Под аквариумом показаны имена самки и самца и кнопка скрещивания."><figcaption>Исходная пара «Гольфстрима» — московская синяя самка слева и перламутровый жёлтый самец справа.</figcaption></figure>
+      </div>
+    </section>
+
+    <section class="slide" id="editor" aria-labelledby="h-editor">
+      <header class="heading"><p class="eyebrow">Отбор · Редактор генотипа</p><h2 id="h-editor">Подготовьте двух носителей</h2></header>
+      <div class="split">
+        <div class="copy">
+          <ol class="steps">
+            <li>В <b>«Отборе»</b> откройте <b>«Редактор генотипа»</b>. Нажмите <b>«Копия самки из пары»</b>.</li>
+            <li>В строке <b>«Светлый фон blond»</b> выберите <b>+/b</b>. Внизу при желании задайте имя и нажмите <b>«Создать и поставить в пару»</b>.</li>
+            <li>Вернитесь в редактор и повторите с <b>«Копия самца из пары»</b>. У обоих новых родителей должен быть <b>+/b</b>.</li>
+          </ol>
+        </div>
+        <div class="stack">
+          <figure class="figure"><img data-zoom src="media/editor.webp" alt="В редакторе выбраны «Самец XY» и генотип +/b. Справа виден самец с жёлтым хвостом."><figcaption>У самца жёлтый хвост. Одна копия <b>b</b> скрыта за обычным фоном тела.</figcaption></figure>
+          <p class="note"><b>Генотип</b> — какие аллели получила рыба. <b>Фенотип</b> — как проявился признак. В этом опыте светлый фон виден у <b>b/b</b>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" id="mendel" aria-labelledby="h-mendel">
+      <header class="heading"><p class="eyebrow">Таблица Менделя · Прогноз</p><h2 id="h-mendel">Каким может родиться малёк?</h2></header>
+      <div class="split matrix-layout">
+        <div class="copy">
+          <p>Откройте <b>«Таблица Менделя»</b>. В поле <b>«Рассчитать для»</b> выберите текущую пару, в поле <b>«Признак или локус»</b> — <b>«Светлый фон blond»</b>.</p>
+          <p>Слева найдите аллель матери, сверху — аллель отца. Их пересечение даёт генотип одного малька. Все четыре сочетания равновероятны.</p>
+          <p class="note">Две средние комбинации дают носителя. В итогах игра объединяет их под обозначением <b>+/b</b>.</p>
+        </div>
+        <figure class="figure matrix-figure">
+          <table class="matrix">
+            <caption class="sr">Решётка Пеннета для двух носителей +/b</caption>
+            <thead><tr><td aria-label="Родители"></td><th scope="col">Отец <b>+</b></th><th scope="col">Отец <b>b</b></th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Мать <b>+</b></th><td><strong>+/+</strong><small>25% · обычный</small></td><td><strong>+/b</strong><small>25% · носитель</small></td></tr>
+              <tr><th scope="row">Мать <b>b</b></th><td><strong>+/b</strong><small>25% · носитель</small></td><td class="blond"><strong>b/b</strong><small>25% · светлый</small></td></tr>
+            </tbody>
+          </table>
+          <figcaption>Каждый родитель передаёт <b>+</b> или <b>b</b> с вероятностью 50%.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="slide" id="brood" aria-labelledby="h-brood">
+      <header class="heading"><p class="eyebrow">Скрещивание · Первое поколение</p><h2 id="h-brood">Получите выводок из 24 рыб</h2></header>
+      <div class="split">
+        <div class="copy">
+          <ol class="steps">
+            <li>На экране <b>«Скрещивание»</b> проверьте имена подготовленных самки и самца. Для опыта оставьте режим <b>«Контролируемая пара»</b>.</li>
+            <li>Рядом с кнопкой скрещивания раскройте список размеров, выберите <b>«24 мальков»</b> и нажмите <b>«Скрестить пару»</b>.</li>
+            <li>Откройте <b>«Весь выводок»</b>. Щёлкните имя рыбы для осмотра. Переключатель <b>«Компактно»</b> помогает уместить больше карточек.</li>
+          </ol>
+        </div>
+        <figure class="figure"><img data-zoom src="media/brood.webp" alt="Выводок №1. Видны карточки сестёр №6, №7, №8 и брата №9 с длиной корпуса и углом хвоста."><figcaption>Все 24 потомка записаны в журнал. В карточках молодь показана во взрослой окраске.</figcaption></figure>
+      </div>
+    </section>
+
+    <section class="slide" id="outcome" aria-labelledby="h-outcome">
+      <header class="heading"><p class="eyebrow">Журнал · Таблица для выводка</p><h2 id="h-outcome">Сколько светлых получилось?</h2></header>
+      <div class="split results-layout">
+        <div class="copy">
+          <p>У записи о выводке нажмите <b>«Таблица для выводка»</b>, выберите <b>blond</b> и прокрутите до <b>«Фактическое потомство»</b>.</p>
+          <table class="results">
+            <caption>Для 24 мальков от двух носителей</caption>
+            <thead><tr><th scope="col">Генотип</th><th scope="col">В среднем</th><th scope="col">В нашем выводке</th></tr></thead>
+            <tbody><tr><th scope="row">+/+</th><td>6</td><td>8</td></tr><tr><th scope="row">+/b</th><td>12</td><td>9</td></tr><tr><th scope="row">b/b</th><td>6</td><td>7</td></tr></tbody>
+          </table>
+          <p class="note">25% — шанс для каждого малька. Поэтому у вас может получиться другое число светлых даже от такой же пары.</p>
+        </div>
+        <figure class="figure"><img class="actual" data-zoom src="media/observed.webp" alt="Фактическое потомство. Генотипы 8 +/+, 9 +/b и 7 b/b. Фенотипы 17 без blond и 7 светлых."><figcaption>Снимок учебного выводка №1. Среди 17 рыб обычного фона скрыты девять носителей.</figcaption></figure>
+      </div>
+    </section>
+
+    <section class="slide" id="fish" aria-labelledby="h-fish">
+      <header class="heading"><p class="eyebrow">Весь выводок · Карточка рыбы</p><h2 id="h-fish">Рассмотрите одну из дочерей</h2></header>
+      <div class="split">
+        <div class="copy">
+          <p>В учебном выводке открываем <b>«Гуппи №8»</b>. У этой самки песочный корпус и жёлтая зона у основания хвоста. В вашем питомнике выберите свою рыбу.</p>
+          <p>Прокрутите карточку и раскройте <b>«Показать генотип этой рыбы»</b>. У №8 по локусу blond стоит <b>b/b</b>. Кнопки в разделе <b>«Родители»</b> ведут к её матери и отцу.</p>
+        </div>
+        <figure class="figure specimen"><img data-zoom src="media/daughter.webp" alt="Гуппи №8, самка первого поколения. Светлый песочный корпус, округлый веерный хвост с жёлтым основанием.">
+          <dl class="traits"><div><dt>Длина корпуса</dt><dd>34 мм</dd></div><div><dt>Длина хвоста</dt><dd>33% корпуса</dd></div><div><dt>Раскрытие</dt><dd>76°</dd></div></dl>
+          <figcaption>Промеры из карточки №8. Высота спинного плавника у неё составляет 10% длины корпуса, длина плавника — 20%.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="slide" id="standard" aria-labelledby="h-standard">
+      <header class="heading"><p class="eyebrow">Карточка рыбы · Выставочные формы</p><h2 id="h-standard">Сверьте хвост с эталоном</h2></header>
+      <div class="split">
+        <div class="copy">
+          <p>В карточке раскройте <b>«Сравнить с выставочным стандартом»</b>. У дочери №8 веерообразный хвост. Выберите класс <b>«Веерохвостые»</b>.</p>
+          <table class="results standard-table">
+            <caption>Проверка самки №8</caption>
+            <thead><tr><th scope="col">Признак</th><th scope="col">У №8</th><th scope="col">Эталон класса</th></tr></thead>
+            <tbody><tr><th scope="row">Длина хвоста</th><td>33%</td><td>от 50% корпуса</td></tr><tr><th scope="row">Раскрытие</th><td>76°</td><td>от 75°</td></tr><tr><th scope="row">Кромка</th><td>выпуклая</td><td>выпуклая</td></tr></tbody>
+          </table>
+          <p class="note">Угол и кромка соответствуют условиям. Для отбора по этому классу ищите потомка с более длинным хвостом.</p>
+        </div>
+        <figure class="figure plate"><img data-zoom src="media/fan.webp" alt="Эталонный контур веерохвостой гуппи из игрового атласа, с выпуклой задней кромкой."><figcaption>В <b>«Атласе» → «Выставочные формы»</b> доступны 13 контуров российской редакции стандартов 2007 года. В таблице указаны минимальные длина и угол.</figcaption></figure>
+      </div>
+    </section>
+
+    <section class="slide" id="selection" aria-labelledby="h-selection">
+      <header class="heading"><p class="eyebrow">Отбор · Найти и сравнить рыб</p><h2 id="h-selection">Выберите производителя</h2></header>
+      <div class="split">
+        <div class="copy">
+          <p>Откройте <b>«Найти и сравнить рыб»</b>, выберите <b>«Самцы»</b>. В списке <b>blond</b> отметьте <b>«Скрытый носитель · +/b»</b>.</p>
+          <p>Нажмите <b>«Сравнить»</b> у двух кандидатов. У самцов №15 и №11 одинаковые длина хвоста и раскрытие, но разная прочность. Если отбираете по прочности, подойдёт №15.</p>
+          <p class="note"><b>«Выбрать в пару»</b> ставит кандидата на место родителя его пола. Для светлой самки <b>b/b</b> и самца <b>+/b</b> прогноз светлого потомка уже 50%.</p>
+        </div>
+        <div class="stack selection-images">
+          <figure class="figure filter"><img data-zoom src="media/filter.webp" alt="Список фильтра blond с вариантами «Светлый фон», «Скрытый носитель» и «Без аллеля b»."></figure>
+          <figure class="figure"><img data-zoom src="media/carriers.webp" alt="Карточки самцов №15 и №11. У обоих раскрытие 83°, длина 45%, прочность 88 и 80 из 100 соответственно."><figcaption>Карточки двух самцов из учебного выводка. Прочность — игровой показатель от 0 до 100.</figcaption></figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" id="family" aria-labelledby="h-family">
+      <header class="heading"><p class="eyebrow">Семьи и журнал</p><h2 id="h-family">Как вести две линии отбора</h2></header>
+      <div class="paired">
+        <figure class="figure"><img data-zoom src="media/branch.webp" alt="Экран «Семьи и ветви» с текущей парой, полем названия и кнопкой «Создать ветвь»."><figcaption><h3>Начните отдельную ветвь</h3><p>До замены родителей откройте <b>«Семьи»</b>, впишите название и нажмите <b>«Создать ветвь»</b>. Новая ветвь начинает с текущей пары. Теперь в ней можно выбрать другого партнёра.</p></figcaption></figure>
+        <figure class="figure"><img data-zoom src="media/log.webp" alt="Журнал семьи «Гольфстрим» с переключателями «Раньше» и «Позже» и разделом итогов пары."><figcaption><h3>Вернитесь к нужному выводку</h3><p>В <b>«Журнале»</b> выберите семью. Кнопки <b>«Раньше»</b> и <b>«Позже»</b> листают её выводки. Разверните <b>«Итоги потомства этих родителей»</b>, чтобы суммировать несколько выводков пары в этой семье.</p></figcaption></figure>
+      </div>
+    </section>
+
+    <section class="slide" id="aquarium" aria-labelledby="h-aquarium">
+      <header class="heading"><p class="eyebrow">Просмотр выводка</p><h2 id="h-aquarium">Выпустите выводок в аквариум</h2></header>
+      <div class="split aquarium-layout">
+        <div class="copy">
+          <p>В записи журнала или под названием семьи нажмите <b>«Аквариум на весь экран»</b>. Там плавает весь выбранный выводок. Рыбы у переднего стекла выглядят крупнее.</p>
+          <p>Понаблюдайте за дном и за парами рыб. Гуппи подбирают корм у грунта, а самец может развернуться боком и показать самке плавники.</p>
+          <p class="note">Панель скрывается сама. Подведите указатель к верхнему краю. <b>«Вернуться к выводку»</b> или <kbd>Esc</kbd> возвращает к записи.</p>
+        </div>
+        <figure class="figure tank"><img data-zoom src="media/tank.webp" alt="Учебный выводок плавает у передней и задней стенок голубого аквариума с растениями и песчаным дном."><figcaption>Тот же выводок из 24 рыб в полноэкранном аквариуме.</figcaption></figure>
+      </div>
+    </section>
+
+    <section class="slide" id="saver" aria-labelledby="h-saver">
+      <header class="heading"><p class="eyebrow">Аквариум · Заставка</p><h2 id="h-saver">Настройте смену аквариумов</h2></header>
+      <div class="split">
+        <div class="copy">
+          <ol class="steps">
+            <li>В верхней панели аквариума нажмите <b>«Заставка»</b>. Укажите, как часто менять фон и как часто переходить к следующему выводку.</li>
+            <li>Начальные интервалы — <b>30 секунд для фона</b> и <b>60 для выводка</b>. Снимите флажок <b>«Звук компрессора»</b>, если нужен тихий просмотр.</li>
+            <li>Нажмите <b>«Запустить заставку»</b>. Фоны и сохранённые выводки сменяются по очереди. <b>«Остановить заставку»</b> оставляет на экране текущую сцену.</li>
+          </ol>
+        </div>
+        <div class="stack">
+          <figure class="figure strip"><img data-zoom src="media/saver.webp" alt="Панель заставки с интервалами 30 и 60 секунд, включённым звуком компрессора и кнопкой запуска."></figure>
+          <figure class="figure clip"><video src="media/feeding-display.mp4" poster="media/feeding-poster.webp" controls playsinline preload="metadata" aria-label="Кормление у грунта и ухаживание самца. Запись из игры без звука."></video><figcaption>Короткая запись из игры без звука. Нажмите воспроизведение, чтобы увидеть кормление у грунта и ухаживание.</figcaption></figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide challenge" id="practice" aria-labelledby="h-practice">
+      <header class="heading"><p class="eyebrow">Самостоятельный опыт</p><h2 id="h-practice">Кто из самцов носитель?</h2></header>
+      <div class="split">
+        <div class="copy">
+          <p class="intro">Откройте <b>«Опыты» → «Опыт blond»</b>. Светлая самка Лагуна имеет генотип <b>b/b</b>. Из двух обычных по виду самцов, Янтаря и Рифа, только один несёт аллель <b>b</b>.</p>
+          <ol class="steps"><li>Выберите самца и получите первый выводок.</li><li>Если появился светлый малёк, какую копию он мог получить от отца? Если все обычного фона, повторите опыт или проверьте второго самца.</li></ol>
+        </div>
+        <aside class="solution"><p class="eyebrow">Проверьте рассуждение</p><details><summary>Что доказывает светлый малёк?</summary><p>Мать всегда передаёт <b>b</b>. Светлый малёк <b>b/b</b> получил вторую копию от отца. Обычный по виду отец такого малька — носитель <b>+/b</b>.</p></details><p class="help-hint">В игре кнопка <b>«Помощь»</b> или <kbd>F1</kbd> открывает справку по текущему экрану. В поиске попробуйте «носитель» или «форма хвоста».</p></aside>
+      </div>
+    </section>
+  </main>
+  <!-- english-slides -->
+  <footer class="controls interactive" aria-label="Навигация по слайдам">
+    <div class="track" aria-hidden="true"><i id="progress"></i></div>
+    <div class="turn"><button id="previous" type="button" aria-label="Предыдущий слайд">Назад</button><button id="next" type="button" aria-label="Следующий слайд">Далее</button></div>
+    <span class="counter" id="counter" aria-label="Номер слайда"></span>
+  </footer>
+  <dialog id="outline" aria-labelledby="outline-title"><div class="dialog-head"><h2 id="outline-title">Содержание</h2><button type="button" data-close>Закрыть</button></div><nav id="chapters" aria-label="Разделы презентации"></nav></dialog>
+  <dialog id="zoom" aria-labelledby="zoom-title"><div class="dialog-head"><h2 id="zoom-title">Фрагмент игры</h2><button type="button" data-close>Закрыть</button></div><div id="zoom-host"></div></dialog>
+  <p id="announcement" class="sr" aria-live="polite" aria-atomic="true"></p>
+  <script src="viewer.js"></script>
+</body>
+</html>

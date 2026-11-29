@@ -1,0 +1,920 @@
+use super::*;
+use guppy_garden::localization::text as tr;
+
+pub const PEARL: u32 = 1;
+pub const CARPET: u32 = 2;
+pub const VAR: u32 = 4;
+pub const MACULATUS: u32 = 8;
+pub const MALINKA: u32 = 16;
+pub const HALF_BLACK: u32 = 32;
+pub const GOLD_PEDUNCLE: u32 = 64;
+pub const STREAKS: u32 = 128;
+pub const FINE_LACE: u32 = 1 << 8;
+pub const FIN_SPOTS: u32 = 1 << 9;
+pub const BOLD_RAYS: u32 = 1 << 10;
+pub const DARK_RIM: u32 = 1 << 11;
+pub const COBRA: u32 = 1 << 12;
+pub const SHEER_FINS: u32 = 1 << 13;
+pub const KOI_CAP: u32 = 1 << 14;
+pub const ENDLER_PATCHES: u32 = 1 << 15;
+pub const ALBINO: u32 = 1 << 16;
+pub const LUTINO: u32 = 1 << 17;
+pub const DUMBO: u32 = 1 << 18;
+pub const MOSAIC: u32 = 1 << 19;
+pub const METAL_HEAD: u32 = 1 << 20;
+pub const TIGER_BANDS: u32 = 1 << 21;
+pub const WILD_PATCHES: u32 = 1 << 22;
+pub const RIBBON: u32 = 1 << 24;
+pub const SPARSE_TAIL_SPOTS: u32 = 1 << 29;
+pub const CROWNTAIL: u32 = 1 << 28;
+pub const SWALLOW: u32 = 1 << 25;
+pub const SHEER_BODY: u32 = 1 << 26;
+pub const RED_FLANK: u32 = 1 << 27;
+pub const GRASS_STIPPLE: u32 = 1 << 23;
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub struct Appearance {
+    pub grass: Option<GrassColour>,
+    pub body: [u8; 3],
+    pub body_accent: Option<[u8; 3]>,
+    pub half_black_strength: u8,
+    pub fin: [u8; 3],
+    pub fin_accent: Option<[u8; 3]>,
+    pub dorsal: Option<[u8; 3]>,
+    pub ornaments: u32,
+    pub tail_form: TailForm,
+    pub tail_length: u8,
+    pub tail_angle: u8,
+    pub tail_edge: i8,
+    pub tail_quality: u8,
+    pub blond: bool,
+    pub body_length_mm: u8,
+    pub body_depth_pct: u8,
+    pub dorsal_height_pct: u8,
+    pub dorsal_length_pct: u8,
+}
+
+impl Appearance {
+    pub fn description(self) -> String {
+        let markings: Vec<_> = [
+            (PEARL, tr("перламутр")),
+            (CARPET, tr("ковровый рисунок")),
+            (VAR, tr("пёстрый хвост Var")),
+            (MACULATUS, tr("чёрное пятно на спинном плавнике")),
+            (MALINKA, tr("малиновые точки на хвосте")),
+            (HALF_BLACK, tr("тёмная задняя половина корпуса")),
+            (GOLD_PEDUNCLE, tr("жёлтая зона у основания хвоста")),
+            (STREAKS, tr("штрихи на хвосте")),
+            (FINE_LACE, tr("мелкое кружево на боку и плавниках")),
+            (FIN_SPOTS, tr("пятнистые плавники")),
+            (BOLD_RAYS, tr("полосы вдоль лучей плавников")),
+            (DARK_RIM, tr("тёмная кайма плавников")),
+            (COBRA, tr("сетчатый рисунок кобры")),
+            (SHEER_FINS, tr("полупрозрачные плавники")),
+            (KOI_CAP, tr("красная отметина кои на голове")),
+            (ENDLER_PATCHES, tr("цветные пятна Эндлера")),
+            (SHEER_BODY, crate::localization::pick("полупрозрачный корпус", "translucent body")),
+            (RED_FLANK, crate::localization::pick("красная полоса на боку", "red flank stripe")),
+            (ALBINO, tr("красные глаза альбиноса")),
+            (LUTINO, tr("винно-красные глаза лютино")),
+            (DUMBO, tr("крупные грудные плавники Дамбо")),
+            (RIBBON, crate::localization::pick("ленточные нижние плавники", "ribbon-like lower fins")),
+            (SPARSE_TAIL_SPOTS, crate::localization::pick("редкие тёмные пятна на хвосте", "scattered dark tail spots")),
+            (CROWNTAIL, crate::localization::pick("корона из удлинённых лучей хвоста", "crown of extended caudal rays")),
+            (SWALLOW, crate::localization::pick("выступающие лучи хвоста", "extended caudal rays")),
+            (MOSAIC, tr("крупная мозаика на плавниках")),
+            (METAL_HEAD, tr("металлическая голова")),
+            (TIGER_BANDS, tr("тигровые полосы")),
+            (WILD_PATCHES, tr("цветные пятна дикого типа")),
+            (GRASS_STIPPLE, tr("мелкий крап Grass на плавниках")),
+        ]
+        .into_iter()
+        .filter_map(|(bit, label)| (self.ornaments & bit != 0).then_some(label))
+        .collect();
+        let edge = match self.tail_edge {
+            -1 => tr("вогнутая"),
+            1 => tr("выпуклая"),
+            _ => tr("прямая"),
+        };
+        let grass = self.grass.filter(|_| self.ornaments & ALBINO == 0);
+        let mut description = guppy_garden::localized_format!(
+            "{} корпус, {} хвост. {} · {}% длины корпуса · {}° · {} кромка · прочность {}/100",
+            "{} body, {} tail. {} · {}% of body length · {}° · {} edge · strength {}/100",
+            colour_word(self.body),
+            grass.map_or_else(|| colour_word(self.fin), GrassColour::fin_label),
+            self.tail_form.label(),
+            self.tail_length,
+            self.tail_angle,
+            edge,
+            self.tail_quality,
+        );
+        if !markings.is_empty() {
+            description.push_str(". ");
+            description.push_str(&markings.join(", "));
+        }
+        if let Some(accent) = self.fin_accent {
+            description.push_str(tr(". Дополнительный цвет хвоста — "));
+            description.push_str(colour_word(accent));
+        }
+        if let Some(accent) = self.body_accent {
+            description.push_str(tr(". Отлив на боку — "));
+            description.push_str(colour_word(accent));
+        }
+        if let Some(dorsal) = self.dorsal {
+            description.push_str(tr(". Спинной плавник — "));
+            description.push_str(grass.map_or_else(|| colour_word(dorsal), GrassColour::fin_label));
+        }
+        description
+    }
+}
+
+fn colour_word(rgb: [u8; 3]) -> &'static str {
+    const SWATCHES: [([u8; 3], &str); 18] = [
+        ([29, 32, 41], "чёрный"),
+        ([72, 76, 81], "графитовый"),
+        ([116, 132, 125], "серый"),
+        ([147, 151, 149], "серый"),
+        ([184, 197, 199], "серебристый"),
+        ([226, 231, 220], "жемчужно-белый"),
+        ([194, 198, 104], "лимонный"),
+        ([199, 154, 72], "золотистый"),
+        ([208, 139, 108], "коралловый"),
+        ([191, 83, 66], "красный"),
+        ([239, 119, 43], "оранжевый"),
+        ([136, 151, 84], "оливковый"),
+        ([73, 161, 121], "зелёный"),
+        ([75, 167, 169], "бирюзовый"),
+        ([43, 81, 151], "синий"),
+        ([101, 151, 192], "голубой"),
+        ([197, 190, 149], "песочный"),
+        ([140, 121, 148], "лиловый"),
+    ];
+    tr(SWATCHES
+        .iter()
+        .min_by_key(|(sample, _)| {
+            (0..3)
+                .map(|i| (i32::from(sample[i]) - i32::from(rgb[i])).pow(2))
+                .sum::<i32>()
+        })
+        .expect("the colour vocabulary is nonempty")
+        .1)
+}
+
+const MOTIFS: [u32; 5] = [PEARL, CARPET, HALF_BLACK, GOLD_PEDUNCLE, STREAKS];
+// This swatch is also present on inherited copies in existing family saves.
+pub(super) const BERLIN_BODY: [u8; 3] = [211, 64, 31];
+const TANGERINE_BODY: [u8; 3] = [232, 213, 187];
+
+fn body_pigment(copy: Option<[u8; 3]>, background: [u8; 3], sex: Sex) -> [u8; 3] {
+    match copy {
+        Some(BERLIN_BODY) if sex == Sex::Dam => [195, 167, 131],
+        Some(TANGERINE_BODY) => [237, 137, 43],
+        _ => copy.unwrap_or(background),
+    }
+}
+const FIN_MOTIFS: [u32; 4] = [FINE_LACE, FIN_SPOTS, BOLD_RAYS, DARK_RIM];
+const VIDEO_MOTIFS: [u32; 2] = [COBRA, SHEER_FINS];
+const POPULAR_MOTIFS: [u32; 2] = [KOI_CAP, ENDLER_PATCHES];
+const FIN_EXTENSIONS: [u32; 2] = [RIBBON, SWALLOW];
+const SURFACE_PATTERNS: [u32; 3] = [SHEER_BODY, RED_FLANK, GRASS_STIPPLE];
+const REGIONAL_MOTIFS: [u32; 5] = [DUMBO, MOSAIC, METAL_HEAD, TIGER_BANDS, WILD_PATCHES];
+
+fn empty_markings<const N: usize>() -> [Locus; N] {
+    [Locus(0, 0); N]
+}
+
+fn empty_regional_markings() -> [Locus; 5] {
+    [Locus(0, 0); 5]
+}
+
+fn no_markings<const N: usize>(markings: &[Locus; N]) -> bool {
+    *markings == [Locus(0, 0); N]
+}
+
+fn cross_optional_markings<const N: usize>(
+    dam: [Locus; N],
+    sire: [Locus; N],
+    rng: &mut impl Rng,
+) -> [Locus; N] {
+    std::array::from_fn(|i| pigment_cross(dam[i], sire[i], rng))
+}
+
+// These optional artistic traits use the same independent sampling as the
+// original motifs. With neither dorsal copy specified the caudal dye is shared.
+fn no_fin_accent() -> Pair<Option<[u8; 3]>> {
+    Pair::same(None)
+}
+
+fn lacks_fin_accent(pair: &Pair<Option<[u8; 3]>>) -> bool {
+    *pair == no_fin_accent()
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct FinDetails {
+    markings: [Locus; 4],
+    dorsal: Pair<Option<[u8; 3]>>,
+    #[serde(default = "no_fin_accent", skip_serializing_if = "lacks_fin_accent")]
+    caudal_accent: Pair<Option<[u8; 3]>>,
+    #[serde(default = "empty_markings", skip_serializing_if = "no_markings")]
+    video_markings: [Locus; 2],
+}
+
+impl Default for FinDetails {
+    fn default() -> Self {
+        Self {
+            markings: [Locus(0, 0); 4],
+            dorsal: Pair::same(None),
+            caudal_accent: no_fin_accent(),
+            video_markings: empty_markings(),
+        }
+    }
+}
+
+impl FinDetails {
+    fn is_plain(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn cross(self, sire: Self, rng: &mut impl Rng) -> Self {
+        // A saved cross between the original lines keeps its sampling sequence.
+        if self.is_plain() && sire.is_plain() {
+            return self;
+        }
+        Self {
+            markings: std::array::from_fn(|i| self.markings[i].cross(sire.markings[i], rng)),
+            dorsal: self.dorsal.cross(sire.dorsal, rng),
+            caudal_accent: if lacks_fin_accent(&self.caudal_accent) && lacks_fin_accent(&sire.caudal_accent) {
+                no_fin_accent()
+            } else {
+                self.caudal_accent.cross(sire.caudal_accent, rng)
+            },
+            video_markings: cross_optional_markings(self.video_markings, sire.video_markings, rng),
+        }
+    }
+}
+
+/// Two inherited values per artistic dimension give the player stable material
+/// to select from. Coat pattern, fin strength and shape in these named strains
+/// have no measured segregation ratios in the reference photographs.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Selection {
+    body: Pair<Option<[u8; 3]>>,
+    fin: Pair<[u8; 3]>,
+    contrast: Pair<u8>,
+    markings: [Locus; 5],
+    form: Pair<TailForm>,
+    length: Pair<u8>,
+    angle: Pair<u8>,
+    edge: Pair<i8>,
+    quality: Pair<u8>,
+    #[serde(default, skip_serializing_if = "FinDetails::is_plain")]
+    fin_details: FinDetails,
+    #[serde(default = "empty_markings", skip_serializing_if = "no_markings")]
+    popular_markings: [Locus; 2],
+    #[serde(
+        default = "empty_regional_markings",
+        skip_serializing_if = "no_markings"
+    )]
+    regional_markings: [Locus; 5],
+    #[serde(default = "empty_markings", skip_serializing_if = "no_markings")]
+    extensions: [Locus; 2],
+    #[serde(default = "empty_markings", skip_serializing_if = "no_markings")]
+    surface_patterns: [Locus; 3],
+    #[serde(default = "empty_markings", skip_serializing_if = "no_markings")]
+    crown: [Locus; 1],
+    #[serde(default = "empty_markings", skip_serializing_if = "no_markings")]
+    tail_spots: [Locus; 1],
+}
+
+impl Selection {
+    pub(super) fn has_same_markers(self, reference: Self) -> bool {
+        self.markings == reference.markings
+            && self.fin_details.markings == reference.fin_details.markings
+            && self.fin_details.video_markings == reference.fin_details.video_markings
+            && self.popular_markings == reference.popular_markings
+            && self.regional_markings == reference.regional_markings
+            && self.crown == reference.crown
+            && self.tail_spots == reference.tail_spots
+            && self.extensions == reference.extensions
+            && self.surface_patterns == reference.surface_patterns
+    }
+
+    pub(super) fn founder(strain: Strain, sex: Sex) -> Self {
+        use Strain::*;
+        use TailForm::*;
+        if let Some(profile) = regional::profile(strain) {
+            let [body, fin, dorsal] = profile.colours;
+            let [length, angle] = profile.tail;
+            let fixed_marking = |bit| {
+                let copy = u8::from(profile.ornaments & bit != 0);
+                Locus(copy, copy)
+            };
+            return Self {
+                body: Pair::same(Some(body)),
+                fin: Pair::same(fin),
+                length: Pair(length - 5, length + 5),
+                angle: Pair(angle - 5, angle + 5),
+                edge: Pair::same(if strain == ViennaEmerald {
+                    -1
+                } else {
+                    profile.form.reference().2
+                }),
+                markings: MOTIFS.map(fixed_marking),
+                fin_details: FinDetails {
+                    markings: FIN_MOTIFS.map(fixed_marking),
+                    dorsal: Pair::same(Some(dorsal)),
+                    caudal_accent: Pair::same(match strain {
+                        PandaWhiteFront => Some([235, 231, 208]),
+                        ViennaEmerald => Some([242, 160, 59]),
+                        RainbowFan => Some([222, 145, 84]),
+                        FlameCobra => Some([219, 80, 45]),
+                        _ => None,
+                    }),
+                    video_markings: VIDEO_MOTIFS.map(fixed_marking),
+                },
+                popular_markings: POPULAR_MOTIFS.map(fixed_marking),
+                regional_markings: REGIONAL_MOTIFS.map(fixed_marking),
+                crown: [fixed_marking(CROWNTAIL)],
+                tail_spots: [fixed_marking(SPARSE_TAIL_SPOTS)],
+                extensions: FIN_EXTENSIONS.map(fixed_marking),
+                surface_patterns: SURFACE_PATTERNS.map(fixed_marking),
+                ..Self::reference(profile.form)
+            };
+        }
+        let (body, fin, form, motifs) = match strain {
+            MoscowBlue => (Some([59, 102, 146]), [35, 62, 111], Fan, 0),
+            YellowPearl => (
+                Some([213, 211, 186]),
+                [228, 211, 104],
+                Fan,
+                PEARL | GOLD_PEDUNCLE,
+            ),
+            Marlboro => (Some([185, 194, 181]), [199, 81, 56], Triangle, 0),
+            Flamenco => (Some([204, 134, 98]), [228, 128, 52], Triangle, STREAKS),
+            GreenDelta => (Some([85, 153, 114]), [55, 157, 107], Triangle, 0),
+            BlueTopaz => (Some([79, 161, 193]), [53, 147, 199], Fan, 0),
+            BluePlatinum => (Some([168, 198, 212]), [143, 188, 219], Triangle, 0),
+            Carpet | CarpetFixed => (Some([143, 143, 108]), [159, 123, 63], AcuteFan, CARPET),
+            BroadFan => (Some([134, 151, 163]), [115, 142, 179], Fan, 0),
+            PearlLemon => (Some([206, 205, 108]), [195, 198, 104], Fan, PEARL),
+            PearlGold => (Some([198, 150, 63]), [188, 141, 61], Fan, PEARL),
+            PearlGrey => (Some([121, 130, 129]), [113, 126, 133], Fan, PEARL),
+            MoscowBlack => (Some([36, 41, 48]), [25, 29, 40], Fan, 0),
+            HalfBlackWhite => (Some([182, 190, 186]), [234, 232, 212], Triangle, HALF_BLACK),
+            Wild | Blond | Maculatus => (Some([133, 147, 123]), [134, 143, 110], Round, 0),
+            Variegated => (Some([112, 153, 119]), [149, 165, 94], Triangle, 0),
+            Malinka | MoscowVeil => (Some([119, 145, 161]), [46, 53, 61], Skirt, 0),
+            SilverA | SilverB | BackgroundGrey | BackgroundClear => {
+                (None, [150, 171, 165], Round, 0)
+            }
+            // Visible palettes and fin profiles from the two guppy videos.
+            // These founders carry no assigned M/G/E/X or sex-linked markings.
+            CobaltSail => (
+                Some([181, 195, 211]),
+                [97, 153, 223],
+                Fan,
+                FINE_LACE | DARK_RIM,
+            ),
+            ShortfinTangerine => (Some(TANGERINE_BODY), [240, 110, 34], Round, 0),
+            GoldenLace => (Some([210, 185, 102]), [226, 193, 94], Fan, PEARL | BOLD_RAYS),
+            OrangeSnakeskin => (Some([205, 133, 77]), [240, 121, 63], Fan, COBRA | FIN_SPOTS),
+            IridescentBlue => (Some([75, 107, 146]), [113, 139, 185], Fan, FINE_LACE | BOLD_RAYS),
+            ScarletFan => (Some([194, 201, 206]), [218, 66, 40], Fan, HALF_BLACK),
+            SpottedTurquoise => (
+                Some([108, 149, 170]),
+                [160, 219, 202],
+                Fan,
+                FIN_SPOTS | DARK_RIM,
+            ),
+            AmberDorsalZebra => (Some([135, 173, 185]), [211, 225, 212], Fan, BOLD_RAYS),
+            RedBlond => (Some([251, 146, 65]), [255, 29, 5], Fan, 0),
+            GreenCobra => (Some([112, 189, 146]), [229, 226, 34], Triangle, COBRA),
+            BlueSapphire => (Some([107, 157, 211]), [72, 102, 212], Triangle, DARK_RIM),
+            BlueScissortail => (Some([114, 187, 200]), [102, 192, 252], DoubleSword, 0),
+            SnowWhite => (Some([248, 252, 255]), [252, 253, 255], Fan, 0),
+            Black => (Some([75, 82, 96]), [19, 23, 38], Fan, HALF_BLACK),
+            WhiteGhost => (Some([234, 211, 196]), [217, 223, 208], Round, SHEER_FINS),
+            RedCoral => (Some([142, 211, 221]), [255, 78, 38], Round, 0),
+            Endler => (
+                Some([101, 161, 150]),
+                [164, 198, 189],
+                DoubleSword,
+                ENDLER_PATCHES | SHEER_FINS,
+            ),
+            TuxedoKoi => (
+                Some([183, 198, 204]),
+                [253, 72, 20],
+                Fan,
+                HALF_BLACK | KOI_CAP,
+            ),
+            BlueCobra => (Some([111, 163, 192]), [89, 143, 232], Triangle, COBRA),
+            Carnation => (
+                Some([91, 142, 201]),
+                [250, 104, 40],
+                Fan,
+                HALF_BLACK | CARPET | BOLD_RAYS,
+            ),
+            RedCobra => (Some([184, 157, 100]), [243, 70, 39], Triangle, COBRA),
+            GoldenCobra => (Some([227, 189, 90]), [251, 191, 48], Triangle, COBRA),
+            Albino => (Some([243, 227, 214]), [236, 223, 224], Round, 0),
+            BlueGrass | RedGrass | SmoothBlue => (Some([145, 152, 149]), [190, 108, 87], Triangle, 0),
+            _ => unreachable!("regional profile handled above"),
+        };
+        let (length, angle, edge) = form.reference();
+        let fixed_marking = |bit| {
+            let allele = u8::from(motifs & bit != 0);
+            Locus(allele, allele)
+        };
+        let mut traits = Self {
+            body: Pair::same(body),
+            fin: Pair::same(fin),
+            contrast: Pair(82, 100),
+            markings: MOTIFS.map(fixed_marking),
+            form: Pair::same(form),
+            length: Pair::same(length),
+            angle: Pair::same(angle),
+            edge: Pair::same(edge),
+            quality: Pair(72, 88),
+            fin_details: FinDetails {
+                markings: FIN_MOTIFS.map(fixed_marking),
+                caudal_accent: no_fin_accent(),
+                dorsal: Pair::same(match strain {
+                    SpottedTurquoise => Some([225, 220, 177]),
+                    GoldenLace => Some([221, 204, 134]),
+                    OrangeSnakeskin => Some([229, 109, 57]),
+                    IridescentBlue => Some([109, 129, 179]),
+                    AmberDorsalZebra => Some([217, 148, 72]),
+                    RedBlond => Some([254, 55, 14]),
+                    GreenCobra => Some([211, 213, 57]),
+                    BlueSapphire => Some([107, 130, 208]),
+                    BlueScissortail => Some([151, 218, 243]),
+                    WhiteGhost => Some([221, 220, 201]),
+                    RedCoral => Some([253, 124, 70]),
+                    TuxedoKoi => Some([54, 89, 183]),
+                    BlueCobra => Some([93, 165, 232]),
+                    Carnation => Some([246, 86, 43]),
+                    Albino => Some([240, 230, 230]),
+                    _ => None,
+                }),
+                video_markings: VIDEO_MOTIFS.map(fixed_marking),
+            },
+            popular_markings: POPULAR_MOTIFS.map(fixed_marking),
+            regional_markings: empty_regional_markings(),
+            crown: empty_markings(),
+            tail_spots: empty_markings(),
+            extensions: empty_markings(),
+            surface_patterns: empty_markings(),
+        };
+        match strain {
+            // Photo 1 identifies the female in the lower part of the group. The
+            // yellow males on photo 2 have a short caudal and a pale anterior flank.
+            // These ranges describe our visual reconstruction, not class standards.
+            MoscowBlue => {
+                traits.length = Pair(48, 56);
+                traits.angle = Pair(79, 85);
+            }
+            YellowPearl => {
+                traits.length = Pair(33, 43);
+                traits.angle = Pair(71, 81);
+            }
+            PearlLemon | PearlGold | PearlGrey => {
+                // Zaytsev, photos 22–24: a short caudal in each of the three males.
+                traits.length = Pair(33, 41);
+                traits.angle = Pair(66, 80);
+            }
+            Carpet => {
+                traits.markings[1] = Locus(1, 0);
+                traits.angle = Pair(49, 92);
+                traits.length = Pair(40, 83);
+                traits.quality = Pair(22, 88);
+                traits.form = Pair(AcuteFan, Fan);
+            }
+            CarpetFixed => {
+                traits.angle = Pair(24, 31);
+                traits.length = Pair(31, 42);
+                traits.quality = Pair(12, 21);
+            }
+            BroadFan => {
+                traits.angle = Pair(92, 105);
+                traits.length = Pair(83, 95);
+                traits.quality = Pair(83, 95);
+            }
+            // Young described elongated outer rays in one branch. The two
+            // starting lines supply alternate silhouettes for selection in F2.
+            BlueTopaz => {
+                traits.form = Pair(Fan, DoubleSword);
+            }
+            CobaltSail => {
+                traits.length = Pair(54, 66);
+                traits.angle = Pair(99, 109);
+            }
+            ShortfinTangerine => {
+                traits.length = Pair(30, 42);
+                traits.angle = Pair(68, 80);
+            }
+            GoldenLace | OrangeSnakeskin | IridescentBlue => {
+                traits.length = Pair(55, 71);
+                traits.angle = Pair(70, 84);
+            }
+            ScarletFan => {
+                traits.length = Pair(63, 77);
+                traits.angle = Pair(91, 101);
+            }
+            SpottedTurquoise => {
+                traits.length = Pair(55, 69);
+                traits.angle = Pair(91, 105);
+            }
+            AmberDorsalZebra => {
+                traits.length = Pair(53, 65);
+                traits.angle = Pair(86, 98);
+                traits.edge = Pair::same(0);
+            }
+            RedBlond => {
+                traits.length = Pair(43, 53);
+                traits.angle = Pair(76, 88);
+            }
+            GreenCobra => {
+                traits.length = Pair(46, 58);
+                traits.angle = Pair(69, 80);
+            }
+            BlueSapphire => {
+                traits.length = Pair(51, 63);
+                traits.angle = Pair(70, 84);
+            }
+            BlueScissortail => {
+                traits.length = Pair(75, 91);
+                traits.angle = Pair(32, 42);
+            }
+            SnowWhite => {
+                traits.length = Pair(50, 60);
+                traits.angle = Pair(81, 94);
+            }
+            Black => {
+                traits.length = Pair(48, 62);
+                traits.angle = Pair(72, 84);
+            }
+            WhiteGhost => {
+                traits.length = Pair(27, 37);
+                traits.angle = Pair(49, 63);
+            }
+            RedCoral => {
+                traits.length = Pair(35, 47);
+                traits.angle = Pair(62, 76);
+            }
+            Endler => {
+                traits.length = Pair(41, 55);
+                traits.angle = Pair(32, 40);
+            }
+            TuxedoKoi => {
+                traits.length = Pair(44, 55);
+                traits.angle = Pair(72, 86);
+            }
+            BlueCobra | RedCobra => {
+                traits.length = Pair(53, 65);
+                traits.angle = Pair(76, 88);
+            }
+            Carnation => {
+                traits.length = Pair(58, 70);
+                traits.angle = Pair(89, 102);
+            }
+            GoldenCobra => {
+                traits.length = Pair(40, 52);
+                traits.angle = Pair(68, 82);
+            }
+            Albino => {
+                traits.length = Pair(42, 54);
+                traits.angle = Pair(59, 71);
+            }
+            BlueGrass | RedGrass | SmoothBlue => {
+                (traits.length, traits.angle) = match sex {
+                    // Founders follow the proportions visible in the reference.
+                    Sex::Dam => (Pair(44, 56), Pair(56, 70)),
+                    Sex::Sire => (Pair(55, 71), Pair(77, 99)),
+                };
+                traits.quality = Pair(63, 88);
+            }
+            _ => {}
+        }
+        traits
+    }
+
+    pub(super) fn reference(form: TailForm) -> Self {
+        let mut traits = Self::founder(Strain::Wild, Sex::Sire);
+        let (length, angle, edge) = form.reference();
+        traits.form = Pair::same(form);
+        traits.length = Pair::same(length);
+        traits.angle = Pair::same(angle);
+        traits.edge = Pair::same(edge);
+        traits
+    }
+
+    pub(super) fn cross(self, sire: Self, rng: &mut impl Rng) -> Self {
+        Self {
+            body: self.body.cross(sire.body, rng),
+            fin: self.fin.cross(sire.fin, rng),
+            contrast: self.contrast.cross(sire.contrast, rng),
+            markings: std::array::from_fn(|i| self.markings[i].cross(sire.markings[i], rng)),
+            form: self.form.cross(sire.form, rng),
+            length: self.length.cross(sire.length, rng),
+            angle: self.angle.cross(sire.angle, rng),
+            edge: self.edge.cross(sire.edge, rng),
+            quality: self.quality.cross(sire.quality, rng),
+            fin_details: self.fin_details.cross(sire.fin_details, rng),
+            popular_markings: cross_optional_markings(
+                self.popular_markings,
+                sire.popular_markings,
+                rng,
+            ),
+            crown: cross_optional_markings(self.crown, sire.crown, rng),
+            tail_spots: cross_optional_markings(self.tail_spots, sire.tail_spots, rng),
+            extensions: cross_optional_markings(self.extensions, sire.extensions, rng),
+            surface_patterns: cross_optional_markings(self.surface_patterns, sire.surface_patterns, rng),
+            regional_markings: cross_optional_markings(
+                self.regional_markings,
+                sire.regional_markings,
+                rng,
+            ),
+        }
+    }
+
+    pub(super) fn inherited(self, dam: Self, sire: Self) -> bool {
+        self.body.inherited(dam.body, sire.body)
+            && self.fin.inherited(dam.fin, sire.fin)
+            && self.contrast.inherited(dam.contrast, sire.contrast)
+            && (0..MOTIFS.len())
+                .all(|i| inherited_locus(self.markings[i], dam.markings[i], sire.markings[i]))
+            && self.form.inherited(dam.form, sire.form)
+            && self.length.inherited(dam.length, sire.length)
+            && self.angle.inherited(dam.angle, sire.angle)
+            && self.edge.inherited(dam.edge, sire.edge)
+            && self.quality.inherited(dam.quality, sire.quality)
+            && self
+                .fin_details
+                .dorsal
+                .inherited(dam.fin_details.dorsal, sire.fin_details.dorsal)
+            && self.fin_details.caudal_accent.inherited(dam.fin_details.caudal_accent, sire.fin_details.caudal_accent)
+            && (0..FIN_MOTIFS.len()).all(|i| {
+                inherited_locus(
+                    self.fin_details.markings[i],
+                    dam.fin_details.markings[i],
+                    sire.fin_details.markings[i],
+                )
+            })
+            && (0..VIDEO_MOTIFS.len()).all(|i| {
+                inherited_locus(
+                    self.fin_details.video_markings[i],
+                    dam.fin_details.video_markings[i],
+                    sire.fin_details.video_markings[i],
+                )
+            })
+            && (0..POPULAR_MOTIFS.len()).all(|i| {
+                inherited_locus(
+                    self.popular_markings[i],
+                    dam.popular_markings[i],
+                    sire.popular_markings[i],
+                )
+            })
+            && inherited_locus(self.crown[0], dam.crown[0], sire.crown[0])
+            && inherited_locus(self.tail_spots[0], dam.tail_spots[0], sire.tail_spots[0])
+            && (0..FIN_EXTENSIONS.len()).all(|i| inherited_locus(self.extensions[i], dam.extensions[i], sire.extensions[i]))
+            && (0..SURFACE_PATTERNS.len()).all(|i| inherited_locus(self.surface_patterns[i], dam.surface_patterns[i], sire.surface_patterns[i]))
+            && (0..REGIONAL_MOTIFS.len()).all(|i| {
+                inherited_locus(
+                    self.regional_markings[i],
+                    dam.regional_markings[i],
+                    sire.regional_markings[i],
+                )
+            })
+    }
+
+    pub(super) fn valid(self) -> bool {
+        [
+            self.contrast.0,
+            self.contrast.1,
+            self.quality.0,
+            self.quality.1,
+        ]
+        .into_iter()
+        .all(|x| x <= 100)
+            && [self.length.0, self.length.1]
+                .into_iter()
+                .all(|x| (20..=110).contains(&x))
+            && [self.angle.0, self.angle.1]
+                .into_iter()
+                .all(|x| (20..=120).contains(&x))
+            && [self.edge.0, self.edge.1]
+                .into_iter()
+                .all(|x| (-1..=1).contains(&x))
+            && self.markings.into_iter().all(valid_locus)
+            && self.fin_details.markings.into_iter().all(valid_locus)
+            && self.fin_details.video_markings.into_iter().all(valid_locus)
+            && self.popular_markings.into_iter().all(valid_locus)
+            && valid_locus(self.crown[0])
+            && valid_locus(self.tail_spots[0])
+            && self.extensions.into_iter().all(valid_locus)
+            && self.surface_patterns.into_iter().all(valid_locus)
+            && self.regional_markings.into_iter().all(valid_locus)
+    }
+
+    pub(super) fn express(
+        self,
+        sex: Sex,
+        background: Background,
+        blond: bool,
+        mut ornaments: u32,
+        grass: Option<GrassColour>,
+        [
+            body_length_mm,
+            body_depth_pct,
+            dorsal_height_pct,
+            dorsal_length_pct,
+        ]: [u8; 4],
+    ) -> Appearance {
+        for (bit, locus) in MOTIFS
+            .into_iter()
+            .zip(self.markings)
+            .chain(FIN_MOTIFS.into_iter().zip(self.fin_details.markings))
+            .chain(
+                VIDEO_MOTIFS
+                    .into_iter()
+                    .zip(self.fin_details.video_markings),
+            )
+            .chain(POPULAR_MOTIFS.into_iter().zip(self.popular_markings))
+            .chain([(CROWNTAIL, self.crown[0]), (SPARSE_TAIL_SPOTS, self.tail_spots[0])])
+            .chain(FIN_EXTENSIONS.into_iter().zip(self.extensions))
+            .chain(SURFACE_PATTERNS.into_iter().zip(self.surface_patterns))
+            .chain(REGIONAL_MOTIFS.into_iter().zip(self.regional_markings))
+        {
+            if locus.dose() > 0 {
+                ornaments |= bit;
+            }
+        }
+        match grass {
+            Some(GrassColour::Red | GrassColour::Blue) => ornaments |= GRASS_STIPPLE,
+            Some(GrassColour::SmoothBlue) => ornaments |= SHEER_FINS,
+            None => {}
+        }
+        let backdrop = background.swatch();
+        let a = body_pigment(self.body.0, backdrop, sex);
+        let b = body_pigment(self.body.1, backdrop, sex);
+        // The filmed Berlin females have a pale flank and a compact red tail.
+        // Express each inherited copy, including in crosses with other stocks.
+        let berlin_dose = if sex == Sex::Dam {
+            u8::from(self.body.0 == Some(BERLIN_BODY)) + u8::from(self.body.1 == Some(BERLIN_BODY))
+        } else {
+            0
+        };
+        let body = mean_rgb(a, b);
+        let vivid_body = if chroma(a) >= chroma(b) { a } else { b };
+        let accent_body = chroma(vivid_body) >= 50 && chroma(body) * 4 < chroma(vivid_body) * 3;
+        let (fin, accent) = grass.map_or_else(
+            || fin_pigments(self.fin.0, self.fin.1),
+            |colour| (colour.fin_colours().0, None),
+        );
+        let accent = match (grass, self.fin_details.caudal_accent) {
+            (None, Pair(Some(a), Some(b))) => Some(mean_rgb(a, b)),
+            (None, Pair(Some(a), None) | Pair(None, Some(a))) => Some(mean_rgb(a, accent.unwrap_or(fin))),
+            _ => accent,
+        };
+        let contrast = mean(self.contrast);
+        let edge_sum = self.edge.0 + self.edge.1;
+        let albino = ornaments & ALBINO != 0;
+        if albino {
+            ornaments &= !(HALF_BLACK
+                | CARPET
+                | DARK_RIM
+                | FIN_SPOTS
+                | SPARSE_TAIL_SPOTS
+                | FINE_LACE
+                | BOLD_RAYS
+                | TIGER_BANDS);
+        }
+        let male_patches = ENDLER_PATCHES | WILD_PATCHES | RED_FLANK;
+        let sword_female = sex == Sex::Dam && ornaments & male_patches != 0;
+        if sword_female {
+            ornaments &= !male_patches;
+        }
+        let paint = |rgb| {
+            let rgb = colour(rgb, contrast, sex, blond && !albino);
+            if albino { albino_colour(rgb) } else { rgb }
+        };
+        // Blond koi retain red pigment in the fins against their pale body.
+        let paint_fin = |rgb| {
+            if blond && !albino && ornaments & KOI_CAP != 0 {
+                colour(rgb, contrast, sex, false)
+            } else {
+                paint(rgb)
+            }
+        };
+        let dorsal = if let Some(colour) = grass {
+            Some(paint(colour.fin_colours().1))
+        } else {
+            match self.fin_details.dorsal {
+                Pair(None, None) => None,
+                Pair(a, b) => Some(paint_fin(mean_rgb(
+                    a.unwrap_or(self.fin.0),
+                    b.unwrap_or(self.fin.1),
+                ))),
+            }
+        };
+        let dim = |pair, percent| {
+            let value = u16::from(mean(pair));
+            if sex == Sex::Dam {
+                (value * percent / 100) as u8
+            } else {
+                value as u8
+            }
+        };
+        let tail_form = TailForm::intermediate(self.form.0, self.form.1);
+        let tail_form =
+            if sword_female && matches!(tail_form, TailForm::DoubleSword | TailForm::LowerSword) {
+                TailForm::Round
+            } else {
+                tail_form
+            };
+        let body = if sword_female {
+            mean_rgb(body, [156, 150, 122])
+        } else {
+            body
+        };
+        Appearance {
+            grass,
+            body: paint(body),
+            half_black_strength: 255 - 102 * berlin_dose,
+            body_accent: accent_body.then(|| paint(vivid_body)),
+            fin: paint_fin(fin),
+            fin_accent: accent.map(paint_fin),
+            dorsal,
+            ornaments,
+            tail_form,
+            tail_length: dim(self.length, 76 - u16::from(berlin_dose) * 10),
+            tail_angle: dim(self.angle, 92 - u16::from(berlin_dose) * 7),
+            tail_edge: edge_sum.signum(),
+            tail_quality: mean(self.quality),
+            blond,
+            body_length_mm,
+            body_depth_pct,
+            dorsal_height_pct,
+            dorsal_length_pct,
+        }
+    }
+}
+
+fn mean(pair: Pair<u8>) -> u8 {
+    ((u16::from(pair.0) + u16::from(pair.1)) / 2) as u8
+}
+
+fn mean_rgb(a: [u8; 3], b: [u8; 3]) -> [u8; 3] {
+    std::array::from_fn(|i| mean(Pair(a[i], b[i])))
+}
+
+fn albino_colour(rgb: [u8; 3]) -> [u8; 3] {
+    let vivid = chroma(rgb) >= 54;
+    let pale = if vivid && rgb[2] > rgb[0] {
+        [222, 235, 255]
+    } else {
+        [255, 237, 221]
+    };
+    // Bright red and yellow pigments remain visible in a red-eyed fish.
+    if vivid {
+        std::array::from_fn(|i| ((u16::from(rgb[i]) * 3 + u16::from(pale[i])) / 4) as u8)
+    } else {
+        mean_rgb(rgb, pale)
+    }
+}
+
+fn chroma([r, g, b]: [u8; 3]) -> u16 {
+    u16::from(r.max(g).max(b) - r.min(g).min(b))
+}
+
+fn fin_pigments(a: [u8; 3], b: [u8; 3]) -> ([u8; 3], Option<[u8; 3]>) {
+    let mixed = mean_rgb(a, b);
+    let (a_chroma, b_chroma) = (chroma(a), chroma(b));
+    let weaker = a_chroma.min(b_chroma);
+    // In the decorative model, sharply contrasting pigments are expressed in
+    // neighbouring areas when an even mix would wash out both colours.
+    if weaker >= 42 && chroma(mixed) * 4 < weaker * 3 {
+        if a_chroma >= b_chroma {
+            (a, Some(b))
+        } else {
+            (b, Some(a))
+        }
+    } else {
+        (mixed, None)
+    }
+}
+
+fn colour(rgb: [u8; 3], contrast: u8, sex: Sex, blond: bool) -> [u8; 3] {
+    fn mix(a: u8, b: u8, percent_b: u16) -> u8 {
+        ((u16::from(a) * (100 - percent_b) + u16::from(b) * percent_b) / 100) as u8
+    }
+    let grey = ((u16::from(rgb[0]) * 3 + u16::from(rgb[1]) * 6 + u16::from(rgb[2])) / 10) as u8;
+    let mut result = rgb.map(|channel| mix(grey, channel, u16::from(contrast)));
+    if blond {
+        result = std::array::from_fn(|i| mix(result[i], [229, 211, 157][i], 58));
+    }
+    if sex == Sex::Dam {
+        result = std::array::from_fn(|i| mix(result[i], [155, 159, 145][i], 32));
+    }
+    result
+}

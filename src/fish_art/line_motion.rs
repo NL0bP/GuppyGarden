@@ -1,0 +1,806 @@
+use super::{
+    BroodAge, Pose, fins,
+    line_skin::{ATLAS_HEIGHT, ATLAS_WIDTH, dorsal_base},
+    motion::{self, STATIONS, Spine},
+    skin, smooth, tail_root,
+};
+use bevy::math::Vec3;
+use bevy_egui::egui::{
+    self, Color32, Mesh, Painter, Pos2, TextureHandle, Vec2, epaint::Vertex, pos2, vec2,
+};
+use guppy_garden::{
+    Sex,
+    lineage::{Appearance, DUMBO, TailForm},
+};
+use std::sync::OnceLock;
+
+mod maternity;
+
+const RAYS: usize = 49;
+const NODES: [f32; 9] = [0., 0.10, 0.25, 0.43, 0.62, 0.80, 0.94, 0.986, 1.];
+
+struct Caudal {
+    base: f32,
+    height: f32,
+    body_scale: f32,
+    aspect: f32,
+    look: Appearance,
+    age: BroodAge,
+}
+
+impl Caudal {
+    fn new(sex: Sex, look: Appearance, aspect: f32) -> Self {
+        let ratio = f32::from(look.tail_length.clamp(12, 120)) / 100.;
+        let base = ratio / (1. + ratio);
+        let height = base
+            * (f32::from(look.tail_angle.clamp(12, 122)) * 0.5)
+                .to_radians()
+                .tan();
+        Self {
+            base,
+            height,
+            body_scale: (1. - base) / (1. - tail_root(sex)),
+            aspect,
+            look,
+            age: BroodAge::ADULT,
+        }
+    }
+
+    // q runs from the uppermost to the lowermost source ray. The length of each ray,
+    // its last point, and the way it opens from the peduncle determine the silhouette.
+    fn broad_fan(&self, sex: Sex) -> f32 {
+        if self.look.tail_form != TailForm::Fan {
+            return 0.;
+        }
+        // Use the inherited proportions, so fish already in the nursery and
+        // offspring with the same fin measurements share the same contour.
+        let (length, spread) = if sex == Sex::Dam { (0.76, 0.92) } else { (1., 1.) };
+        smooth(61., 69., f32::from(self.look.tail_length) / length)
+            * smooth(84., 95., f32::from(self.look.tail_angle) / spread)
+    }
+
+    fn ray(&self, q: f32, broad_fan: f32) -> (f32, f32) {
+        use TailForm::*;
+        let s = q.abs();
+        let arc = (1. - s * s).max(0.).sqrt();
+        let bulb = 0.23 + 0.20 * arc;
+        let sword = bulb + (1. - bulb) * ((s - 0.39) / 0.61).clamp(0., 1.).powf(1.65);
+        let blade = (sword, 0.09 + 0.87 * sword);
+        let (length, height) = match self.look.tail_form {
+            Round => (0.46 + 0.54 * arc, 0.79),
+            Needle => (0.26 + 0.22 * arc + 0.52 * (1. - smooth(0., 0.145, s)), 0.52),
+            Spade => (0.69 + 0.31 * arc, 0.79),
+            Spear => (1. - 0.62 * s.powf(0.75), 0.68),
+            LowerSword if q > 0. => blade,
+            UpperSword if q < 0. => blade,
+            LowerSword | UpperSword => (bulb, 0.46),
+            DoubleSword => blade,
+            Lyre => {
+                let length = 0.37 + 0.63 * s.powf(1.95);
+                (length, 0.20 + 0.79 * length)
+            }
+            Flag => (1., 0.64),
+            Skirt => (0.69 + 0.31 * s * s, 0.91),
+            AcuteFan => (0.989 - 0.040 * s * s, 0.97),
+            Triangle if self.look.grass.is_some() => {
+                let upper = (-q).max(0.);
+                (0.47 + 0.53 * arc + 0.22 * upper * upper, 0.70 * (1. + 0.25 * q))
+            }
+            Triangle => (1., 1.),
+            Fan => (
+                1. - (0.33 + 0.15 * broad_fan) * (1. - arc),
+                0.78 + 0.13 * broad_fan,
+            ),
+        };
+        // The swallow membrane ends between several longer, unevenly spaced rays.
+        let length = if self.look.ornaments & guppy_garden::lineage::CROWNTAIL != 0 {
+            // A deeply cut membrane with eight narrow rays across the spread.
+            let rib = (q * std::f32::consts::PI * 4.).cos().abs().powi(6);
+            length * (0.38 + 0.62 * rib)
+        } else if self.look.ornaments & guppy_garden::lineage::SWALLOW != 0 {
+            let tip = [-0.89_f32, -0.47, 0.09, 0.64, 0.93].into_iter()
+                .map(|centre| 1. - smooth(0.015, 0.16, (q - centre).abs()))
+                .fold(0_f32, f32::max);
+            length * (0.57 + 0.43 * tip)
+        } else {
+            length
+        };
+        let edge = self.look.tail_edge.clamp(-1, 1);
+        let bow = if edge > 0 {
+            -0.18 * s * s
+        } else if edge < 0 {
+            -0.18 * (1. - s * s)
+        } else {
+            0.
+        };
+        // Unequal ray ends show up on the trailing edge when fin quality is low.
+        let scallop = (0.5 + 0.5 * (q * 39. + 0.75 * (q * 7.).sin()).cos()).powi(2);
+        let wear = (1. - f32::from(self.look.tail_quality.min(100)) / 100.) * 0.16 * scallop;
+        let grown = self.age.fins();
+        let adult = (length * (1. + bow - wear)).clamp(0.1, 1.);
+        let early = 0.66 + 0.34 * arc;
+        (egui::lerp(early..=adult, grown), q * egui::lerp(0.80..=height, grown))
+    }
+
+    fn spread(&self, reach: f32, q: f32) -> f32 {
+        use TailForm::*;
+        let rounded = 1. - (1. - reach).powi(2);
+        let adult = match self.look.tail_form {
+            Flag => 1. - (1. - reach).powi(4),
+            Round | Spade | Needle => rounded,
+            Spear | LowerSword | UpperSword | DoubleSword => reach + 0.43 * reach * (1. - reach),
+            Lyre => reach - q * q * 0.35 * reach * (1. - reach) * (1. - 2. * reach),
+            Skirt => reach + 0.68 * reach * (1. - reach),
+            AcuteFan => reach * (0.74 + 0.26 * reach),
+            Triangle if self.look.grass.is_some() => reach + 0.72 * reach * (1. - reach),
+            Triangle => reach,
+            Fan => reach + 0.72 * reach * (1. - reach),
+        };
+        egui::lerp(rounded..=adult, self.age.fins())
+    }
+
+    fn depth_scale(&self, sex: Sex, u: f32) -> f32 {
+        let root = tail_root(sex);
+        let along = (u - root) / (1. - root);
+        let trunk = smooth(0.01, 0.31, along);
+        let depth = f32::from(self.look.body_depth_pct);
+        let flank_change = if sex == Sex::Sire {
+            let (top, bottom) = motion::body_section(sex, u);
+            // Follow the source belly toward the jaw. A thin flank must not
+            // rise above the jaw while the unchanged head is still ahead.
+            let taper = ((bottom - 0.586) / (0.650 - 0.586)).clamp(0., 1.);
+            let displacement = (0.30 * (depth / 25.3 - 1.)).max(-0.058);
+            trunk * displacement * taper / (bottom - top).max(0.01)
+        } else {
+            (depth / 31.7 - 1.) * trunk * (1. - smooth(0.60, 0.77, along))
+        };
+        let skull = smooth(0.55, 0.74, along) * (1. - smooth(0.88, 1., along));
+        let peduncle = 1. - 0.71 * (1. - self.age.fins()) * (1. - smooth(0., 0.47, along));
+        (1. + flank_change + skull * (self.age.eye_scale() - 1.) * 0.49) * peduncle
+    }
+
+    fn lower_fin_point(&self, sex: Sex, src: f32, v: f32, bottom: f32) -> (f32, f32) {
+        let u = self.base + (src - tail_root(sex)) * self.body_scale;
+        if v > bottom && self.look.ornaments & guppy_garden::lineage::RIBBON != 0 {
+            let free = (v - bottom) * self.age.fins();
+            // Keep the insertion fixed. The photographed lower fin tapers aft.
+            let extension = free * smooth(0.33, 0.49, src) * (1. - smooth(0.67, 0.82, src));
+            return (u - 0.85 * extension * self.body_scale, v + 1.65 * extension);
+        }
+        if v <= bottom || self.age.is_adult() {
+            return (u, v);
+        }
+        let grown = smooth(4., 10., f32::from(self.age.week()));
+        let back = if sex == Sex::Sire && (0.48..0.67).contains(&src) {
+            (0.67 - src) * 0.82 * (1. - grown) * smooth(0., 0.055, v - bottom)
+        } else {
+            0.
+        };
+        (u + back * self.body_scale, bottom + (v - bottom) * (0.39 + 0.61 * grown))
+    }
+
+    fn body_y(&self, anchor: f32, v: f32, depth: f32) -> f32 {
+        (anchor - 0.5 + (v - anchor) * depth) * self.aspect * self.body_scale
+    }
+
+    fn body_anchor(sex: Sex, top: f32, bottom: f32) -> f32 {
+        // Changing the depth of a male's flank must not pull down the back
+        // and then step back up at the unscaled head.
+        if sex == Sex::Sire { top } else { (top + bottom) * 0.5 }
+    }
+
+    fn length_per_size(&self) -> f32 {
+        2. * f32::from(self.look.body_length_mm) / (28. * 1.62 * (1. - self.base))
+    }
+
+    fn envelope(&self) -> f32 {
+        let upper = (f32::from(self.look.body_depth_pct) * 0.5
+            + f32::from(self.look.dorsal_height_pct))
+            / 100.
+            * (1. - self.base);
+        self.height
+            .max(upper)
+            .max(self.aspect * self.body_scale * 0.5)
+            + 0.025
+    }
+
+    fn fitting_length(&self, half_width: f32, half_height: f32) -> f32 {
+        (half_height * 0.97 / self.envelope())
+            .min(half_width * 1.94)
+            .max(0.)
+    }
+}
+
+pub(super) fn portrait_limit(sex: Sex, look: Appearance, view: Vec2) -> f32 {
+    let source = skin::reference(sex, false);
+    let shape = Caudal::new(sex, look, source.height() as f32 / source.width() as f32);
+    // Both specimens use the more restrictive of their bounds. Allow for the
+    // half-texel rounding of the small and large versions of the atlas.
+    shape.fitting_length(view.x * 0.5, view.y * 0.5) / shape.length_per_size() * 0.99
+}
+
+#[derive(Clone, Copy)]
+struct SourceRay {
+    start: Pos2,
+    end: Pos2,
+}
+
+fn source_rays(sex: Sex) -> &'static [SourceRay; RAYS] {
+    static RAY_MAPS: [OnceLock<[SourceRay; RAYS]>; 2] = [const { OnceLock::new() }; 2];
+    RAY_MAPS[sex.slot()].get_or_init(|| {
+        let photo = skin::reference(sex, false);
+        let male = sex == Sex::Sire;
+        let (cy, half) = if male { (0.501, 0.472) } else { (0.539, 0.403) };
+        std::array::from_fn(|i| {
+            let q = 2. * i as f32 / (RAYS - 1) as f32 - 1.;
+            let v = cy + q * half;
+            let y = (v * photo.height() as f32) as u32;
+            let x = (0..(tail_root(sex) * photo.width() as f32) as u32)
+                .find(|&x| photo.get_pixel(x, y).0[3] >= 190)
+                .unwrap_or(0);
+            let u = (x as f32 + 2.) / photo.width() as f32;
+            SourceRay {
+                start: pos2(
+                    tail_root(sex) - 0.033,
+                    cy + q * if male { 0.055 } else { 0.11 },
+                ),
+                end: pos2(u, v),
+            }
+        })
+    })
+}
+
+struct FishPose<'a> {
+    pose: &'a Pose,
+    spine: Spine,
+    length: f32,
+    phase: f32,
+    turning: f32,
+    tail_fold: f32,
+    effort: f32,
+    display: f32,
+    light: Color32,
+    maternal_week: Option<f32>,
+    rotation: Option<egui::emath::Rot2>,
+    elevation: Option<(f32, f32)>,
+    reference_tail: Option<Vec2>,
+}
+
+impl FishPose<'_> {
+    fn mouth(&self, sex: Sex, shape: &Caudal) -> Pos2 {
+        let lip = 0.993;
+        let u = shape.base + (lip - tail_root(sex)) * shape.body_scale;
+        let (top, bottom) = motion::body_section(sex, lip);
+        let mid = 0.5 * (top + bottom);
+        self.project(u, shape.body_y(mid, mid, 1.), 0., self.spine.sample(u))
+    }
+
+    fn project(&self, u: f32, height: f32, z: f32, spine: (Vec2, Vec2)) -> Pos2 {
+        let point = self.spatial_point(u, height, z, spine);
+        pos2(point.x, point.y)
+    }
+
+    fn spatial_point(&self, u: f32, height: f32, z: f32, spine: (Vec2, Vec2)) -> Vec3 {
+        let (mid, tangent) = spine;
+        let depth = mid.y + tangent.x * z;
+        let local = vec2(
+            mid.x - tangent.y * z,
+            height - 0.068 * depth,
+        );
+        let (projected, depth) = if let Some((sin, cos)) = self.elevation {
+            (vec2(local.x, height * cos + depth * sin), depth * cos - height * sin)
+        } else if let Some(rotate) = self.rotation {
+            (rotate * local, depth)
+        } else {
+            (local + vec2(0., self.pose.pitch * (u - 0.5)), depth)
+        };
+        let point = self.pose.center + projected * self.length;
+        Vec3::new(point.x, point.y, depth * self.length)
+    }
+
+    fn vertex(&self, mesh: &mut Mesh, depths: &mut Vec<f32>, point: Vec3, uv: Pos2, color: Color32) {
+        mesh.vertices.push(Vertex { pos: pos2(point.x, point.y), uv, color });
+        if self.elevation.is_some() {
+            depths.push(point.z);
+        }
+    }
+}
+
+fn tail(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, shape: &Caudal) {
+    let male = sex == Sex::Sire;
+    let root_mid = if male { 0.501 } else { 0.539 };
+    let root_half = if male { 0.083 } else { 0.154 };
+    let root_half = root_half * shape.depth_scale(sex, tail_root(sex));
+    let overlap = 0.008 + 0.012 * (1. - shape.age.fins());
+    let body_height = shape.aspect * shape.body_scale;
+    let turn_load = (fish.pose.turn_speed * 0.25).clamp(-0.75, 0.75);
+    let fan_load = (shape.base / 0.38).clamp(0.65, 1.3);
+    let first = mesh.vertices.len() as u32;
+    let broad_fan = shape.broad_fan(sex);
+    for (i, map) in source_rays(sex).iter().enumerate() {
+        let q = 2. * i as f32 / (RAYS - 1) as f32 - 1.;
+        let (reach, tip_y) = shape.ray(q, broad_fan);
+        for (j, &t) in NODES.iter().enumerate() {
+            // Overlap the body by a few texels at the root, as in the photograph.
+            let u = shape.base + (1. - t) * overlap * shape.body_scale - shape.base * reach * t;
+            let open = shape.spread(t, q);
+            let lag = 1.5 + 3.1 * shape.base;
+            let root_phase = fish.phase + 4.8 * shape.base;
+            let wave = (root_phase - t * (lag + 0.80 * q.abs() + 0.28 * q)).sin();
+            let flex = (0.28 + 0.72 * fish.effort) * t * t;
+            // The web cups under pressure and the free tips follow the peduncle.
+            // Project the curved ray in both directions to keep its length on turns.
+            let curl = t * t * fan_load * (turn_load * (1.12 + 0.19 * q.abs())
+                + (0.10 + 0.60 * fish.effort) * wave);
+            let (lateral, axial) = curl.sin_cos();
+            let span = shape.base * reach * t;
+            let curved_u = u + span * (1. - axial);
+            let opening = 1. - t * t * (0.12 * turn_load.abs() + 0.09 * fish.effort * wave * wave);
+            let h = (root_mid - 0.5) * body_height
+                + q * root_half * body_height * (1. - open)
+                + tip_y * shape.height * open * fish.tail_fold * opening
+                + 0.045 * shape.height * flex * wave;
+            // Keep the membrane slightly banked at the peduncle, where the
+            // longitudinal flex is zero and an edge-on view could lose the root.
+            let bank = if fish.elevation.is_some() {
+                0.22 * (h - (root_mid - 0.5) * body_height)
+            } else {
+                0.
+            };
+            let uv = map.start + (map.end - map.start) * t;
+            fish.vertex(mesh, depths,
+                fish.spatial_point(
+                    curved_u,
+                    h,
+                    span * lateral + bank,
+                    fish.spine.sample(curved_u),
+                ),
+                pos2((1. + uv.x) / ATLAS_WIDTH, uv.y / ATLAS_HEIGHT),
+                {
+                    let edge = if j + 1 == NODES.len() { 106. } else { 255. };
+                    let ray_light = fins::lit(fish.light, 1. + 0.12 * flex * wave);
+                    Color32::from_rgba_unmultiplied(
+                        ray_light.r(),
+                        ray_light.g(),
+                        ray_light.b(),
+                        (edge * (1. - 0.26 * fish.turning * t)) as u8,
+                    )
+                },
+            );
+        }
+    }
+    let stride = NODES.len() as u32;
+    if let Some(offset_from_mouth) = fish.reference_tail {
+        let edge = first as usize + (RAYS / 2 + 1) * NODES.len() - 1;
+        let correction = fish.mouth(sex, shape) + offset_from_mouth - mesh.vertices[edge].pos;
+        for ray in mesh.vertices[first as usize..].chunks_exact_mut(NODES.len()) {
+            for (vertex, t) in ray.iter_mut().zip(NODES) {
+                vertex.pos += correction * smooth(0., 1., t);
+            }
+        }
+    }
+    for i in 0..RAYS - 1 {
+        for j in 0..NODES.len() - 1 {
+            let a = first + i as u32 * stride + j as u32;
+            mesh.add_triangle(a, a + 1, a + stride);
+            mesh.add_triangle(a + 1, a + stride + 1, a + stride);
+        }
+    }
+}
+
+fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, shape: &Caudal) {
+    let (depth, broadside) = fish.pose.yaw.sin_cos();
+    let sides: &[f32] = if fish.elevation.is_some() || depth.abs() >= 0.12 {
+        &[1., -1.]
+    } else if broadside > 0. {
+        &[1.]
+    } else {
+        &[-1.]
+    };
+    let root = tail_root(sex);
+    let start = if sex == Sex::Sire { 6 } else { 3 };
+    let stations = &STATIONS[start..];
+    let first = mesh.vertices.len() as u32;
+    let row_count = 8;
+    let stride = (row_count * sides.len()) as u32;
+    for &src_u in stations {
+        let u = shape.base + (src_u - root) * shape.body_scale;
+        let spine = fish.spine.sample(u);
+        let (top, bottom) = motion::body_section(sex, src_u);
+        let mid = (top + bottom) * 0.5;
+        let anchor = Caudal::body_anchor(sex, top, bottom);
+        let half = (bottom - top) * 0.5;
+        let scale = shape.aspect * shape.body_scale;
+        let depth_scale = shape.depth_scale(sex, src_u);
+        let girth = 0.69 * half * scale * depth_scale * smooth(root - 0.035, root + 0.025, src_u);
+        let rows = [
+            (fins::top_row(src_u), 0.),
+            (top, 0.),
+            (mid - half * 0.56, 0.83),
+            (mid, 1.),
+            (mid + half * 0.56, 0.83),
+            (bottom, 0.),
+            ((bottom + 0.11).min(1.), 0.),
+            (1., 0.),
+        ];
+        for &side in sides {
+            for &(v, relief) in &rows[..row_count] {
+                let (at, shaped_v) = shape.lower_fin_point(sex, src_u, v, bottom);
+                let free = (shaped_v - bottom).max(0.) * scale * depth_scale;
+                let (sweep, drop, sway) = if free > 0. {
+                    fins::anal_flex(fish.pose, sex, src_u)
+                } else { (0., 0., 0.) };
+                let at = at + sweep * free;
+                let pos = fish.spatial_point(
+                    at,
+                    shape.body_y(anchor, shaped_v + maternity::offset(fish.maternal_week, src_u, v, mid, bottom), depth_scale) + free * drop,
+                    girth * relief * side + free * sway,
+                    if at == u { spine } else { fish.spine.sample(at) },
+                );
+                fish.vertex(mesh, depths, pos,
+                    pos2(src_u / ATLAS_WIDTH, v / ATLAS_HEIGHT),
+                    fins::lit(
+                        fish.light,
+                        1. - fish.turning
+                            * (0.028 + 0.047 * (1. - relief) + 0.035 * (1. - side * broadside)),
+                    ),
+                );
+            }
+        }
+    }
+    for step in 0..stations.len() - 1 {
+        let col = if depth >= 0. {
+            step
+        } else {
+            stations.len() - 2 - step
+        };
+        for (side, &sign) in sides.iter().enumerate() {
+            for row in 0..row_count - 1 {
+                let a = first + col as u32 * stride + (side * row_count + row) as u32;
+                let b = a + stride;
+                if sides.len() == 1 {
+                    mesh.add_triangle(a, b, a + 1);
+                    mesh.add_triangle(a + 1, b, b + 1);
+                } else {
+                    motion::visible_triangle(mesh, a, b, a + 1, sign);
+                    motion::visible_triangle(mesh, a + 1, b, b + 1, sign);
+                }
+            }
+        }
+    }
+}
+
+fn pectoral(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, shape: &Caudal, side: f32) {
+    let (src, v) = fins::insertion(sex);
+    let root = tail_root(sex);
+    let u = shape.base + (src - root) * shape.body_scale;
+    let spine = fish.spine.sample(u);
+    let (top, bottom) = motion::body_section(sex, src);
+    let anchor = Caudal::body_anchor(sex, top, bottom);
+    let depth = shape.depth_scale(sex, src);
+    // Bury the insertion inside the curved flank so that the faint inner
+    // rays join the body when seen directly from above or below.
+    let insertion_depth = if fish.elevation.is_some() { 0.235 } else { 0.335 };
+    let girth = (bottom - top) * insertion_depth * shape.aspect * shape.body_scale * depth;
+    let joint = fish.spatial_point(u, shape.body_y(anchor, v, depth), side * girth, spine);
+    let dumbo = if shape.look.ornaments & DUMBO != 0 {
+        let extra = if sex == Sex::Sire { 1.05 } else { 0.66 };
+        1. + extra * shape.age.fins()
+    } else {
+        1.
+    };
+    let axis = |horizontal, height, depth| {
+        let (screen, depth) = if let Some((sin, cos)) = fish.elevation {
+            (vec2(horizontal, height * cos + depth * sin), depth * cos - height * sin)
+        } else {
+            let screen = vec2(horizontal, height - 0.068 * depth);
+            (fish.rotation.map_or(screen, |r| r * screen), depth)
+        };
+        Vec3::new(screen.x, screen.y, depth)
+            * (fish.length * (1. - shape.base) * (0.50 + 0.50 * shape.age.fins()) * dumbo)
+    };
+    let tangent = spine.1;
+    let pitch = if fish.rotation.is_none() && fish.elevation.is_none() {
+        fish.pose.pitch
+    } else {
+        0.
+    };
+    let frame = fins::FinFrame {
+        joint,
+        forward: axis(tangent.x, pitch, tangent.y),
+        outward: axis(-side * tangent.y, 0., side * tangent.x),
+        down: axis(0., 1., 0.),
+        lowering: (dumbo - 1.) * 0.31,
+    };
+    fins::pectoral(
+        mesh,
+        fish.elevation.map(|_| depths),
+        frame,
+        fish.pose,
+        side,
+        (1. - fish.effort + 0.16 * fish.display).clamp(0., 1.),
+        vec2(ATLAS_WIDTH, ATLAS_HEIGHT),
+        fish.light,
+    );
+}
+
+fn dorsal(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, shape: &Caudal) {
+    // The two photographs have different insertions and aspect ratios. Sample the
+    // membrane in its native coordinates, then attach its base to the reshaped back.
+    let (rear, front, source_length, source_height) = if sex == Sex::Sire {
+        (0.285, 0.677, 0.36, 0.19)
+    } else {
+        (0.304, 0.495, 0.181, 0.115)
+    };
+    let root = tail_root(sex);
+    let grass = if shape.look.grass.is_some() { shape.age.fins() } else { 0. };
+    let length_pct = f32::from(shape.look.dorsal_length_pct);
+    let height_pct = f32::from(shape.look.dorsal_height_pct);
+    let length = length_pct / 100. * (1. - root) / source_length;
+    let height = height_pct / 100. / source_height;
+    let adult_scale = if sex == Sex::Dam { 0.70 } else { 1. };
+    let fan = shape.broad_fan(sex)
+        * smooth(36., 48., length_pct / adult_scale)
+        * smooth(27., 39., height_pct / adult_scale)
+        * shape.age.fins();
+    // The Grass dorsal lies back over the peduncle. Its base stays on the spine.
+    let layback = 0.69 * grass;
+    let first = mesh.vertices.len() as u32;
+    let columns = 15;
+    let nodes: &[f32] = if fan > 0. {
+        &[1., 0.83, 0.66, 0.49, 0.32, 0.16, 0.]
+    } else {
+        &[1., 0.68, 0.34, 0.]
+    };
+    for col in 0..=columns {
+        let source = egui::lerp(rear..=front, col as f32 / columns as f32);
+        let aft = (front - source) * length;
+        let at = front - aft * (1. + 0.16 * grass - 0.43 * fan);
+        let u = shape.base + (at - root) * shape.body_scale;
+        let (top, bottom) = motion::body_section(sex, at);
+        let anchor = Caudal::body_anchor(sex, top, bottom);
+        let attachment = if (rear..=front).contains(&at) {
+            dorsal_base(sex, at)
+        } else {
+            top
+        };
+        let anchored = shape.body_y(anchor, attachment + 0.012, shape.depth_scale(sex, at));
+        let source_base = dorsal_base(sex, source);
+        let base_v = source_base + 0.012;
+        for &free in nodes {
+            let v = base_v * (1. - free);
+            let membrane = (v - base_v)
+                * shape.aspect
+                * shape.body_scale
+                * height
+                * (1. + 0.21 * fish.display + 0.36 * fan);
+            let rear = 1. - col as f32 / columns as f32;
+            let (sweep, extend, sway) = fins::dorsal_flex(fish.pose, rear, free, fish.effort);
+            // The rays radiate from a short insertion. Their unsupported tips
+            // curve toward the tail and tip across the back as the fish moves.
+            let fold = fan * smooth(0.19, 1., free);
+            let flutter = (fish.phase - 1.7 * rear - 1.3 * free).sin();
+            let arch = 1. - fold * (0.08 + 0.38 * rear.powi(3) + 0.07 * flutter);
+            let at = u + membrane * (layback - sweep + fold * (0.23 + 0.18 * rear))
+                - 0.91 * aft * shape.body_scale * fan * smooth(0., 0.61, free);
+            let dorsal_arch = 1. - grass * (0.21 + 0.62 * rear.powi(3));
+            fish.vertex(mesh, depths,
+                fish.spatial_point(
+                    at,
+                    anchored + membrane * extend * dorsal_arch * arch,
+                    -membrane * (sway + fold * (0.22 + 0.24 * flutter)),
+                    fish.spine.sample(at),
+                ),
+                pos2(source / ATLAS_WIDTH, (1. + v) / ATLAS_HEIGHT),
+                fins::lit(fish.light, 1. + 0.29 * sway),
+            );
+        }
+    }
+    let stride = nodes.len() as u32;
+    for col in 0..columns {
+        for row in 0..stride - 1 {
+            let a = first + col * stride + row;
+            mesh.add_triangle(a, a + stride, a + 1);
+            mesh.add_triangle(a + 1, a + stride, a + stride + 1);
+        }
+    }
+}
+
+pub(super) struct Presentation {
+    pub reference_tail: Option<Vec2>,
+    pub portrait: bool,
+    pub elevation: Option<f32>,
+    pub age: BroodAge,
+    pub underbelly: Option<egui::Rect>,
+    pub birth_vent: Option<Pos2>,
+    pub maternal_week: Option<f32>,
+    pub light: Color32,
+    pub effort: Option<f32>,
+    pub mouth_target: Option<(Pos2, f32)>,
+    pub display: f32,
+}
+
+fn photographed_point(mesh: &Mesh, u: f32, v: f32) -> Option<Pos2> {
+    let uv = pos2(u / ATLAS_WIDTH, v / ATLAS_HEIGHT);
+    let cross = |a: Vec2, b: Vec2| a.x * b.y - a.y * b.x;
+    mesh.triangles().find_map(|indices| {
+        let [a, b, c] = indices.map(|i| mesh.vertices[i as usize]);
+        let area = cross(b.uv - a.uv, c.uv - a.uv);
+        if area.abs() < 1e-8 { return None; }
+        let s = cross(b.uv - uv, c.uv - uv) / area;
+        let t = cross(c.uv - uv, a.uv - uv) / area;
+        let q = 1. - s - t;
+        (s.min(t).min(q) >= 0.).then(|| a.pos + (b.pos - a.pos) * t + (c.pos - a.pos) * q)
+    })
+}
+
+pub(super) fn paint(
+    p: &Painter,
+    texture: &TextureHandle,
+    sex: Sex,
+    look: Appearance,
+    pose: Pose,
+    presentation: Presentation,
+) -> super::Placement {
+    let Presentation {
+        reference_tail,
+        portrait,
+        elevation,
+        age,
+        underbelly,
+        birth_vent,
+        maternal_week,
+        light,
+        effort,
+        mouth_target,
+        display,
+    } = presentation;
+    let mut shape = Caudal::new(
+        sex,
+        look,
+        ATLAS_WIDTH / ATLAS_HEIGHT / texture.aspect_ratio(),
+    );
+    shape.age = age;
+    // A 28 mm adult with a 62% caudal fin occupies the nominal portrait length.
+    // Keeping a common millimetre scale also preserves differences between siblings.
+    let natural_length = pose.size * shape.length_per_size();
+    // The painter supplies the row or inspector bounds. Using the more distant edge
+    // keeps the natural size when the other edge scrolls behind the viewport.
+    let clip = p.clip_rect();
+    let (half_width, half_height) = if portrait {
+        (
+            (pose.center.x - clip.left()).max(clip.right() - pose.center.x),
+            (pose.center.y - clip.top()).max(clip.bottom() - pose.center.y),
+        )
+    } else {
+        (clip.width() * 0.48, clip.height() * 0.46)
+    };
+    let turning = pose.yaw.sin().powi(2);
+    let (stroke, fold) = if elevation.is_some() {
+        (0., 0.)
+    } else if let Some(effort) = effort {
+        let stroke = 0.09 + 0.85 * smooth(0.12, 0.90, effort);
+        (stroke * (1. - 0.30 * turning), 0.34)
+    } else if portrait {
+        (0.31, 0.61)
+    } else {
+        (0.70 - 0.38 * turning, 0.61)
+    };
+    let fish = FishPose {
+        pose: &pose,
+        spine: Spine::new(&pose, stroke, 0.19 + shape.base * 0.24, display),
+        length: underbelly.map_or_else(
+            || natural_length.min(shape.fitting_length(half_width, half_height)),
+            |rect| (rect.width() / 0.61).min(rect.height() / 0.26) / (1. - shape.base),
+        ),
+        phase: pose.beat,
+        turning,
+        tail_fold: (1. - fold * turning) * (1. + 0.16 * display),
+        effort: effort.unwrap_or(0.37),
+        display,
+        light,
+        maternal_week,
+        rotation: effort.filter(|_| reference_tail.is_none()).map(|_| egui::emath::Rot2::from_angle(pose.pitch * pose.yaw.cos())),
+        elevation: elevation.map(f32::sin_cos),
+        reference_tail,
+    };
+    let mut mesh = Mesh::with_texture(texture.id());
+    let mut depths = Vec::new();
+    mesh.vertices
+        .reserve(RAYS * NODES.len() + STATIONS.len() * 14 + 144);
+    mesh.indices
+        .reserve((RAYS - 1) * (NODES.len() - 1) * 6 + STATIONS.len() * 72 + 600);
+    let near = if pose.yaw.cos() >= 0. { 1. } else { -1. };
+    pectoral(&mut mesh, &mut depths, &fish, sex, &shape, -near);
+    if pose.yaw.sin() >= 0. {
+        tail(&mut mesh, &mut depths, &fish, sex, &shape);
+        dorsal(&mut mesh, &mut depths, &fish, sex, &shape);
+        body(&mut mesh, &mut depths, &fish, sex, &shape);
+        pectoral(&mut mesh, &mut depths, &fish, sex, &shape, near);
+    } else {
+        dorsal(&mut mesh, &mut depths, &fish, sex, &shape);
+        body(&mut mesh, &mut depths, &fish, sex, &shape);
+        pectoral(&mut mesh, &mut depths, &fish, sex, &shape, near);
+        tail(&mut mesh, &mut depths, &fish, sex, &shape);
+    }
+    if elevation.is_some() {
+        debug_assert_eq!(mesh.vertices.len(), depths.len());
+        // The same textured fins and flanks are drawn from far to near.
+        let mut triangles: Vec<_> = mesh.triangles()
+            .map(|[a, b, c]| (depths[a as usize] + depths[b as usize] + depths[c as usize], [a, b, c]))
+            .collect();
+        triangles.sort_by(|a, b| a.0.total_cmp(&b.0));
+        mesh.indices.clear();
+        mesh.indices.extend(triangles.into_iter().flat_map(|(_, triangle)| triangle));
+    }
+    // The opaque lip is at this body station in both source photographs.
+    let mut mouth = fish.mouth(sex, &shape);
+    let natural_mouth = mouth;
+    // Start from the cruising pose that fits the tank. A partial feeding
+    // anchor can then blend back to that same pose after a bite at the glass.
+    if !portrait && !mouth_target.is_some_and(|(_, amount)| amount >= 1.) {
+        let bounds = mesh.calc_bounds();
+        let offset = vec2(
+            (clip.left() - bounds.left()).max(0.) - (bounds.right() - clip.right()).max(0.),
+            (clip.top() - bounds.top()).max(0.) - (bounds.bottom() - clip.bottom()).max(0.),
+        );
+        if offset != Vec2::ZERO {
+            mesh.translate(offset);
+            mouth += offset;
+        }
+    }
+    let mut anal_tip = None;
+    if let Some(rect) = underbelly {
+        let src = if sex == Sex::Sire { 0.655 } else { 0.43 };
+        let at = shape.base + (src - tail_root(sex)) * shape.body_scale;
+        let (top, bottom) = motion::body_section(sex, src);
+        let belly = fish.project(
+            at, shape.body_y(Caudal::body_anchor(sex, top, bottom), bottom, shape.depth_scale(sex, src)),
+            0., fish.spine.sample(at),
+        );
+        let offset = rect.min + rect.size() * vec2(0.57, 0.47) - belly;
+        mesh.translate(offset);
+        mouth += offset;
+        let (src, v) = if sex == Sex::Sire { (0.53, 0.657) } else { (0.37, 0.958) };
+        anal_tip = photographed_point(&mesh, src, v);
+    } else if let Some(target) = birth_vent {
+        let source_u = STATIONS[motion::VENT_STATION];
+        let u = shape.base + (source_u - tail_root(sex)) * shape.body_scale;
+        let (top, bottom) = motion::body_section(sex, source_u);
+        let mid = (top + bottom) * 0.5;
+        let height = shape.body_y(
+            mid,
+            bottom + maternity::offset(maternal_week, source_u, bottom, mid, bottom),
+            shape.depth_scale(sex, source_u),
+        );
+        let vent = fish.project(u, height, 0., fish.spine.sample(u));
+        let offset = target - vent;
+        mesh.translate(offset);
+        mouth += offset;
+    } else if let Some((target, amount)) = mouth_target {
+        let offset = (target - mouth) * amount;
+        mesh.translate(offset);
+        mouth += offset;
+    }
+    p.add(egui::Shape::mesh(mesh));
+    if let Some(tip) = anal_tip {
+        let point = tip + vec2(0., 4.);
+        for stroke in [
+            egui::Stroke::new(3_f32, Color32::from_rgb(25, 39, 42)),
+            egui::Stroke::new(1.25_f32, Color32::from_rgb(158, 239, 222)),
+        ] {
+            p.line_segment([point + vec2(-7., 12.), point], stroke);
+            p.line_segment([point + vec2(-4.5, 2.5), point], stroke);
+            p.line_segment([point + vec2(0.2, 5.), point], stroke);
+        }
+    }
+    if let Some(week) = maternal_week.filter(|&w| w > 0.) {
+        let mut spot = maternity::spot(&fish, &shape, week, near);
+        spot.translate(mouth - natural_mouth);
+        p.add(egui::Shape::mesh(spot));
+    }
+    super::Placement {
+        mouth,
+        center: pose.center + (mouth - natural_mouth),
+    }
+}

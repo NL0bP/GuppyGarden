@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d1c23">
+  <link rel="icon" href="data:,">
+  <title>Питомник гуппи</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body, main { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { background: #0d1c23; color: #e5f3e8; font: 16px system-ui, sans-serif; }
+    main { position: relative; }
+    main:fullscreen { background: #0d1c23; }
+    canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+    #status, noscript { position: absolute; inset: 0; display: grid; place-content: center;
+      margin: 0; padding: 2rem; background: #0d1c23; text-align: center; }
+    #status[hidden] { display: none; }
+    #presentation { width: 100%; height: 100%; max-width: none; max-height: none;
+      border: 0; padding: 0; margin: 0; background: #103c3b; color: #e5f3e8; }
+    #presentation[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+    #presentation header { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: .35rem .75rem; }
+    #presentation header button { flex: none; }
+    #presentation button { font: inherit; color: inherit; background: #215b53; border: 1px solid #6ba397;
+      border-radius: 4px; padding: .35rem .75rem; cursor: pointer; }
+    #presentation iframe { display: block; width: 100%; height: 100%; border: 0; }
+    #presentation video { width: 100%; height: 100%; object-fit: contain; background: #0d1c23; }
+    #presentation [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <canvas id="aquarium" aria-label="Питомник гуппи" tabindex="0"></canvas>
+    <audio id="compressor" src="./aquarium-ambient.wav" preload="none" loop></audio>
+    <p id="status" role="status">Загружаем аквариум…</p>
+    <noscript>Включите JavaScript, чтобы открыть аквариум.</noscript>
+  </main>
+  <dialog id="presentation" aria-label="Презентация">
+    <header><strong id="resource-title"></strong><button id="return-to-game" type="button">Вернуться в игру</button></header>
+    <iframe title="Презентация по работе с игрой" allowfullscreen></iframe>
+    <video controls playsinline preload="none" hidden></video>
+    <p id="resource-error" role="alert" hidden></p>
+  </dialog>
+  <script type="module">
+    const status = document.getElementById('status');
+    const canvas = document.getElementById('aquarium');
+    const presentation = document.getElementById('presentation');
+    const presentationFrame = presentation.querySelector('iframe');
+    const video = presentation.querySelector('video');
+    const resourceTitle = document.getElementById('resource-title');
+    const resourceError = document.getElementById('resource-error');
+    const returnButton = document.getElementById('return-to-game');
+    const languageKey = 'guppy-garden/language';
+    const messages = {
+      ru: {
+        title: 'Питомник гуппи', loading: 'Загружаем аквариум…',
+        failure: 'Не удалось запустить аквариум.', back: 'Вернуться в игру',
+        presentation: 'Презентация по работе с игрой',
+      },
+      en: {
+        title: 'Guppy Garden', loading: 'Loading the aquarium…',
+        failure: 'Could not start the aquarium.', back: 'Back to game',
+        presentation: 'Game walkthrough',
+      },
+    };
+    let language = 'ru';
+    const urlLanguage = new URL(location.href).searchParams.get('lang');
+    try { language = localStorage.getItem(languageKey) === 'en' ? 'en' : 'ru'; } catch {}
+    if (urlLanguage === 'ru' || urlLanguage === 'en') language = urlLanguage;
+    const applyLanguage = code => {
+      language = code === 'en' ? 'en' : 'ru';
+      const labels = messages[language];
+      document.documentElement.lang = language;
+      document.title = labels.title;
+      canvas.setAttribute('aria-label', labels.title);
+      if (!status.hidden) status.textContent = labels.loading;
+      returnButton.textContent = labels.back;
+      presentation.setAttribute('aria-label', labels.presentation);
+      presentationFrame.title = labels.presentation;
+    };
+    applyLanguage(language);
+    window.setGuppyLanguage = code => {
+      applyLanguage(code);
+      try { localStorage.setItem(languageKey, language); } catch {}
+      if (new URL(location.href).searchParams.has('lang')) {
+        const url = new URL(location.href);
+        url.searchParams.delete('lang');
+        history.replaceState(null, '', url);
+      }
+    };
+    window.showGuppyPresentation = code => {
+      if (presentation.open) return;
+      resourceTitle.textContent = messages[language].presentation;
+      presentation.setAttribute('aria-label', resourceTitle.textContent);
+      presentationFrame.title = resourceTitle.textContent;
+      presentationFrame.hidden = false;
+      presentationFrame.src = './presentation.html?lang=' + (code === 'en' ? 'en' : 'ru');
+      presentation.showModal();
+    };
+    window.showGuppyResource = (path, title) => {
+      if (presentation.open) return;
+      resourceTitle.textContent = title;
+      presentation.setAttribute('aria-label', title);
+      const isVideo = path.endsWith('.mp4');
+      presentationFrame.hidden = isVideo;
+      video.hidden = !isVideo;
+      presentation.showModal();
+      if (isVideo) {
+        video.setAttribute('aria-label', title);
+        video.src = path;
+        video.play().catch(() => {}); // Native controls also allow manual play.
+      } else {
+        presentationFrame.title = title;
+        presentationFrame.src = path;
+      }
+    };
+    video.addEventListener('error', () => {
+      if (!presentation.open || !video.hasAttribute('src')) return;
+      video.hidden = true;
+      resourceError.textContent = language === 'en'
+        ? 'Could not play the clip. Extract the entire archive, including the media folder.'
+        : 'Не удалось воспроизвести фрагмент. Распакуйте архив целиком, включая папку media.';
+      resourceError.hidden = false;
+    });
+    returnButton.addEventListener('click', () => presentation.close());
+    presentation.addEventListener('close', () => {
+      if (video.hasAttribute('src')) {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      }
+      video.hidden = true;
+      resourceError.hidden = true;
+      presentationFrame.removeAttribute('src');
+      canvas.focus();
+    });
+    presentationFrame.addEventListener('load', () => {
+      if (!presentation.open || presentationFrame.hidden) return;
+      presentationFrame.focus();
+      presentationFrame.contentDocument?.addEventListener('keydown', event => {
+        const openDialog = presentationFrame.contentDocument.querySelector('dialog[open]');
+        if (event.key === 'Escape' && !openDialog && !presentationFrame.contentDocument.fullscreenElement) {
+          event.preventDefault();
+          presentation.close();
+        }
+      });
+    });
+    const compressor = document.getElementById('compressor');
+    compressor.volume = 0.85;
+    let soundWanted = false;
+    let soundPending = false;
+    function playCompressor() {
+      if (!soundWanted || soundPending || !compressor.paused) return;
+      soundPending = true;
+      compressor.play().catch(() => {}).finally(() => {
+        soundPending = false;
+        if (!soundWanted) compressor.pause();
+      });
+    }
+    window.setGuppyAquariumSound = active => {
+      soundWanted = active;
+      if (active) playCompressor();
+      else compressor.pause();
+    };
+    window.addEventListener('pointerup', playCompressor);
+    window.addEventListener('keydown', playCompressor);
+    window.addEventListener('pagehide', () => window.setGuppyAquariumSound(false));
+    window.addEventListener('keydown', event => {
+      if (event.key === 'F1') event.preventDefault();
+    }, { capture: true });
+    function showError(error) {
+      status.hidden = false;
+      status.textContent = `${messages[language].failure} ${error?.message || error}`;
+    }
+    window.addEventListener('error', event => {
+      if (event.error instanceof WebAssembly.RuntimeError) showError(event.error);
+    });
+    window.addEventListener('unhandledrejection', event => {
+      if (event.reason instanceof WebAssembly.RuntimeError) showError(event.reason);
+    });
+
+    try {
+      const [{ default: init, start_browser, open_help, close_brood_aquarium }, { withSaveLock }] = await Promise.all([
+        import('./guppy-garden.js'), import('./save-lock.mjs'),
+      ]);
+      const tank = document.querySelector('main');
+      let requestedFullscreen = false;
+      let tankWasFullscreen = false;
+      window.setGuppyFullscreen = active => {
+        requestedFullscreen = active;
+        if (active && !document.fullscreenElement && document.fullscreenEnabled) {
+          tank.requestFullscreen().catch(() => {});
+        } else if (!active && document.fullscreenElement === tank) {
+          document.exitFullscreen().catch(() => {});
+        }
+      };
+      document.addEventListener('fullscreenchange', () => {
+        const active = document.fullscreenElement === tank;
+        if (active && !requestedFullscreen) document.exitFullscreen().catch(() => {});
+        if (!active && tankWasFullscreen && requestedFullscreen) close_brood_aquarium();
+        tankWasFullscreen = active;
+      });
+      await init();
+      if (location.hash === '#help') open_help();
+      window.addEventListener('hashchange', () => {
+        if (location.hash === '#help') open_help();
+      });
+      withSaveLock(navigator.locks, writable => {
+        start_browser(writable, language);
+        status.hidden = true;
+        document.getElementById('aquarium').focus();
+        return new Promise(() => {});
+      }).catch(showError);
+    } catch (error) {
+      showError(error);
+    }
+  </script>
+</body>
+</html>

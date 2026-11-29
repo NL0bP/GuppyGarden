@@ -1,0 +1,615 @@
+use super::*;
+use crate::experiments::Practice;
+use egui::FontId;
+use guppy_garden::breeding_room::Birth;
+use rand::{SeedableRng, rngs::StdRng};
+
+#[test]
+fn beginner_pair_tip_links_to_the_lesson_and_the_same_pairs_table_in_both_languages() {
+    for (lang, toggle, lesson, close, square, chance) in [
+        (Language::Russian, "Подсказка · Как получить первый выводок?", "Генетика с нуля", "Закрыть справку",
+         "Разобрать blond для этой пары", "шанс получить +/+"),
+        (Language::English, "Tip · How do I get my first brood?", "Genetics from scratch", "Close help",
+         "Explore blond for this pair", "chance of +/+"),
+    ] {
+        let ctx = egui::Context::default();
+        ctx.style_mut(|style| style.animation_time = 0.);
+        let mut game = Nursery::open_in(None);
+        game.lines.open_tab(crate::lines_ui::Tab::Tank);
+        game.language = lang;
+        let saved = serde_json::to_value(&game.lines.book).unwrap();
+        let click = |game: &mut Nursery, label| click_with(&ctx, game, label, render_app);
+        let visible = |game: &mut Nursery, part: &str| {
+            app_frame(&ctx, game, Vec::new(), render_app).shapes.iter().any(|s|
+                matches!(&s.shape, egui::Shape::Text(t) if t.galley.text().contains(part)))
+        };
+        assert!(!visible(&mut game, chance));
+        click(&mut game, toggle);
+        assert!(visible(&mut game, chance));
+        click(&mut game, lesson);
+        assert!(visible(&mut game, lesson) && game.help.is_open());
+        click(&mut game, close);
+        assert!(visible(&mut game, chance));
+        click(&mut game, square);
+        assert_eq!(game.lines.help_topic(), help::Topic::Mendel);
+        assert_eq!(serde_json::to_value(&game.lines.book).unwrap(), saved);
+    }
+}
+
+#[test]
+fn birth_scene_plays_after_cross_and_replays_the_selected_record_without_breeding_again() {
+    let ctx = egui::Context::default();
+    let mut game = Nursery::open_in(None);
+    game.lines.open_tab(crate::lines_ui::Tab::Tank);
+    let click = |game: &mut Nursery, label| click_with(&ctx, game, label, render_app);
+    let visible = |game: &mut Nursery, label: &str| {
+        app_frame(&ctx, game, Vec::new(), render_app)
+            .shapes
+            .iter()
+            .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == label))
+    };
+    click(&mut game, "Скрестить пару");
+    let count = game.lines.book.broods[0].count;
+    assert!(visible(&mut game, &format!("Родилось 0 из {count}")));
+    click(&mut game, "Пропустить показ");
+    assert!(!visible(&mut game, "Пропустить показ"));
+    click(&mut game, "Скрестить пару");
+    click(&mut game, "Журнал");
+    click(&mut game, "Назад");
+    let saved = serde_json::to_value(&game.lines.book).unwrap();
+    click(&mut game, "Повторить рождение");
+    assert!(visible(&mut game, "Рождение мальков · выводок №1"));
+    assert!(visible(&mut game, &format!("Родилось 0 из {count}")));
+    click(&mut game, "Пропустить показ");
+    assert_eq!(saved, serde_json::to_value(&game.lines.book).unwrap());
+}
+
+#[test]
+fn blond_birth_finishes_in_english_and_can_be_replayed_without_changing_the_brood() {
+    let ctx = egui::Context::default();
+    let mut game = Nursery::open_in(None);
+    game.language = Language::English;
+    choose_experiment(&ctx, &mut game, "Blond experiment");
+    let click = |game: &mut Nursery, label| click_with(&ctx, game, label, render_app);
+    let visible = |out: &FullOutput, label| {
+        out.shapes
+            .iter()
+            .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == label))
+    };
+    click(&mut game, "Cross this pair");
+    let saved = game.experiments.blond.garden.brood.clone();
+    let start = app_frame(&ctx, &mut game, Vec::new(), render_app);
+    assert!(visible(&start, "0 of 6 born") && visible(&start, "Skip scene"));
+    let finished = app_frame(&ctx, &mut game, Vec::new(), |ui, game, _| {
+        render_app(ui, game, 90.)
+    });
+    assert!(!visible(&finished, "Skip scene"));
+    click(&mut game, "Replay birth");
+    let replay = app_frame(&ctx, &mut game, Vec::new(), render_app);
+    assert!(visible(&replay, "Birth of the fry · brood #1"));
+    assert_eq!(game.experiments.blond.garden.brood_count(), 1);
+    assert_eq!(game.experiments.blond.garden.brood, saved);
+}
+
+#[test]
+fn full_screen_keeps_the_journal_brood_and_returns_to_the_same_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut game = Nursery::open_in(Some(dir.path()));
+    let mut rng = StdRng::seed_from_u64(13);
+    for count in [120, 6] {
+        game.lines.book.cross_with_count(count, &mut rng).unwrap();
+    }
+    let click = |game: &mut Nursery, label| click_with(&ctx, game, label, render_app);
+    click(&mut game, "Журнал");
+    click(&mut game, "Назад");
+    click(&mut game, "Аквариум на весь экран");
+    let output = app_frame(&ctx, &mut game, Vec::new(), render_app);
+    assert!(output.shapes.iter().any(
+        |entry| matches!(&entry.shape, egui::Shape::Text(t) if t.galley.text() == "Выводок №1 · 120 рыб")
+    ));
+    assert!(
+        !output.shapes.iter().any(
+            |entry| matches!(&entry.shape, egui::Shape::Text(t) if t.galley.text() == "Журнал")
+        )
+    );
+    let fish = output
+        .shapes
+        .iter()
+        .filter(|entry| matches!(&entry.shape, egui::Shape::Mesh(m) if m.vertices.len() > 100))
+        .count();
+    assert_eq!(fish, 120);
+    let photo = output
+        .shapes
+        .iter()
+        .find_map(|entry| match &entry.shape {
+            egui::Shape::Mesh(m) if m.vertices.len() == 8 => Some(m),
+            _ => None,
+        })
+        .expect("aquarium background");
+    let area = photo.calc_bounds();
+    assert!(area.width() > 1050. && area.height() > 730., "{area:?}");
+    for uv in [
+        Pos2::ZERO,
+        egui::pos2(0., 1.),
+        egui::pos2(1., 0.),
+        egui::pos2(1., 1.),
+    ] {
+        assert!(
+            photo.vertices.iter().any(|vertex| vertex.uv == uv),
+            "cropped background"
+        );
+    }
+    app_frame(
+        &ctx,
+        &mut game,
+        vec![Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }],
+        render_app,
+    );
+    let output = app_frame(&ctx, &mut game, Vec::new(), render_app);
+    assert!(output.shapes.iter().any(
+        |entry| matches!(&entry.shape, egui::Shape::Text(t) if t.galley.text() == "1 / 2")
+    ));
+}
+
+#[test]
+fn comparing_a_mothers_weeks_opens_her_recorded_brood_without_breeding_again() {
+    let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    let mut game = Nursery::open_in(None);
+    game.lines.open_tab(crate::lines_ui::Tab::Tank);
+    game.language = Language::English;
+    let press = |game: &mut Nursery, label| click_with(&ctx, game, label, render_app);
+    let visible = |game: &mut Nursery, label: &str| {
+        app_frame(&ctx, game, Vec::new(), render_app).shapes.iter().any(|s|
+            matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == label))
+    };
+    press(&mut game, "Before birth");
+    assert!(visible(&mut game, "This female has no recorded broods yet."));
+    press(&mut game, "Before birth");
+    press(&mut game, "Cross this pair");
+    press(&mut game, "Skip scene");
+    let saved = serde_json::to_value(&game.lines.book).unwrap();
+    press(&mut game, "Before birth");
+    assert!(visible(&mut game, "First observation") && visible(&mut game, "Week 4"));
+    press(&mut game, "Open brood #1");
+    assert!(visible(&mut game, "Brood #1"));
+    assert_eq!(serde_json::to_value(&game.lines.book).unwrap(), saved);
+}
+
+#[test]
+fn compact_brood_portraits_use_most_of_the_available_card_width() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut game = Nursery::open_in(Some(dir.path()));
+    game.lines.open_tab(crate::lines_ui::Tab::Tank);
+    game.lines
+        .book
+        .cross_with_count(24, &mut StdRng::seed_from_u64(41))
+        .unwrap();
+    click_with(&ctx, &mut game, "Весь выводок", render_app);
+    let output = app_frame(&ctx, &mut game, Vec::new(), render_app);
+    let widest = output
+        .shapes
+        .iter()
+        .filter_map(|entry| match &entry.shape {
+            egui::Shape::Mesh(m) if m.vertices.len() > 100 => {
+                Some(m.calc_bounds().width() / entry.clip_rect.width())
+            }
+            _ => None,
+        })
+        .fold(0., f32::max);
+    assert!(
+        widest > 0.85,
+        "widest preview fills {:.0}% of the card",
+        widest * 100.
+    );
+}
+
+#[test]
+fn the_actual_ui_font_contains_the_symbols_in_genetic_formulas_and_family_charts() {
+    let ctx = egui::Context::default();
+    ctx.set_fonts(game_fonts());
+    let _ = ctx.run(RawInput::default(), |ctx| {
+        ctx.fonts_mut(|fonts| {
+            for c in "Мать ↓ Отец → Var⁺ b/b × − °".chars() {
+                assert!(
+                    fonts.has_glyph(&FontId::proportional(15.), c),
+                    "missing glyph {c:?}"
+                );
+            }
+        });
+    });
+}
+
+#[test]
+fn open_help_from_the_nursery_and_return_with_escape_without_changing_either_family() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut game = Nursery::open_in(Some(dir.path()));
+    let ctx = egui::Context::default();
+    let first = game.lines.book.family().pair;
+    click_with(&ctx, &mut game, "Помощь", render_app);
+    assert!(game.help.is_open());
+    let event = |key| Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Default::default(),
+    };
+    app_frame(&ctx, &mut game, vec![event(egui::Key::Escape)], render_app);
+    assert!(!game.help.is_open());
+    assert_eq!(game.lines.book.family().pair, first);
+    choose_experiment(&ctx, &mut game, "Опыт blond");
+    app_frame(&ctx, &mut game, vec![event(egui::Key::F1)], render_app);
+    assert!(game.help.is_open());
+    assert!(game.page == Page::Experiments(Some(Practice::Blond)));
+}
+
+#[test]
+fn inspection_turns_the_same_fish_to_show_both_sides() {
+    let ctx = egui::Context::default();
+    let mut game = Nursery::open_in(None);
+    game.lines.open_tab(crate::lines_ui::Tab::Tank);
+    let press = |game: &mut Nursery, label| click_with(&ctx, game, label, render_app);
+    let faces_right = |game: &mut Nursery| {
+        let output = app_frame(&ctx, game, Vec::new(), render_app);
+        let fish = output
+            .shapes
+            .iter()
+            .find_map(|entry| match &entry.shape {
+                egui::Shape::Mesh(mesh) if mesh.vertices.len() > 100 => Some(mesh),
+                _ => None,
+            })
+            .expect("inspection fish mesh");
+        let by_texture_x =
+            |a: &&egui::epaint::Vertex, b: &&egui::epaint::Vertex| a.uv.x.total_cmp(&b.uv.x);
+        let head = fish.vertices.iter().max_by(by_texture_x).unwrap().pos.x;
+        let tail = fish.vertices.iter().min_by(by_texture_x).unwrap().pos.x;
+        head > tail
+    };
+    press(&mut game, "Осмотр");
+    assert!(faces_right(&mut game));
+    press(&mut game, "Развернуть на 180°");
+    assert!(!faces_right(&mut game));
+    press(&mut game, "Развернуть на 180°");
+    assert!(faces_right(&mut game));
+    game.language = Language::English;
+    press(&mut game, "Turn 180°");
+    assert!(!faces_right(&mut game));
+    press(&mut game, "Side view");
+    assert!(faces_right(&mut game));
+}
+
+#[test]
+fn editing_a_parent_creates_a_named_founder_and_its_visible_phenotype_without_mutating_ancestry() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut game = Nursery::open_in(Some(dir.path()));
+    game.lines.open_tab(crate::lines_ui::Tab::Tank);
+    let press = |game: &mut Nursery, label: &str| click_with(&ctx, game, label, render_app);
+    let id = game.lines.book.family().pair[0];
+    let original = game.lines.book.fish(id).unwrap().genome;
+    press(&mut game, "Осмотр");
+    press(&mut game, "Взять генотип за основу");
+    press(&mut game, "b/b");
+    let preview = app_frame(&ctx, &mut game, Vec::new(), render_app);
+    assert!(
+        preview.shapes.iter().any(
+            |s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="Светлый фон blond")
+        )
+    );
+    press(&mut game, "Создать и поставить в пару");
+    let new_id = game.lines.book.family().pair[0];
+    let new = game.lines.book.fish(new_id).unwrap();
+    assert_ne!(id, new_id);
+    assert!(new.look().blond);
+    assert_eq!(new.birth, Birth::Designed);
+    assert!(game.lines.book.name(new_id).contains("Линия от"));
+    assert_eq!(game.lines.book.fish(id).unwrap().genome, original);
+    assert!(game.lines.book.valid());
+    drop(game);
+    let restored = Nursery::open_in(Some(dir.path()));
+    assert_eq!(restored.lines.book.family().pair[0], new_id);
+    assert_eq!(restored.lines.book.fish(new_id).unwrap().look(), new.look());
+}
+
+#[test]
+fn brood_overview_reaches_the_last_of_48_fish_and_opens_that_litters_mendel_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut game = Nursery::open_in(Some(dir.path()));
+    game.lines.open_tab(crate::lines_ui::Tab::Tank);
+    let ctx = egui::Context::default();
+    let i = game
+        .lines
+        .book
+        .cross_with_count(48, &mut StdRng::seed_from_u64(74))
+        .unwrap();
+    let final_fish = game.lines.book.broods[i].ids().next_back().unwrap();
+    let render = |ctx: &egui::Context, game: &mut Nursery, events| {
+        ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1600., 1900.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| render_app(ui, game, 0.));
+            },
+        )
+    };
+    let click = |game: &mut Nursery, label: &str| {
+        let shapes = render(&ctx, game, Vec::new()).shapes;
+        let pos = shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == label => {
+                    Some(t.pos + t.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("Missing control {label}"));
+        for pressed in [true, false] {
+            render(
+                &ctx,
+                game,
+                vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+            );
+        }
+    };
+    click(&mut game, "Весь выводок");
+    let output = render(&ctx, &mut game, Vec::new());
+    let count = output
+        .shapes
+        .iter()
+        .filter(
+            |s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text().starts_with("Гуппи №")),
+        )
+        .count();
+    assert_eq!(count, 48);
+    let name = game.lines.book.name(final_fish);
+    click(&mut game, &name);
+    click(&mut game, "Оставить в пару");
+    assert!(game.lines.book.family().pair.contains(&final_fish));
+    click(&mut game, "Закрыть осмотр");
+    click(&mut game, "Таблица для выводка");
+    let output = render(&ctx, &mut game, Vec::new());
+    assert!(output.shapes.iter().any(
+        |s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text().contains("Выводок №1"))
+    ));
+}
+#[test]
+fn help_opens_the_presentation_and_can_switch_the_game_to_english() {
+    let ctx = egui::Context::default();
+    let mut game = Nursery::open_in(None);
+    let original = game.lines.book.family().pair;
+    click_with(&ctx, &mut game, "Помощь", render_app);
+    let output = app_frame(&ctx, &mut game, Vec::new(), render_app);
+    assert!(output.shapes.iter().any(
+        |s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="Открыть презентацию")
+    ));
+    click_with(&ctx, &mut game, "English", render_app);
+    let output = app_frame(&ctx, &mut game, Vec::new(), render_app);
+    assert!(
+        output.shapes.iter().any(
+            |s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="Open presentation")
+        )
+    );
+    click_with(&ctx, &mut game, "Open presentation", render_app);
+    assert!(game.help.requested_presentation);
+    click_with(&ctx, &mut game, "Close help", render_app);
+    let output = app_frame(&ctx, &mut game, Vec::new(), render_app);
+    assert!(
+        output
+            .shapes
+            .iter()
+            .any(|s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="Berlin guppy tank"))
+    );
+    assert_eq!(game.lines.book.family().pair, original);
+    let labels = ["Русский", "English", "←", "→"].map(|label| {
+        output.shapes.iter().find_map(|item| match &item.shape {
+            egui::Shape::Text(text) if text.galley.text() == label => Some(text.pos),
+            _ => None,
+        }).expect("language and history controls on the main screen")
+    });
+    assert!(labels.windows(2).all(|w| w[0].x < w[1].x && (w[0].y - w[1].y).abs() < 6.));
+    let build = option_env!("GUPPY_GARDEN_BUILD")
+        .map_or_else(|| format!("Version {}", env!("CARGO_PKG_VERSION")), |n| format!("Build {n}"));
+    let build_position = output.shapes.iter().find_map(|item| match &item.shape {
+        egui::Shape::Text(text) if text.galley.text() == build => {
+            Some(text.pos + text.galley.size() * 0.5)
+        }
+        _ => None,
+    }).expect("build label in the main screen");
+    assert!(build_position.y > labels[2].y && build_position.y > labels[3].y);
+    assert!((labels[2].x..labels[3].x).contains(&build_position.x), "{labels:?}, {build_position:?}");
+    click_with(&ctx, &mut game, "Русский", render_app);
+    assert_eq!(game.language, guppy_garden::localization::Language::Russian);
+}
+
+#[test]
+fn screen_history_restores_atlas_tabs_and_replaces_the_forward_path_after_a_new_visit() {
+    let ctx = egui::Context::default();
+    let mut game = Nursery::open_in(None);
+    let press = |game: &mut Nursery, label| click_with(&ctx, game, label, render_app);
+    let shows = |game: &mut Nursery, text: &str| {
+        app_frame(&ctx, game, Vec::new(), render_app).shapes.iter().any(
+            |s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text().starts_with(text)),
+        )
+    };
+    press(&mut game, "Атлас");
+    press(&mut game, "Популярные гуппи");
+    press(&mut game, "Названия пород");
+    press(&mut game, "←");
+    assert!(shows(&mut game, "Фрагмент ролика · 00:26"));
+    press(&mut game, "→");
+    assert!(shows(&mut game, "Названия сопоставлены"));
+
+    press(&mut game, "←");
+    press(&mut game, "Журнал");
+    press(&mut game, "→");
+    assert!(shows(&mut game, "Журнал ·"));
+}
+
+#[test]
+fn blond_is_listed_with_the_other_experiments_and_uses_the_shared_navigation() {
+    let ctx = egui::Context::default();
+    let mut game = Nursery::open_in(None);
+    let press = |game: &mut Nursery, text| click_with(&ctx, game, text, render_app);
+    let shows = |game: &mut Nursery, text: &str| {
+        app_frame(&ctx, game, Vec::new(), render_app).shapes.iter().any(
+            |s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == text),
+        )
+    };
+    assert!(!shows(&mut game, "Опыт blond"));
+    press(&mut game, "Опыты");
+    assert!(shows(&mut game, "Опыт blond"));
+    assert!(shows(&mut game, "Откуда берётся оранжевый цвет?"));
+    press(&mut game, "Опыт blond");
+    assert!(shows(&mut game, "Скрестить пару"));
+    assert!(shows(&mut game, "Атлас"));
+    press(&mut game, "Все опыты");
+    assert!(shows(&mut game, "Гольфстрим"));
+}
+
+#[test]
+fn screen_history_returns_to_blond_offspring_without_repeating_the_cross() {
+    let ctx = egui::Context::default();
+    let mut game = Nursery::open_in(None);
+    let press = |game: &mut Nursery, label| click_with(&ctx, game, label, render_app);
+    choose_experiment(&ctx, &mut game, "Опыт blond");
+    press(&mut game, "Скрестить пару");
+    press(&mut game, "Все потомки");
+    assert!(game.experiments.blond.location.all_offspring);
+    press(&mut game, "←");
+    assert!(!game.experiments.blond.location.all_offspring);
+    press(&mut game, "←");
+    assert!(game.page == Page::Experiments(None));
+    press(&mut game, "←");
+    assert!(game.page == Page::Lines);
+    press(&mut game, "→");
+    press(&mut game, "→");
+    press(&mut game, "→");
+    assert!(game.experiments.blond.location.all_offspring);
+    assert_eq!(game.experiments.blond.garden.brood_count(), 1);
+}
+
+#[test]
+fn reset_progress_clears_all_game_saves_only_after_confirmation() {
+    let dir = tempfile::tempdir().unwrap();
+    let lines = dir.path().join("lines.json");
+    let blond = storage::file_in(dir.path(), ColorModel::Blond);
+    let classic = storage::file_in(dir.path(), ColorModel::Classic);
+    let other = dir.path().join("notes.txt");
+    let mut rng = rand::rng();
+    let mut room = guppy_garden::breeding_room::BreedingRoom::default();
+    room.branch("Test branch").unwrap();
+    room.cross(&mut rng).unwrap();
+    let settings = storage::ScreensaverSettings {
+        background_seconds: 5,
+        brood_seconds: 7,
+        compressor_sound: false,
+    };
+    storage::save_lines(&lines, &room, settings).unwrap();
+    let mut experiment = Garden::new();
+    experiment.spawn_brood(&mut rng);
+    storage::save(&blond, &experiment).unwrap();
+    std::fs::write(&classic, storage::LEGACY_SAMPLE).unwrap();
+    std::fs::write(&other, b"notes").unwrap();
+    let paths = [&lines, &blond, &classic];
+    let read_saves = || paths.map(|path| std::fs::read(path).unwrap());
+    let original = read_saves();
+
+    let ctx = egui::Context::default();
+    let mut game = Nursery::open_in(Some(dir.path()));
+    game.language = Language::English;
+    click_label(&ctx, &mut game, "Journal");
+    click_label(&ctx, &mut game, "Start a new nursery");
+    assert_eq!(read_saves(), original);
+    click_label(&ctx, &mut game, "Cancel");
+    assert_eq!(read_saves(), original);
+    assert_eq!(game.lines.book.broods.len(), 1);
+
+    click_label(&ctx, &mut game, "Start a new nursery");
+    click_label(&ctx, &mut game, "Clear progress and start over");
+    click_label(&ctx, &mut game, "←");
+    assert!(game.page == Page::Lines);
+    assert_eq!(game.language, Language::English);
+    assert_eq!(game.lines.book.families.len(), 1);
+    assert!(game.lines.book.broods.is_empty());
+    assert_eq!(game.experiments.blond.garden.brood_count(), 0);
+    assert!(!game.experiments.has_classic());
+    assert!(!lines.exists() && !classic.exists());
+    assert_eq!(std::fs::read(&other).unwrap(), b"notes");
+
+    drop(game);
+    let mut reopened = Nursery::open_in(Some(dir.path()));
+    click_label(&ctx, &mut reopened, "Скрещивание");
+    assert!(reopened.lines.book.broods.is_empty());
+    assert_eq!(reopened.experiments.blond.garden.brood_count(), 0);
+    click_label(&ctx, &mut reopened, "Скрестить пару");
+    let (room, settings) = storage::load_lines(&lines).unwrap();
+    assert_eq!(room.broods.len(), 1);
+    assert_eq!(settings, storage::ScreensaverSettings::default());
+}
+
+#[test]
+fn reset_progress_requires_the_write_lock_and_resumes_after_a_storage_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let lines = dir.path().join("lines.json");
+    let blond = storage::file_in(dir.path(), ColorModel::Blond);
+    let mut experiment = Garden::new();
+    experiment.spawn_brood(&mut rand::rng());
+    storage::save(&blond, &experiment).unwrap();
+    std::fs::create_dir(&lines).unwrap();
+
+    let mut game = Nursery::open_in(Some(dir.path()));
+    let mut read_only = Nursery::open_in(Some(dir.path()));
+    let read_only_ctx = egui::Context::default();
+    click_label(&read_only_ctx, &mut read_only, "Начать заново");
+    assert!(
+        !labels(&read_only_ctx, &mut read_only)
+            .iter()
+            .any(|text| text == "Очистить и начать заново")
+    );
+    assert!(!dir.path().join("reset.pending").exists());
+    drop(read_only);
+
+    let ctx = egui::Context::default();
+    click_label(&ctx, &mut game, "Начать заново");
+    click_label(&ctx, &mut game, "Очистить и начать заново");
+    assert!(dir.path().join("reset.pending").is_file());
+    assert_eq!(
+        storage::load(&blond, ColorModel::Blond).unwrap().brood_count(),
+        1
+    );
+    assert_eq!(game.experiments.blond.garden.brood_count(), 0);
+    let read_only = Nursery::open_in(Some(dir.path()));
+    assert_eq!(read_only.experiments.blond.garden.brood_count(), 0);
+    drop(read_only);
+    drop(game);
+
+    std::fs::remove_dir(&lines).unwrap();
+    let recovered = Nursery::open_in(Some(dir.path()));
+    assert!(recovered.page == Page::Lines);
+    assert_eq!(recovered.experiments.blond.garden.brood_count(), 0);
+    assert_eq!(
+        storage::load(&blond, ColorModel::Blond).unwrap().brood_count(),
+        0
+    );
+    assert!(!dir.path().join("reset.pending").exists());
+}

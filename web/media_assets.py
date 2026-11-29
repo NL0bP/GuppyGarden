@@ -1,0 +1,24 @@
+"""Files required by the offline atlas, relative to the browser entry point."""
+
+import json
+from pathlib import Path
+import re
+
+
+def media_files(root: Path) -> list[str]:
+    manifest = "media/clips.json"
+    clips = json.loads((root / manifest).read_text(encoding="utf-8"))
+    paths = [manifest]
+    for series, seconds in clips.items():
+        if not re.fullmatch(r"[A-Za-z0-9_-]{11}", series) or not seconds:
+            raise ValueError(f"Invalid video entry: {series}")
+        for second in seconds:
+            if type(second) is not int or second < 0:
+                raise ValueError(f"Invalid timestamp: {series}/{second}")
+            paths.append(f"media/{series}/{second}.mp4")
+    readings = root / "media" / "readings"
+    paths.extend(p.relative_to(root).as_posix() for p in sorted(readings.iterdir()) if p.is_file())
+    for name in paths:
+        if not (root / name).is_file():
+            raise FileNotFoundError(root / name)
+    return paths

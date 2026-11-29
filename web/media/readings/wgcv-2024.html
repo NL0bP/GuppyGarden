@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>WGCV-2024</title>
+  <style>
+    html { color-scheme: light dark; font: 17px/1.55 system-ui; }
+    body { max-width: 57rem; margin: 0 auto; padding: 1.5rem 1rem 2rem; }
+    h1, h2 { line-height: 1.18; }
+    h1 { margin: 0; }
+    h2 { margin: 2rem 0 .5rem; }
+    a { color: light-dark(#005949, #80e1c4); }
+    nav { display: flex; flex-wrap: wrap; gap: .45rem 1.3rem; }
+    ol, ul { list-style: none; margin: .5rem 0; padding: 0; }
+    li { display: flex; flex-wrap: wrap; gap: .25rem 1rem; padding: .35rem 0; }
+    li + li { border-top: 1px solid light-dark(#c9d7d3, #425354); }
+    li a { margin-inline-start: auto; white-space: nowrap; }
+    details { padding: .4rem 0; border-bottom: 1px solid light-dark(#c9d7d3, #425354); }
+    details li { margin-inline-start: 1rem; }
+    summary { font-weight: 600; cursor: pointer; }
+    dialog { width: min(52rem, calc(100% - 2rem)); max-height: 90vh; box-sizing: border-box; }
+    dialog::backdrop { background: #000a; }
+    dialog header { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-bottom: .5rem; }
+    button { font: inherit; cursor: pointer; margin-inline-start: auto; }
+    video { width: 100%; max-height: 70vh; background: #000; }
+    footer { margin-top: 2rem; }
+    footer a { display: inline-block; margin-inline-end: 1rem; }
+  </style>
+  <script src="wgcv-2024-results.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1 id="heading">WGCV-2024</h1>
+    <p id="intro"></p>
+    <nav id="sections" aria-label="WGCV-2024"></nav>
+    <section id="overall">
+      <h2 id="overall-heading"></h2>
+      <ol id="overall-entries"></ol>
+    </section>
+    <section id="classes">
+      <h2 id="classes-heading"></h2>
+      <p id="classes-note"></p>
+      <div id="class-entries"></div>
+    </section>
+    <section id="entrants">
+      <h2 id="entrants-heading"></h2>
+      <p id="entrants-note"></p>
+      <ul id="entrant-entries"></ul>
+    </section>
+  </main>
+  <footer>
+    <p id="credits"></p>
+    <a id="source-report" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=aSx37uRPa7M"></a>
+    <a id="source-mirror" target="_blank" rel="noopener" href="https://rutube.ru/video/4df5711da52eb71ac8a98cc842df065d/"></a>
+    <a id="source-contest" target="_blank" rel="noopener" href="https://moscowguppy.ru/world-guppy-contest-virtual-2024/"></a>
+  </footer>
+  <dialog id="player" aria-labelledby="clip-heading">
+    <header>
+      <strong id="clip-heading"></strong>
+      <form method="dialog"><button id="close-player" type="submit"></button></form>
+    </header>
+    <video controls playsinline preload="metadata"></video>
+    <p id="playback-error" role="status" hidden></p>
+  </dialog>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const english = new URLSearchParams(location.search).get('lang') === 'en';
+      const tr = (ru, en) => english ? en : ru;
+      const byId = id => document.getElementById(id);
+      const label = (id, ru, en) => { byId(id).textContent = tr(ru, en); };
+      const dialog = byId('player');
+      const video = dialog.querySelector('video');
+      const playbackError = byId('playback-error');
+      document.documentElement.lang = english ? 'en' : 'ru';
+      label('heading', 'Итоги WGCV-2024', 'WGCV-2024 results');
+      document.title = byId('heading').textContent;
+      label('intro',
+        'Всемирный виртуальный конкурс гуппи. Имена и места приведены по титрам видеоотчёта «Московских гуппи». Короткие фрагменты с исходными титрами открываются без интернета.',
+        'World Guppy Contest Virtual. Names and placings follow the captions in the Moscow Guppies video report. The short clips retain the original captions and play offline.');
+      label('overall-heading', 'Общий зачёт · Best in Show', 'Overall standings · Best in Show');
+      label('classes-heading', 'Места по классам', 'Class placings');
+      label('classes-note',
+        'Раскройте название класса, чтобы выбрать рыбку. Числа соответствуют титрам ролика. AOC означает «прочие окрасы». Здесь приведены классы и места, показанные в отчёте.',
+        'Expand a class to select a fish. Class numbers follow the title cards. AOC means “any other colour”. This list covers the classes and placings shown in the report.');
+      label('entrants-heading', 'Участники шоу', 'Show entries');
+      label('entrants-note',
+        'Две пары, которые автор показывает отдельно от призёров, и фрагмент заключительной подборки. В заключительной подборке отдельные имена и места в кадре не указаны.',
+        'Two pairs featured outside the ranked entries, plus an excerpt from the closing montage. The closing footage has no individual names or placings on screen.');
+      label('credits',
+        'Видео и титры · канал «Московские гуппи». Ролик опубликован 18 марта 2025 года и подводит итоги конкурса 2024 года.',
+        'Video and captions by Moscow Guppies. The report was released on 18 March 2025 and covers the 2024 contest.');
+      label('source-report', 'Полный отчёт на YouTube', 'Full report on YouTube');
+      label('source-mirror', 'Полный отчёт на Rutube', 'Full report on Rutube');
+      label('source-contest', 'Страница конкурса и материалы', 'Contest page and sources');
+      label('close-player', 'Закрыть фрагмент', 'Close clip');
+      label('playback-error',
+        'Не удалось воспроизвести фрагмент. Проверьте, что архив распакован целиком.',
+        'Could not play the clip. Make sure the whole archive was extracted.');
+
+      for (const section of ['overall', 'classes', 'entrants']) {
+        const link = document.createElement('a');
+        link.href = '#' + section;
+        link.textContent = byId(section + '-heading').textContent;
+        byId('sections').append(link);
+      }
+
+      function entry(list, name, second) {
+        const item = document.createElement('li');
+        const caption = document.createElement('span');
+        const link = document.createElement('a');
+        const time = Math.floor(second / 60) + ':' + String(second % 60).padStart(2, '0');
+        caption.textContent = name;
+        link.href = '../aSx37uRPa7M/' + second + '.mp4';
+        link.textContent = tr('Фрагмент', 'Clip') + ' · ' + time;
+        link.setAttribute('aria-label', name + ' · ' + link.textContent);
+        link.addEventListener('click', event => {
+          if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          playbackError.hidden = true;
+          byId('clip-heading').textContent = name + ' · ' + time;
+          video.src = link.href;
+          dialog.showModal();
+          video.play().catch(() => {});
+        });
+        item.append(caption, link);
+        list.append(item);
+      }
+
+      const placed = (rank, name) => rank + ' · ' + (name ?? tr('Победитель в титрах не указан', 'Winner unnamed in the report'));
+      for (const [rank, name, second] of wgcvOverall) {
+        entry(byId('overall-entries'), placed(rank, name), second);
+      }
+      for (const [number, ru, en, placings] of wgcvClasses) {
+        const details = document.createElement('details');
+        const title = document.createElement('summary');
+        const list = document.createElement('ol');
+        title.textContent = tr('Класс', 'Class') + ' ' + number + ' · ' + tr(ru, en);
+        details.append(title, list);
+        for (const [rank, name, second] of placings) {
+          entry(list, placed(rank, name), second);
+        }
+        if (number === 29) {
+          const note = document.createElement('p');
+          note.textContent = tr('В титрах обе заявки подписаны первым местом.', 'The report captions label both entries as first place.');
+          details.append(note);
+        }
+        byId('class-entries').append(details);
+      }
+      for (const [second, ru, en] of wgcvEntrants) {
+        entry(byId('entrant-entries'), tr(ru, en), second);
+      }
+      video.addEventListener('error', () => { playbackError.hidden = false; });
+      dialog.addEventListener('close', () => {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      });
+    });
+  </script>
+</body>
+</html>

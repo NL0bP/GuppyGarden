@@ -1,0 +1,362 @@
+use super::*;
+use guppy_garden::lineage::CARPET;
+use guppy_garden::localization::text as tr;
+
+impl LineSession {
+    fn founder_pair(&self, dam: Strain, sire: Strain) -> Option<[FishId; 2]> {
+        Some([
+            self.book.founders(Origin::Stock(dam), Sex::Dam)?,
+            self.book.founders(Origin::Stock(sire), Sex::Sire)?,
+        ])
+    }
+
+    fn child(&self, pair: [FishId; 2], sex: Sex, blond_only: bool) -> Option<FishId> {
+        let fits = |id| {
+            self.book
+                .fish(id)
+                .is_some_and(|fish| fish.sex == sex && (!blond_only || fish.look().blond))
+                && self.book.birth(id).is_some_and(|b| {
+                    b.dam == pair[0]
+                        && b.father == Parentage::Known(pair[1])
+                        && self.book.families[b.family].study == self.book.family().study
+                })
+        };
+        let selected = self.book.family().pair[sex.slot()];
+        if fits(selected) {
+            return Some(selected);
+        }
+        self.book
+            .broods
+            .iter()
+            .rev()
+            .filter(|b| {
+                b.dam == pair[0]
+                    && b.father == Parentage::Known(pair[1])
+                    && self.book.families[b.family].study == self.book.family().study
+            })
+            .find_map(|b| b.ids().find(|&id| fits(id)))
+    }
+
+    fn make_pair(&mut self, pair: [FishId; 2]) {
+        let result = self
+            .book
+            .select(pair[0])
+            .and_then(|_| self.book.select(pair[1]));
+        self.book.set_pair();
+        if self.update(result) {
+            self.birth_player.stop();
+            self.feedback = guppy_garden::localized_format!(
+                "Выбрана пара · {} × {}.",
+                "Pair selected · {} × {}.",
+                self.book.name(pair[0]),
+                self.book.name(pair[1])
+            );
+        }
+    }
+
+    fn pair_action(&mut self, ui: &mut Ui, title: &str, pair: Option<[FishId; 2]>) {
+        if ui
+            .add_enabled(pair.is_some(), egui::Button::new(title))
+            .clicked()
+            && let Some(pair) = pair
+        {
+            self.make_pair(pair);
+        }
+    }
+
+    pub(super) fn next_step(&mut self, ui: &mut Ui) {
+        use Strain::*;
+        let study = self.book.family().study;
+        match study {
+            Study::BlueGrass => self.blue_grass_pairs(ui),
+            Study::Gulfstream | Study::RedSpots => {
+                let (dam, sire, new_sire, title) = if study == Study::Gulfstream {
+                    (MoscowBlue, YellowPearl, Marlboro, tr("Дочь F1 × Мальборо"))
+                } else {
+                    (MoscowVeil, Malinka, Malinka, tr("Дочь F1 × исходный отец"))
+                };
+                let initial = self.founder_pair(dam, sire);
+                let next = initial.and_then(|p| {
+                    Some([
+                        self.child(p, Sex::Dam, false)?,
+                        self.book.founders(Origin::Stock(new_sire), Sex::Sire)?,
+                    ])
+                });
+                ui.horizontal_wrapped(|ui| {
+                    self.pair_action(ui, title, next);
+                    if initial != Some(self.book.family().pair) {
+                        self.pair_action(ui, tr("Вернуть исходную пару"), initial);
+                    }
+                    if let Some(pair) = next
+                        && self
+                            .book
+                            .family_broods(self.book.active)
+                            .any(|(_, b)| b.dam == pair[0] && b.father == Parentage::Known(pair[1]))
+                    {
+                        ui.colored_label(ACCENT, tr("Получено потомство от дочери F1"));
+                    }
+                });
+            }
+            Study::CarpetSelection => {
+                ui.horizontal_wrapped(|ui| {
+                    self.pair_action(
+                        ui,
+                        tr("Первая ковровая самка"),
+                        self.founder_pair(Carpet, BroadFan),
+                    );
+                    self.pair_action(
+                        ui,
+                        tr("Вторая ковровая самка"),
+                        self.founder_pair(CarpetFixed, BroadFan),
+                    );
+                });
+                if !self.book.broods.is_empty() {
+                    for strain in [Carpet, CarpetFixed] {
+                        let Some(pair) = self.founder_pair(strain, BroadFan) else {
+                            continue;
+                        };
+                        let mut sons = 0;
+                        let mut carpet = 0;
+                        let mut qualified = 0;
+                        for (_, b) in self.book.family_broods(self.book.active).filter(|(_, b)| {
+                            b.dam == pair[0] && b.father == Parentage::Known(pair[1])
+                        }) {
+                            for fish in b
+                                .ids()
+                                .filter_map(|id| self.book.fish(id))
+                                .filter(|f| f.sex == Sex::Sire)
+                            {
+                                sons += 1;
+                                let look = fish.look();
+                                if look.ornaments & CARPET != 0 {
+                                    carpet += 1;
+                                    if look.tail_angle >= 75 && look.tail_quality >= 60 {
+                                        qualified += 1;
+                                    }
+                                }
+                            }
+                        }
+                        if sons > 0 {
+                            small(
+                                ui,
+                                &guppy_garden::localized_format!(
+                                    "{} · ковровых сыновей {carpet}/{sons}, из них с раскрытием от 75° и прочностью от 60 — {qualified}.",
+                                    "{} · {carpet}/{sons} snakeskin sons, {qualified} with opening at least 75° and strength at least 60.",
+                                    strain.label()
+                                ),
+                            );
+                        }
+                    }
+                }
+            }
+            Study::SplitDelta => {
+                let initial = self.founder_pair(BlueTopaz, BluePlatinum);
+                let original_family = self
+                    .book
+                    .families
+                    .iter()
+                    .position(|f| f.study == study && f.branch_of.is_none())
+                    .unwrap();
+                // Each branch retains its F1 sire. Switching branches never silently replaces it.
+                ui.horizontal_wrapped(|ui| {
+                    for (strain, label) in [
+                        (GreenDelta, "Ветвь с Зелёной Дельтой"),
+                        (BluePlatinum, "Ветвь с Синей Платиной"),
+                    ] {
+                        let branch =
+                            self.book.families.iter().position(|f| {
+                                f.branch_of == Some(original_family) && f.name == label
+                            });
+                        let son = self
+                            .book
+                            .families
+                            .iter()
+                            .find(|f| {
+                                f.branch_of == Some(original_family)
+                                    && matches!(
+                                        f.name.as_str(),
+                                        "Ветвь с Зелёной Дельтой" | "Ветвь с Синей Платиной"
+                                    )
+                            })
+                            .map(|f| f.starting_pair[1])
+                            .or_else(|| initial.and_then(|p| self.child(p, Sex::Sire, false)));
+                        if ui
+                            .add_enabled(
+                                son.is_some() || branch.is_some(),
+                                egui::Button::new(tr(label)),
+                            )
+                            .clicked()
+                        {
+                            if let Some(index) = branch {
+                                let _ = self.book.activate(index);
+                                self.change_family();
+                            } else if let Some(son) = son {
+                                let _ = self.book.activate(original_family);
+                                let dam = self.book.introduce(Origin::Stock(strain), Sex::Dam);
+                                if self.book.branch_from_pair(label, [dam, son]).is_ok() {
+                                    self.change_family();
+                                }
+                            }
+                        }
+                    }
+                    if self.book.active != original_family
+                        && ui.button(tr("Исходная семья")).clicked()
+                    {
+                        let _ = self.book.activate(original_family);
+                        self.change_family();
+                    }
+                });
+            }
+            Study::DorsalSpot => {
+                let initial = self.founder_pair(Blond, Maculatus);
+                let back = initial.and_then(|p| Some([p[0], self.child(p, Sex::Sire, false)?]));
+                // The next sire can be a blond son from any recorded F1 male's return cross.
+                let selected = self.book.family().pair[1];
+                let is_return_son = |id| {
+                    self.book
+                        .fish(id)
+                        .is_some_and(|f| f.sex == Sex::Sire && f.look().blond)
+                        && self.book.birth(id).is_some_and(|b| {
+                            initial.is_some_and(|p| {
+                                b.dam == p[0]
+                                    && match b.father {
+                                        Parentage::Known(sire) => {
+                                            self.book.birth(sire).is_some_and(|birth| {
+                                                birth.dam == p[0]
+                                                    && birth.father == Parentage::Known(p[1])
+                                            })
+                                        }
+                                        _ => false,
+                                    }
+                            })
+                        })
+                };
+                let light = if is_return_son(selected) {
+                    Some(selected)
+                } else {
+                    self.book
+                        .family_broods(self.book.active)
+                        .rev()
+                        .find_map(|(_, b)| b.ids().find(|&id| is_return_son(id)))
+                };
+                let last = light
+                    .and_then(|s| Some([self.book.founders(Origin::Stock(Wild), Sex::Dam)?, s]));
+                ui.horizontal_wrapped(|ui| {
+                    self.pair_action(ui, tr("Сын F1 × светлая самка"), back);
+                    self.pair_action(ui, tr("Светлый сын × дикая самка"), last);
+                    if initial != Some(self.book.family().pair) {
+                        self.pair_action(ui, tr("Вернуть исходную пару"), initial);
+                    }
+                });
+            }
+            Study::SilverCross | Study::VarTail | Study::MoscowCross => {
+                let initial = match study {
+                    Study::VarTail => self.founder_pair(Variegated, Wild),
+                    Study::SilverCross => self.founder_pair(SilverA, SilverB),
+                    _ => self.founder_pair(HalfBlackWhite, MoscowBlack),
+                };
+                let reverse = (study == Study::VarTail)
+                    .then(|| self.founder_pair(Wild, Variegated))
+                    .flatten();
+                let parents = self.book.family().pair;
+                let last = self
+                    .book
+                    .family_broods(self.book.active)
+                    .next_back()
+                    .and_then(|(_, b)| {
+                        if let Parentage::Known(s) = b.father {
+                            Some([b.dam, s])
+                        } else {
+                            None
+                        }
+                    });
+                let relevant = if let Some(rev) = reverse
+                    && (parents == rev
+                        || self.book.birth(parents[0]).is_some_and(|b| {
+                            b.dam == rev[0] && b.father == Parentage::Known(rev[1])
+                        })
+                        || (Some(parents) != initial && last == Some(rev)))
+                {
+                    Some(rev)
+                } else {
+                    initial
+                };
+                let siblings = relevant.and_then(|p| {
+                    Some([
+                        self.child(p, Sex::Dam, false)?,
+                        self.child(p, Sex::Sire, false)?,
+                    ])
+                });
+                ui.horizontal_wrapped(|ui| {
+                    self.pair_action(ui, tr("Брат × сестра F1"), siblings);
+                    if study == Study::VarTail {
+                        self.pair_action(ui, tr("Пёстрая самка × дикий самец"), initial);
+                        self.pair_action(ui, tr("Дикая самка × пёстрый самец"), reverse);
+                    } else if initial != Some(parents) {
+                        self.pair_action(ui, tr("Вернуть исходную пару"), initial);
+                    }
+                });
+            }
+            Study::PearlOnBodies => {
+                ui.horizontal_wrapped(|ui| {
+                    for (strain, label) in [
+                        (PearlLemon, tr("Лимонная самка")),
+                        (PearlGold, tr("Золотая самка")),
+                        (PearlGrey, tr("Серая самка")),
+                    ] {
+                        self.pair_action(ui, label, self.founder_pair(strain, PearlGrey));
+                    }
+                });
+            }
+            Study::Rotation if ui.button(tr("Передать самцов A → B → C → A")).clicked() =>
+            {
+                let result = self.book.rotate_sires();
+                if self.update(result) {
+                    self.feedback = tr("Самцы перешли в соседние семьи. Теперь можно сравнить потомство новых пар.").into();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn blue_grass_pairs(&mut self, ui: &mut Ui) {
+        use Strain::{BlueGrass, RedGrass, SmoothBlue};
+        let f1_parents = self.founder_pair(SmoothBlue, RedGrass);
+        let siblings = f1_parents.and_then(|[dam, sire]| {
+            self.book
+                .family_broods(self.book.active)
+                .rev()
+                .filter(|(index, brood)| {
+                    self.growth_views.age(*index).is_adult()
+                        && brood.dam == dam
+                        && brood.father == Parentage::Known(sire)
+                })
+                .find_map(|(_, brood)| {
+                    let sibling = |sex| {
+                        brood.ids().find(|&id| {
+                            self.book.fish(id).is_some_and(|fish| fish.sex == sex)
+                        })
+                    };
+                    Some([sibling(Sex::Dam)?, sibling(Sex::Sire)?])
+                })
+        });
+        ui.horizontal_wrapped(|ui| {
+            self.pair_action(
+                ui,
+                tr("Голубая × голубой · Rr × Rr"),
+                self.founder_pair(BlueGrass, BlueGrass),
+            );
+            self.pair_action(
+                ui,
+                tr("Красная × голубой · RR × Rr"),
+                self.founder_pair(RedGrass, BlueGrass),
+            );
+            self.pair_action(ui, tr("Гладкая × красный · rr × RR"), f1_parents);
+            self.pair_action(ui, tr("Дочь F1 × сын F1"), siblings);
+            if ui.button(tr("Решётка Asian Blau")).clicked() {
+                self.punnett_view.prefer_study(Study::BlueGrass);
+                self.open_tab(Tab::Mendel);
+            }
+        });
+    }
+}

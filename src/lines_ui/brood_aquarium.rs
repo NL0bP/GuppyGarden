@@ -1,0 +1,406 @@
+use super::*;
+use guppy_garden::localization::text as tr;
+use storage::ScreensaverSettings;
+
+pub(super) struct BroodAquarium {
+    opened_index: usize,
+    index: usize,
+    backdrop: aquarium::Backdrop,
+    routes: Vec<fish_art::BroodRoute>,
+    artemia: fish_art::Artemia,
+    settings_open: bool,
+    playback: Option<Playback>,
+    panel: ToolbarSlide,
+}
+
+struct ToolbarSlide {
+    shown_until: f32,
+    last_frame: f32,
+    progress: f32,
+    height: f32,
+}
+
+impl ToolbarSlide {
+    fn new(time: f32) -> Self {
+        Self {
+            shown_until: time + 2.5,
+            last_frame: time,
+            progress: 1.,
+            height: 48.,
+        }
+    }
+
+    fn offset(
+        &mut self,
+        viewport: egui::Rect,
+        pointer: Option<egui::Pos2>,
+        editing: bool,
+        time: f32,
+    ) -> Option<f32> {
+        let distance = self.height + 14.;
+        let visible_height = (distance * self.progress).max(22.);
+        let over_panel = pointer.is_some_and(|point| {
+            viewport.contains(point) && point.y <= viewport.top() + visible_height
+        });
+        if over_panel || editing {
+            self.shown_until = time + 1.65;
+        }
+        let elapsed = (time - self.last_frame).clamp(0., 0.1);
+        self.last_frame = time;
+        let direction = if time < self.shown_until { 1. } else { -1. };
+        self.progress = (self.progress + direction * elapsed / 0.25).clamp(0., 1.);
+        (self.progress > 0.).then(|| {
+            let eased = self.progress * self.progress * (3. - 2. * self.progress);
+            -distance * (1. - eased)
+        })
+    }
+}
+
+struct Playback {
+    settings: ScreensaverSettings,
+    next_background: f32,
+    next_brood: f32,
+}
+
+impl Playback {
+    fn new(settings: ScreensaverSettings, time: f32) -> Self {
+        Self {
+            settings,
+            next_background: time + settings.background_seconds as f32,
+            next_brood: time + settings.brood_seconds as f32,
+        }
+    }
+}
+
+impl BroodAquarium {
+    fn start(&mut self, book: &BreedingRoom, settings: ScreensaverSettings, time: f32) {
+        if self.playback.is_none() {
+            self.backdrop = aquarium::Backdrop::FIRST;
+            self.show_litter(book, 0, time);
+        }
+        self.settings_open = false;
+        self.playback = Some(Playback::new(settings, time));
+    }
+
+    fn advance(&mut self, book: &BreedingRoom, time: f32) {
+        let Some(playback) = &mut self.playback else {
+            return;
+        };
+        if time >= playback.next_background {
+            self.backdrop = self.backdrop.next();
+            playback.next_background = time + playback.settings.background_seconds as f32;
+        }
+        if time >= playback.next_brood {
+            playback.next_brood = time + playback.settings.brood_seconds as f32;
+            if book.broods.len() > 1 {
+                let index = (self.index + 1) % book.broods.len();
+                self.show_litter(book, index, time);
+            }
+        }
+    }
+
+    fn show_litter(&mut self, book: &BreedingRoom, index: usize, time: f32) {
+        self.index = index;
+        self.artemia = Default::default();
+        self.routes = fish_art::brood_routes(
+            usize::from(book.broods[index].count),
+            time,
+            &mut rand::rng(),
+        );
+    }
+
+    fn toolbar(
+        &mut self,
+        ui: &mut Ui,
+        book: &BreedingRoom,
+        age: fish_art::BroodAge,
+        settings: &mut ScreensaverSettings,
+        time: f32,
+        history: &mut crate::navigation::History,
+    ) -> (bool, bool) {
+        let brood = &book.broods[self.index];
+        let close = history.header(ui, |ui| {
+            let close = ui.button(tr("Вернуться к выводку")).clicked();
+            ui.strong(guppy_garden::localized_format!(
+                "Выводок №{} · {} рыб",
+                "Brood #{} · {} fish",
+                self.index + 1,
+                brood.count
+            ));
+            small(ui, &growth::age_caption(age));
+            if self.playback.is_some() {
+                small(
+                    ui,
+                    &guppy_garden::localized_format!(
+                        "Фон {} из {}",
+                        "Background {} of {}",
+                        self.backdrop.number(),
+                        aquarium::Backdrop::COUNT
+                    ),
+                );
+                small(ui, book.families[brood.family].display_name());
+                if ui.button(tr("Остановить заставку")).clicked() {
+                    self.playback = None;
+                    self.settings_open = false;
+                }
+            }
+            if ui.button(tr("Заставка")).clicked() {
+                self.settings_open = !self.settings_open;
+            }
+            small(ui, tr("Щелчок по воде — артемия"));
+            close
+        });
+        if book.broods.len() > 1 {
+            let mut index = self.index;
+            crate::navigation::picker(ui, "aquarium-brood", &mut index, book.broods.len(), |i| {
+                guppy_garden::localized_format!("Выводок №{}", "Brood #{}", i + 1)
+            });
+            if index != self.index {
+                self.show_litter(book, index, time);
+                if let Some(playback) = &mut self.playback {
+                    playback.next_brood = time + playback.settings.brood_seconds as f32;
+                }
+            }
+        }
+        let mut save = false;
+        if self.settings_open {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(tr("Менять фон каждые"));
+                ui.add(
+                    egui::DragValue::new(&mut settings.background_seconds)
+                        .range(ScreensaverSettings::SECONDS)
+                        .suffix(tr(" с")),
+                );
+                ui.label(tr("Менять выводок каждые"));
+                ui.add(
+                    egui::DragValue::new(&mut settings.brood_seconds)
+                        .range(ScreensaverSettings::SECONDS)
+                        .suffix(tr(" с")),
+                );
+                #[cfg(target_arch = "wasm32")]
+                ui.checkbox(&mut settings.compressor_sound, tr("Звук компрессора"));
+                let action = if self.playback.is_some() {
+                    tr("Применить настройки")
+                } else {
+                    tr("Запустить заставку")
+                };
+                if ui.button(action).clicked() {
+                    *settings = settings.normalized();
+                    self.start(book, *settings, time);
+                    save = true;
+                }
+            });
+        }
+        (close, save)
+    }
+}
+
+impl LineSession {
+    pub(crate) fn brood_aquarium_open(&self) -> bool {
+        self.brood_aquarium.is_some()
+    }
+
+    pub(crate) fn close_brood_aquarium(&mut self) {
+        self.brood_aquarium = None;
+    }
+
+    pub(super) fn opened_aquarium_brood(&self) -> Option<usize> {
+        self.brood_aquarium.as_ref().map(|view| view.opened_index)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn compressor_playing(&self) -> bool {
+        self.brood_aquarium
+            .as_ref()
+            .and_then(|view| view.playback.as_ref())
+            .is_some_and(|playback| playback.settings.compressor_sound)
+    }
+
+    pub(super) fn brood_aquarium_button(&mut self, ui: &mut Ui, index: usize, time: f32) {
+        if ui.button(tr("Аквариум на весь экран")).clicked() {
+            self.open_brood_aquarium(index, time);
+        }
+    }
+
+    pub(super) fn open_brood_aquarium(&mut self, index: usize, time: f32) {
+        let Some(brood) = self.book.broods.get(index) else {
+            return;
+        };
+        let count = usize::from(brood.count);
+        let mut rng = rand::rng();
+        let backdrop = aquarium::Backdrop::choose(self.previous_backdrop, &mut rng);
+        let routes = fish_art::brood_routes(count, time, &mut rng);
+        self.previous_backdrop = Some(backdrop);
+        self.brood_aquarium = Some(BroodAquarium {
+            opened_index: index,
+            index,
+            backdrop,
+            routes,
+            artemia: Default::default(),
+            settings_open: false,
+            playback: None,
+            panel: ToolbarSlide::new(time),
+        });
+    }
+
+    pub(crate) fn show_brood_aquarium(
+        &mut self,
+        ui: &mut Ui,
+        t: f32,
+        history: &mut crate::navigation::History,
+    ) {
+        if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            self.close_brood_aquarium();
+            return;
+        }
+        let Some(view) = &mut self.brood_aquarium else {
+            return;
+        };
+        view.advance(&self.book, t);
+        self.previous_backdrop = Some(view.backdrop);
+        let index = view.index;
+        let age = self.growth_views.age(index);
+        let brood = &self.book.broods[index];
+        let (available, response) =
+            ui.allocate_exact_size(ui.available_size(), egui::Sense::click());
+        if !available.is_positive() || brood.count == 0 {
+            return;
+        }
+        let painter = ui.painter_at(available);
+        let feeding_levels = aquarium::full_water(&painter, available, t, view.backdrop);
+        let fish = brood.ids().map(|id| {
+            let fish = self.book.fish(id).unwrap();
+            (fish.sex, fish.look())
+        });
+        fish_art::brood_swim_at_age(
+            &painter,
+            available,
+            feeding_levels,
+            fish,
+            &mut view.routes,
+            &mut view.artemia,
+            t,
+            view.backdrop,
+            age,
+        );
+        let pointer = ui.input(|input| {
+            input.pointer.hover_pos().or_else(|| {
+                if input.pointer.any_pressed() {
+                    input.pointer.interact_pos()
+                } else {
+                    None
+                }
+            })
+        });
+        let click = crate::tank_click(&response);
+        let Some(offset) = view.panel.offset(available, pointer, view.settings_open, t) else {
+            if let Some(point) = click {
+                view.artemia.scatter(available, point);
+            }
+            return;
+        };
+        let ((close, save), panel_rect) = ui
+            .scope_builder(
+                egui::UiBuilder::new().max_rect(available.shrink(10.).translate(vec2(0., offset))),
+                |ui| {
+                    let panel = egui::Frame::new()
+                        .fill(BG.gamma_multiply(0.88))
+                        .corner_radius(6)
+                        .inner_margin(egui::Margin::symmetric(8, 6))
+                        .show(ui, |ui| {
+                            view.toolbar(ui, &self.book, age, &mut self.screensaver, t, history)
+                        });
+                    (panel.inner, panel.response.rect)
+                },
+            )
+            .inner;
+        view.panel.height = panel_rect.height();
+        if let Some(point) = click
+            && !panel_rect.contains(point)
+        {
+            view.artemia.scatter(available, point);
+        }
+        if close {
+            self.close_brood_aquarium();
+        }
+        if save {
+            self.store();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rand::{SeedableRng, rngs::StdRng};
+
+    #[test]
+    fn toolbar_slides_offscreen_and_only_wakes_at_the_top_or_when_editing() {
+        let mut panel = ToolbarSlide::new(0.);
+        let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1080., 820.));
+        for item in 0..=210 {
+            panel.offset(
+                viewport,
+                Some(egui::pos2(400., 400.)),
+                false,
+                item as f32 / 60.,
+            );
+        }
+        assert!(
+            panel
+                .offset(viewport, Some(egui::pos2(400., 42.)), false, 3.52)
+                .is_none()
+        );
+        let entering = panel
+            .offset(viewport, Some(egui::pos2(400., 1.)), false, 3.55)
+            .unwrap();
+        assert!(entering < -10.);
+        for item in 0..30 {
+            panel.offset(viewport, None, true, 3.56 + item as f32 / 60.);
+        }
+        assert_eq!(panel.offset(viewport, None, true, 4.1), Some(0.));
+    }
+
+    #[test]
+    fn autoplay_cycles_all_backdrops_and_broods_on_separate_intervals() {
+        let mut book = BreedingRoom::default();
+        let mut rng = StdRng::seed_from_u64(108);
+        book.cross_with_count(6, &mut rng).unwrap();
+        book.branch("Вторая семья").unwrap();
+        book.cross_with_count(12, &mut rng).unwrap();
+        book.cross_with_count(24, &mut rng).unwrap();
+        let initial_family = book.active;
+        let mut aquarium = BroodAquarium {
+            opened_index: 2,
+            index: 2,
+            backdrop: aquarium::Backdrop::choose(None, &mut rng),
+            routes: fish_art::brood_routes(24, 100., &mut rng),
+            artemia: Default::default(),
+            settings_open: true,
+            playback: None,
+            panel: ToolbarSlide::new(100.),
+        };
+        aquarium.start(
+            &book,
+            ScreensaverSettings {
+                background_seconds: 2,
+                brood_seconds: 7,
+                ..Default::default()
+            },
+            100.,
+        );
+        for seconds in 0..=3 * 7 * aquarium::Backdrop::COUNT {
+            aquarium.advance(&book, 100. + seconds as f32);
+            assert_eq!(
+                aquarium.backdrop.number(),
+                seconds / 2 % aquarium::Backdrop::COUNT + 1
+            );
+            assert_eq!(aquarium.index, seconds / 7 % 3);
+            assert_eq!(
+                aquarium.routes.len(),
+                usize::from(book.broods[aquarium.index].count)
+            );
+        }
+        assert_eq!(book.active, initial_family);
+    }
+}

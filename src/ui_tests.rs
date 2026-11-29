@@ -1,0 +1,632 @@
+use super::*;
+use crate::{app::Page, experiments::stock::features};
+use egui::{Event, FullOutput, PointerButton, Pos2, RawInput, Rect};
+use guppy_garden::{BodyColor, ColorModel, Garden, Sex, localization::Language};
+mod orange_diet;
+mod workbench;
+
+#[test]
+fn startup_opens_the_moscow_atlas_with_or_without_an_existing_nursery() {
+    let ctx = egui::Context::default();
+    let temp = tempfile::tempdir().unwrap();
+    let mut nursery = Nursery::open_in(Some(temp.path()));
+    assert!(nursery.page == Page::Lines);
+    assert!(labels(&ctx, &mut nursery).iter().any(|s| s == "Аквариум берлинцев"));
+    nursery.lines.book.cross(&mut rand::rng()).unwrap();
+    nursery.lines.store();
+    choose_experiment(&ctx, &mut nursery, "Опыт blond");
+    click_label(&ctx, &mut nursery, "Скрестить пару");
+    let before = nursery.experiments.blond.garden.stock.clone();
+    drop(nursery);
+
+    let path = temp.path().join("lines.json");
+    let mut old_save: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    old_save["open"] = false.into();
+    let saved = serde_json::to_vec(&old_save).unwrap();
+    std::fs::write(&path, &saved).unwrap();
+
+    let mut reopened = Nursery::open_in(Some(temp.path()));
+    assert!(reopened.page == Page::Lines);
+    assert!(labels(&ctx, &mut reopened).iter().any(|s| s == "Аквариум берлинцев"));
+    assert_eq!(std::fs::read(&path).unwrap(), saved);
+    assert_eq!(reopened.experiments.blond.garden.stock, before);
+    assert_eq!(reopened.lines.book.broods.len(), 1);
+    click_label(&ctx, &mut reopened, "Скрещивание");
+    assert!(labels(&ctx, &mut reopened).iter().any(|s| s == "Скрестить пару"));
+}
+
+#[test]
+fn damaged_line_room_and_read_only_tabs_preserve_existing_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("lines.json");
+    std::fs::write(&path, b"broken").unwrap();
+    let mut game = Nursery::open_in(Some(dir.path()));
+    game.lines.book.cross(&mut rand::rng()).unwrap();
+    game.lines.store();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "broken");
+    assert!(game.lines.notice.contains("Ошибка"));
+    drop(game);
+    let dir = tempfile::tempdir().unwrap();
+    let first = Nursery::open_in(Some(dir.path()));
+    let mut second = Nursery::open_in(Some(dir.path()));
+    second.lines.book.cross(&mut rand::rng()).unwrap();
+    second.lines.store();
+    drop(first);
+    drop(second);
+    assert!(
+        Nursery::open_in(Some(dir.path()))
+            .lines
+            .book
+            .broods
+            .is_empty()
+    );
+}
+
+#[test]
+fn the_blond_experiment_can_move_its_actual_fry_into_the_shared_breeding_room() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut nursery = Nursery::open_in(Some(dir.path()));
+    choose_experiment(&ctx, &mut nursery, "Опыт blond");
+    click_label(&ctx, &mut nursery, "Скрестить пару");
+    let original = nursery.experiments.blond.garden.brood.clone();
+    click_label(&ctx, &mut nursery, "Перенести семью в селекцию линий");
+    assert!(nursery.page == Page::Lines);
+    let room = &nursery.lines.book;
+    assert_eq!(room.family().display_name(), "Семья из опыта blond");
+    let imported = &room.broods[0];
+    assert_eq!(imported.count as usize, original.len());
+    for (id, old) in imported.ids().zip(original) {
+        let retained = room.fish(id).unwrap();
+        assert_eq!(retained.sex, old.sex);
+        assert_eq!(retained.genome.blond_locus(), old.genes.color);
+    }
+    assert!(room.valid());
+    drop(nursery);
+    let restored = Nursery::open_in(Some(dir.path()));
+    assert!(restored.page == Page::Lines && restored.lines.book.valid());
+    assert_eq!(restored.experiments.blond.garden.brood_count(), 1);
+}
+
+#[test]
+fn photo_can_supply_either_parent_and_delta_branches_keep_the_same_chosen_son() {
+    use guppy_garden::{
+        breeding_room::{Origin, Study},
+        lineage::Strain,
+    };
+    use rand::{SeedableRng, rngs::StdRng};
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut nursery = Nursery::open_in(Some(dir.path()));
+    let action = |nursery: &mut Nursery, label: &str| click_with(&ctx, nursery, label, render_app);
+    action(&mut nursery, "Атлас");
+    action(&mut nursery, "Фотоатлас");
+    action(&mut nursery, "Далее");
+    action(&mut nursery, "Взять линию · Перламутровая жёлтая");
+    action(&mut nursery, "Взять самку");
+    let room = &nursery.lines.book;
+    assert_eq!(
+        Some(room.family().pair[0]),
+        room.founders(Origin::Stock(Strain::YellowPearl), Sex::Dam)
+    );
+    action(&mut nursery, "Опыты");
+    action(&mut nursery, "Две синие ветви");
+    let original = nursery.lines.book.active;
+    assert_eq!(nursery.lines.book.family().study, Study::SplitDelta);
+    let mut rng = StdRng::seed_from_u64(3232);
+    let first = nursery.lines.book.cross(&mut rng).unwrap();
+    let son = nursery.lines.book.broods[first]
+        .ids()
+        .find(|&id| nursery.lines.book.fish(id).unwrap().sex == Sex::Sire)
+        .unwrap();
+    nursery.lines.book.select(son).unwrap();
+    action(&mut nursery, "Ветвь с Зелёной Дельтой");
+    let green = nursery.lines.book.active;
+    let first_dam = nursery.lines.book.family().pair[0];
+    action(&mut nursery, "Скрестить пару");
+    action(&mut nursery, "Ветвь с Синей Платиной");
+    let blue = nursery.lines.book.active;
+    assert_ne!(blue, green);
+    assert_ne!(nursery.lines.book.family().pair[0], first_dam);
+    assert_eq!(nursery.lines.book.family().pair[1], son);
+    assert_eq!(nursery.lines.book.family().branch_of, Some(original));
+    action(&mut nursery, "Ветвь с Зелёной Дельтой");
+    assert_eq!(nursery.lines.book.active, green);
+    assert_eq!(nursery.lines.book.family().pair, [first_dam, son]);
+    assert!(nursery.lines.book.valid());
+}
+
+#[test]
+fn line_room_controls_breed_two_generations_and_reopen_the_original_daughter_from_the_register() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut nursery = Nursery::open_in(Some(dir.path()));
+    nursery.lines.open_tab(crate::lines_ui::Tab::Tank);
+    let ctx = egui::Context::default();
+    let action = |nursery: &mut Nursery, label: &str| click_with(&ctx, nursery, label, render_app);
+    let initial = nursery.lines.book.family().pair;
+    for _ in 0..12 {
+        action(&mut nursery, "Скрестить пару");
+        if nursery
+            .lines
+            .book
+            .broods
+            .last()
+            .unwrap()
+            .ids()
+            .any(|id| nursery.lines.book.fish(id).unwrap().sex == Sex::Dam)
+        {
+            break;
+        }
+    }
+    action(&mut nursery, "Дочь F1 × Мальборо");
+    let daughter = nursery.lines.book.family().pair[0];
+    let dad = nursery.lines.book.family().pair[1];
+    assert_ne!(initial[0], daughter);
+    assert_eq!(
+        nursery.lines.book.birth(daughter).unwrap().father,
+        guppy_garden::breeding_room::Parentage::Known(initial[1])
+    );
+    action(&mut nursery, "Скрестить пару");
+    let litter = nursery.lines.book.broods.last().unwrap();
+    assert_eq!(litter.dam, daughter);
+    assert_eq!(
+        litter.father,
+        guppy_garden::breeding_room::Parentage::Known(dad)
+    );
+    let fry = nursery.lines.book.name(litter.first);
+    action(&mut nursery, "Журнал");
+    action(&mut nursery, &fry);
+    let name = nursery.lines.book.name(daughter);
+    action(&mut nursery, &name);
+    let frame = app_frame(&ctx, &mut nursery, Vec::new(), render_app);
+    assert!(frame.shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()==nursery.lines.book.name(initial[0]))));
+    drop(nursery);
+    let restored = Nursery::open_in(Some(dir.path()));
+    assert_eq!(restored.lines.book.family().pair, [daughter, dad]);
+    assert_eq!(restored.lines.book.broods.last().unwrap().dam, daughter);
+}
+
+fn frame(ctx: &egui::Context, nursery: &mut Nursery, events: Vec<Event>) -> FullOutput {
+    app_frame(ctx, nursery, events, render_app)
+}
+
+fn app_frame(
+    ctx: &egui::Context,
+    nursery: &mut Nursery,
+    events: Vec<Event>,
+    render: fn(&mut egui::Ui, &mut Nursery, f32),
+) -> FullOutput {
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1080., 820.))),
+        events,
+        ..Default::default()
+    };
+    ctx.run(input, |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| render(ui, nursery, 0.));
+    })
+}
+
+fn click_label(ctx: &egui::Context, nursery: &mut Nursery, label: &str) {
+    click_with(ctx, nursery, label, render_app);
+}
+
+fn choose_experiment(ctx: &egui::Context, nursery: &mut Nursery, name: &str) {
+    let catalogue = with_language(nursery.language, || tr("Опыты"));
+    click_label(ctx, nursery, catalogue);
+    click_label(ctx, nursery, name);
+}
+
+fn click_with(
+    ctx: &egui::Context,
+    nursery: &mut Nursery,
+    label: &str,
+    render: fn(&mut egui::Ui, &mut Nursery, f32),
+) {
+    click_occurrence(ctx, nursery, label, 0, render);
+}
+
+fn click_occurrence(
+    ctx: &egui::Context,
+    nursery: &mut Nursery,
+    label: &str,
+    occurrence: usize,
+    render: fn(&mut egui::Ui, &mut Nursery, f32),
+) {
+    let output = app_frame(ctx, nursery, Vec::new(), render);
+    let point = output
+        .shapes
+        .iter()
+        .filter_map(|entry| match &entry.shape {
+            egui::Shape::Text(t) if t.galley.text() == label => Some(t.pos + t.galley.size() * 0.5),
+            _ => None,
+        })
+        .nth(occurrence)
+        .unwrap_or_else(|| panic!("action label is drawn: {label}"));
+    for pressed in [true, false] {
+        app_frame(
+            ctx,
+            nursery,
+            vec![
+                Event::PointerMoved(point),
+                Event::PointerButton {
+                    pos: point,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ],
+            render,
+        );
+    }
+}
+
+#[test]
+fn click_breed_choose_fry_and_breed_again() {
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let path = storage::file_in(dir.path(), ColorModel::Blond);
+    let mut nursery = Nursery::open_in(Some(dir.path()));
+    choose_experiment(&ctx, &mut nursery, "Опыт blond");
+    click_label(&ctx, &mut nursery, "Скрестить пару");
+    assert_eq!(nursery.experiments.blond.garden.brood.len(), 6);
+    let fish = nursery.experiments.blond.garden.brood[0];
+    click_label(&ctx, &mut nursery, &fish.name());
+    assert_eq!(nursery.experiments.blond.garden.parent(fish.sex), fish);
+    click_label(&ctx, &mut nursery, "Скрестить пару");
+    let restored = storage::load(&path, ColorModel::Blond).unwrap();
+    assert!(
+        restored
+            .brood
+            .iter()
+            .all(|f| f.parents.unwrap().contains(&fish.id) && f.generation == 2)
+    );
+    assert_eq!(restored.brood.len(), 6);
+}
+
+fn labels(ctx: &egui::Context, nursery: &mut Nursery) -> Vec<String> {
+    frame(ctx, nursery, Vec::new())
+        .shapes
+        .into_iter()
+        .filter_map(|entry| match entry.shape {
+            egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn inspecting_each_parent_and_returning_keeps_the_pair_and_the_journal() {
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let mut nursery = Nursery::open_in(Some(dir.path()));
+    choose_experiment(&ctx, &mut nursery, "Опыт blond");
+    click_label(&ctx, &mut nursery, "Скрестить пару");
+    let parents = nursery.experiments.blond.garden.pair;
+    let brood = nursery.experiments.blond.garden.brood.clone();
+    click_label(&ctx, &mut nursery, "Рассмотреть рыб");
+    let options = labels(&ctx, &mut nursery);
+    assert!(options.iter().any(|s| s == "Обе рыбы"));
+    assert!(!options.iter().any(|s| s == "Скрестить пару"));
+    for sex in [Sex::Dam, Sex::Sire] {
+        let fish = nursery.experiments.blond.garden.parent(sex);
+        click_label(
+            &ctx,
+            &mut nursery,
+            &format!("{} · {}", sex.label(), fish.name()),
+        );
+        let expected = format!(
+            "{} · {}",
+            fish.name(),
+            features(fish, nursery.experiments.blond.garden.model)
+        );
+        assert!(labels(&ctx, &mut nursery).contains(&expected));
+    }
+    for (line, notation) in [
+        ("Чёрная московская", "HmHm(MMGgeexx)"),
+        ("Получёрная белая", "MMGgEexx"),
+    ] {
+        click_label(&ctx, &mut nursery, line);
+        assert!(
+            labels(&ctx, &mut nursery)
+                .iter()
+                .any(|s| s.contains(notation))
+        );
+    }
+    click_label(&ctx, &mut nursery, "К селекции");
+    assert!(
+        labels(&ctx, &mut nursery)
+            .iter()
+            .any(|s| s == "Скрестить пару")
+    );
+    assert_eq!(nursery.experiments.blond.garden.pair, parents);
+    assert_eq!(nursery.experiments.blond.garden.brood, brood);
+}
+
+#[test]
+fn opening_a_new_experiment_persists_its_founders_before_the_first_cross() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = Nursery::open_in(Some(dir.path()));
+    let path = storage::file_in(dir.path(), ColorModel::Blond);
+    assert_eq!(
+        storage::load(&path, ColorModel::Blond).unwrap().stock,
+        first.experiments.blond.garden.stock
+    );
+    let founders = first.experiments.blond.garden.stock.clone();
+    drop(first);
+    assert_eq!(
+        Nursery::open_in(Some(dir.path())).experiments.blond.garden.stock,
+        founders
+    );
+}
+
+#[test]
+fn damaged_journal_is_preserved_when_the_session_breeds() {
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let path = storage::file_in(dir.path(), ColorModel::Blond);
+    std::fs::write(&path, b"damaged journal").unwrap();
+    let mut nursery = Nursery::open_in(Some(dir.path()));
+    choose_experiment(&ctx, &mut nursery, "Опыт blond");
+    click_label(&ctx, &mut nursery, "Скрестить пару");
+    assert_eq!(nursery.experiments.blond.garden.brood_count(), 1);
+    assert!(nursery.experiments.blond.message.contains("на один сеанс"));
+    assert_eq!(std::fs::read(&path).unwrap(), b"damaged journal");
+}
+
+#[test]
+fn switching_aquariums_preserves_an_in_memory_experiment_with_a_damaged_save() {
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let path = storage::file_in(dir.path(), ColorModel::Blond);
+    std::fs::write(&path, b"damaged journal").unwrap();
+    std::fs::write(
+        storage::file_in(dir.path(), ColorModel::Classic),
+        storage::LEGACY_SAMPLE,
+    )
+    .unwrap();
+    let mut nursery = Nursery::open_in(Some(dir.path()));
+    choose_experiment(&ctx, &mut nursery, "Опыт blond");
+    click_label(&ctx, &mut nursery, "Скрестить пару");
+    let brood = nursery.experiments.blond.garden.brood.clone();
+    choose_experiment(&ctx, &mut nursery, "Старый аквариум");
+    choose_experiment(&ctx, &mut nursery, "Опыт blond");
+    assert_eq!(nursery.experiments.blond.garden.brood, brood);
+    assert_eq!(std::fs::read(&path).unwrap(), b"damaged journal");
+}
+
+#[test]
+fn a_second_open_window_cannot_overwrite_the_first_windows_journal() {
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let mut first = Nursery::open_in(Some(dir.path()));
+    let mut second = Nursery::open_in(Some(dir.path()));
+    choose_experiment(&ctx, &mut first, "Опыт blond");
+    choose_experiment(&ctx, &mut second, "Опыт blond");
+    click_label(&ctx, &mut first, "Скрестить пару");
+    click_label(&ctx, &mut first, "Скрестить пару");
+    click_label(&ctx, &mut second, "Скрестить пару");
+    let path = storage::file_in(dir.path(), ColorModel::Blond);
+    assert_eq!(
+        storage::load(&path, ColorModel::Blond).unwrap().brood,
+        first.experiments.blond.garden.brood
+    );
+    assert!(
+        labels(&ctx, &mut second)
+            .iter()
+            .any(|s| s.contains("другом окне"))
+    );
+    drop(first);
+    drop(second);
+    let mut reopened = Nursery::open_in(Some(dir.path()));
+    choose_experiment(&ctx, &mut reopened, "Опыт blond");
+    click_label(&ctx, &mut reopened, "Скрестить пару");
+    assert_eq!(
+        storage::load(&path, ColorModel::Blond)
+            .unwrap()
+            .brood_count(),
+        3
+    );
+}
+
+#[test]
+fn read_only_session_can_open_a_v1_save_without_creating_a_blond_save() {
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let classic = storage::file_in(dir.path(), ColorModel::Classic);
+    std::fs::write(&classic, storage::LEGACY_SAMPLE).unwrap();
+    let _writer = storage::lock_directory(dir.path()).unwrap();
+    let mut nursery = Nursery::open_in(Some(dir.path()));
+    choose_experiment(&ctx, &mut nursery, "Старый аквариум");
+    click_label(&ctx, &mut nursery, "Скрестить пару");
+    assert_eq!(nursery.experiments.classic().garden.model, ColorModel::Classic);
+    choose_experiment(&ctx, &mut nursery, "Опыт blond");
+    choose_experiment(&ctx, &mut nursery, "Старый аквариум");
+    assert_eq!(nursery.experiments.classic().garden.brood_count(), 1);
+    assert_eq!(
+        std::fs::read_to_string(&classic).unwrap(),
+        storage::LEGACY_SAMPLE
+    );
+    assert!(!storage::file_in(dir.path(), ColorModel::Blond).exists());
+}
+
+#[test]
+fn selecting_two_light_fry_in_the_ui_records_a_true_breeding_pair_after_restart() {
+    use rand::{SeedableRng, rngs::StdRng};
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let path = storage::file_in(dir.path(), ColorModel::Blond);
+    let mut rng = StdRng::seed_from_u64(42);
+    let mut garden = Garden::blond(&mut rng);
+    let carrier = *garden
+        .stock
+        .iter()
+        .find(|f| f.sex == Sex::Sire && f.genes.color.dose() == 1)
+        .unwrap();
+    garden.select(&carrier);
+    let [daughter, son] = (0..64)
+        .find_map(|_| {
+            garden.spawn_brood(&mut rng);
+            let light = |sex| {
+                garden
+                    .brood
+                    .iter()
+                    .copied()
+                    .find(|f| f.sex == sex && garden.model.color(f.genes) == BodyColor::Blond)
+            };
+            Some([light(Sex::Dam)?, light(Sex::Sire)?])
+        })
+        .unwrap();
+    storage::save(&path, &garden).unwrap();
+    let mut nursery = Nursery::open_in(Some(dir.path()));
+    choose_experiment(&ctx, &mut nursery, "Опыт blond");
+    assert!(
+        labels(&ctx, &mut nursery)
+            .iter()
+            .any(|s| s == "Носительство подтверждено")
+    );
+    click_label(&ctx, &mut nursery, &daughter.name());
+    click_label(&ctx, &mut nursery, &son.name());
+    assert_eq!(nursery.experiments.blond.garden.pair, [daughter.id, son.id]);
+    assert_eq!(nursery.experiments.blond.journal.fixed_at, None);
+    click_label(&ctx, &mut nursery, "Скрестить пару");
+    drop(nursery);
+    let mut restored = Nursery::open_in(Some(dir.path()));
+    choose_experiment(&ctx, &mut restored, "Опыт blond");
+    let text = labels(&ctx, &mut restored);
+    assert!(text.iter().any(|s| s == "Линия со светлым фоном"));
+    assert!(text.iter().any(|s| s.contains("Светлый фон закреплён")));
+    assert!(text.iter().any(|s| s == "Серых 0  ·  Светлых 6"));
+    assert_eq!(
+        restored.experiments.blond.journal.fixed_at,
+        Some(garden.brood_count() + 1)
+    );
+}
+
+#[test]
+fn proof_links_to_the_actual_mother_even_when_the_sire_has_no_light_dam_test() {
+    use rand::{SeedableRng, rngs::StdRng};
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let mut rng = StdRng::seed_from_u64(27);
+    let mut garden = Garden::blond(&mut rng);
+    let founder = |dose| {
+        *garden
+            .stock
+            .iter()
+            .find(|f| f.sex == Sex::Sire && f.genes.color.dose() == dose)
+            .unwrap()
+    };
+    let (ordinary, carrier) = (founder(0), founder(1));
+    garden.select(&ordinary);
+    let daughter = (0..20)
+        .find_map(|_| {
+            garden.spawn_brood(&mut rng);
+            garden.brood.iter().copied().find(|f| f.sex == Sex::Dam)
+        })
+        .unwrap();
+    garden.select(&daughter);
+    garden.select(&carrier);
+    let proof = (0..40)
+        .find_map(|_| {
+            garden.spawn_brood(&mut rng);
+            garden
+                .brood
+                .iter()
+                .any(|f| garden.model.color(f.genes) == BodyColor::Blond)
+                .then(|| garden.brood_count())
+        })
+        .unwrap();
+    garden.spawn_brood(&mut rng);
+    storage::save(&storage::file_in(dir.path(), ColorModel::Blond), &garden).unwrap();
+    let mut nursery = Nursery::open_in(Some(dir.path()));
+    choose_experiment(&ctx, &mut nursery, "Опыт blond");
+    let text = labels(&ctx, &mut nursery);
+    assert!(
+        text.iter()
+            .any(|s| s == "Без аллеля blond по условию опыта")
+    );
+    assert!(
+        text.iter()
+            .any(|s| s == &format!("{} · со светлой самкой выводков пока нет", carrier.name()))
+    );
+    click_label(
+        &ctx,
+        &mut nursery,
+        &format!("Выводок №{proof} · мать {}", daughter.name()),
+    );
+    assert_eq!(nursery.experiments.blond.shown_brood + 1, proof);
+}
+
+#[test]
+fn journal_reopens_an_earlier_litter_and_uses_its_fry_for_a_new_cross() {
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let mut nursery = Nursery::open_in(Some(dir.path()));
+    choose_experiment(&ctx, &mut nursery, "Опыт blond");
+    let initial = labels(&ctx, &mut nursery);
+    assert!(
+        !initial
+            .iter()
+            .any(|s| s.contains('%') || s.contains("Носительство подтверждено"))
+    );
+    click_label(&ctx, &mut nursery, "Скрестить пару");
+    let first = nursery.experiments.blond.garden.brood.clone();
+    click_label(&ctx, &mut nursery, "Янтарь");
+    click_label(&ctx, &mut nursery, "Риф  ·  пок. 0");
+    click_label(&ctx, &mut nursery, "Скрестить пару");
+    assert_eq!(nursery.experiments.blond.garden.brood[0].parents, Some([1, 4]));
+    click_label(&ctx, &mut nursery, "Назад");
+    assert!(
+        labels(&ctx, &mut nursery)
+            .iter()
+            .any(|s| s.contains("Лагуна × Янтарь"))
+    );
+    click_label(&ctx, &mut nursery, &first[0].name());
+    click_label(&ctx, &mut nursery, "Скрестить пару");
+    drop(nursery);
+    let mut restored = Nursery::open_in(Some(dir.path()));
+    choose_experiment(&ctx, &mut restored, "Опыт blond");
+    assert_eq!(restored.experiments.blond.garden.brood_count(), 3);
+    assert!(
+        restored
+            .experiments.blond
+            .garden
+            .brood
+            .iter()
+            .all(|f| f.parents.unwrap().contains(&first[0].id))
+    );
+    click_label(&ctx, &mut restored, "Назад");
+    click_label(&ctx, &mut restored, "Далее");
+    assert!(
+        labels(&ctx, &mut restored)
+            .iter()
+            .any(|s| s.contains("3 / 3"))
+    );
+}
+
+#[test]
+fn existing_aquarium_is_accessible_and_does_not_change_when_playing_blond() {
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let classic = storage::file_in(dir.path(), ColorModel::Classic);
+    std::fs::write(&classic, storage::LEGACY_SAMPLE).unwrap();
+    let mut nursery = Nursery::open_in(Some(dir.path()));
+    choose_experiment(&ctx, &mut nursery, "Опыт blond");
+    click_label(&ctx, &mut nursery, "Скрестить пару");
+    let offspring = nursery.experiments.blond.garden.brood.clone();
+    assert_eq!(
+        std::fs::read_to_string(&classic).unwrap(),
+        storage::LEGACY_SAMPLE
+    );
+    choose_experiment(&ctx, &mut nursery, "Старый аквариум");
+    assert_eq!(nursery.experiments.classic().garden.model, ColorModel::Classic);
+    assert!(
+        labels(&ctx, &mut nursery)
+            .iter()
+            .any(|s| s == "Прогноз потомства")
+    );
+    click_label(&ctx, &mut nursery, "Скрестить пару");
+    choose_experiment(&ctx, &mut nursery, "Опыт blond");
+    assert_eq!(nursery.experiments.blond.garden.model, ColorModel::Blond);
+    assert_eq!(nursery.experiments.blond.garden.brood, offspring);
+}

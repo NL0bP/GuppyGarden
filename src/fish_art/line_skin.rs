@@ -1,0 +1,965 @@
+use super::{BroodAge, motion::body_section, skin, smooth, tail_root};
+use bevy_egui::egui::{Color32, ColorImage, Context, Id, TextureHandle, TextureOptions};
+use guppy_garden::{
+    Sex,
+    lineage::{
+        ALBINO, Appearance, BOLD_RAYS, CARPET, COBRA, DARK_RIM, DUMBO, ENDLER_PATCHES,
+        FIN_SPOTS, FINE_LACE, GOLD_PEDUNCLE, GRASS_STIPPLE, HALF_BLACK, KOI_CAP, LUTINO, MACULATUS,
+        GrassColour, MALINKA, METAL_HEAD, MOSAIC, PEARL, RED_FLANK, SHEER_BODY, SHEER_FINS, STREAKS, TIGER_BANDS, VAR, WILD_PATCHES,
+    },
+};
+use image::RgbaImage;
+use std::{
+    collections::VecDeque,
+    sync::{Arc, OnceLock},
+};
+
+pub(super) mod orange;
+mod grass;
+mod show_fins;
+use show_fins::{Finish, Veins};
+
+// Body UVs occupy the first two thirds. The additional strip carries the original
+// caudal photograph, so a ray can move without dragging the dorsal fin or peduncle.
+pub(super) const ATLAS_WIDTH: f32 = 1.5;
+// The dorsal membrane has its own strip below the body, so changing its base
+// length does not stretch the scales, eye or caudal attachment underneath.
+pub(super) const ATLAS_HEIGHT: f32 = 1.5;
+// Room for a full 120-fish brood at thumbnail resolution.
+const MAX_SKINS: usize = 128;
+const MAX_TEXELS: usize = 6 * 1024 * 1024;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Pigment {
+    grass: Option<GrassColour>,
+    sex: usize,
+    body: [u8; 3],
+    body_accent: Option<[u8; 3]>,
+    half_black_strength: u8,
+    fin: [u8; 3],
+    fin_accent: Option<[u8; 3]>,
+    dorsal: Option<[u8; 3]>,
+    marks: u32,
+    blond: bool,
+    small: bool,
+    age: BroodAge,
+}
+
+#[derive(Default, Clone)]
+struct Cache {
+    lru: VecDeque<(Pigment, Arc<TextureHandle>, usize)>,
+    texels: usize,
+}
+
+impl Cache {
+    fn get(&mut self, key: Pigment) -> Option<Arc<TextureHandle>> {
+        let index = self.lru.iter().position(|(k, _, _)| *k == key)?;
+        let entry = self.lru.remove(index)?;
+        let texture = entry.1.clone();
+        self.lru.push_back(entry);
+        Some(texture)
+    }
+
+    fn insert(&mut self, key: Pigment, texture: Arc<TextureHandle>, pixels: usize) {
+        self.texels += pixels;
+        self.lru.push_back((key, texture, pixels));
+        while self.lru.len() > MAX_SKINS || self.texels > MAX_TEXELS {
+            let (_, _, removed) = self.lru.pop_front().unwrap();
+            self.texels -= removed;
+        }
+    }
+}
+
+fn pigments(sex: Sex, look: Appearance, small: bool, age: BroodAge) -> Pigment {
+    let uncoloured = age.pigment() == 0.;
+    Pigment {
+        grass: look.grass.filter(|_| !uncoloured),
+        sex: sex.slot(),
+        body: if uncoloured { [165, 166, 151] } else { look.body },
+        body_accent: look.body_accent.filter(|_| !uncoloured),
+        half_black_strength: look.half_black_strength,
+        fin: if uncoloured { [205, 212, 192] } else { look.fin },
+        fin_accent: look.fin_accent.filter(|_| !uncoloured),
+        dorsal: look.dorsal.filter(|_| !uncoloured),
+        marks: if uncoloured { look.ornaments & (ALBINO | LUTINO) } else { look.ornaments },
+        blond: look.blond,
+        small,
+        age,
+    }
+}
+
+pub(super) fn texture_at_age(
+    ctx: &Context,
+    sex: Sex,
+    look: Appearance,
+    small: bool,
+    age: BroodAge,
+) -> Arc<TextureHandle> {
+    let key = pigments(sex, look, small, age);
+    let store = Id::new("guppy.line.skins");
+    if let Some(existing) = ctx.data_mut(|d| d.get_temp_mut_or_default::<Cache>(store).get(key)) {
+        return existing;
+    }
+    let source = template(sex, small);
+    let mut image = source.color(key);
+    super::fins::pack_pectoral(
+        &mut image, sex, source.width, source.height, if key.marks & DUMBO == 0 {
+            None
+        } else if key.marks & HALF_BLACK != 0 {
+            Some([22, 29, 44])
+        } else {
+            Some(key.body.map(|c| c / 2))
+        },
+    );
+    age.enlarge_eye(&mut image, sex, source.width, source.height);
+    let pixels = image.pixels.len();
+    let texture = Arc::new(ctx.load_texture("guppy lineage", image, TextureOptions::LINEAR));
+    ctx.data_mut(|d| {
+        let cache = d.get_temp_mut_or_default::<Cache>(store);
+        if let Some(existing) = cache.get(key) {
+            return existing;
+        }
+        cache.insert(key, texture.clone(), pixels);
+        texture
+    })
+}
+
+// These masks are independent of a fish's genes. Preparing them once per photograph
+// and resolution keeps trigonometry and anatomical measurements out of colour changes.
+#[derive(Default, Clone, Copy)]
+struct Texel {
+    grass_flank: grass::Flank,
+    source: [u8; 4],
+    body_alpha: u8,
+    tail_alpha: u8,
+    tone: u8,
+    body_accent: u8,
+    silver: u8,
+    shoulder: u8,
+    upper_flank: u8,
+    fin_tone: u8,
+    fin_accent: u8,
+    eye: u8,
+    dorsal_alpha: u8,
+    flank: u8,
+    pearl: u8,
+    half: u8,
+    gold: u8,
+    maculatus: u8,
+    carpet: u8,
+    var: u8,
+    malinka: u8,
+    streaks: u8,
+    flank_freckles: u8,
+    koi_cap: u8,
+    endler_black: u8,
+    endler_orange: u8,
+    metal_head: u8,
+    tiger_bands: u8,
+    dorsal_print: FinPrint,
+    tail_print: FinPrint,
+}
+
+#[derive(Default, Clone, Copy)]
+struct FinPrint {
+    veins: Veins,
+    lace: u8,
+    reticulation: u8,
+    spots: u8,
+    stipple: u8,
+    rays: u8,
+    rim: u8,
+    outer_rays: u8,
+    mosaic: u8,
+    radial_spots: u8,
+    accent_lobes: u8,
+    basal_patch: u8,
+    sparse_tail_spots: u8,
+    bands: u8,
+}
+
+impl FinPrint {
+    // The angle is measured from the fin's insertion. Spots elongate in
+    // the direction of the rays and the rim follows the photographed edge.
+    fn new(angle: f32, reach: f32, edge: f32, dorsal: bool) -> Self {
+        let bend = (reach * 8.5 + angle * 6.).sin() * 0.60;
+        let rays = (angle * 48. + bend + 0.44 * (reach * 18. - angle * 3.).sin()).cos();
+        let interruptions = smooth(-0.90, -0.26, (reach * 23. + angle * 6. + bend).cos());
+        let fork = smooth(0.55, 0.81, (angle * 81. - reach * 7. + bend).cos())
+            * smooth(0.12, 0.72, (angle * 18. + reach * 13.).sin());
+        let fine = 0.48 * smooth(0.08, 0.93, (angle * 96. + bend).cos());
+        let stipple = spots(reach * 14. + bend * 0.3, angle * 17.5, 0.32);
+        // Cells follow the rays and break into smaller islands toward the rim.
+        let lanes = angle * 9.6 + 0.39 * (reach * 10. + angle * 2.1).sin();
+        let mosaic = spots(reach * 5.3 + bend * 0.57, lanes, 0.53)
+            .max(0.72 * smooth(0.48, 0.89, reach) * spots(reach * 12.3, lanes * 1.7, 0.36));
+        let loops = pearl_seam(reach * 10.8 + 0.7 * bend, angle * 17.6 + 0.4 * (reach * 17.).sin());
+        let radial_spots = spots(reach * 5.9 + 0.22 * bend, angle * 10.8 + 0.19 * bend, 0.34);
+        let lobe = angle.abs() + 0.11 * (reach * 8. + angle).sin();
+        let accent_lobes = smooth(0.19, 0.43, lobe)
+            * (1. - smooth(0.83, 1.16, lobe))
+            * smooth(0.22, 0.54, reach) * (1. - smooth(0.86, 1.04, edge));
+        let sparse_tail_spots = if dorsal { 0. } else {
+            spots(reach * 3.45 + 0.28 * (angle * 4.3).sin(),
+                angle * 5.8 + 0.32 * (reach * 6.7).sin(), 0.26)
+        };
+        let spots = spots(reach * 5.2 + bend * 0.32, angle * 10.4 + reach * 0.7, 0.34);
+        let opened = smooth(0.025, 0.21, reach);
+        Self {
+            veins: Veins::sample(angle, reach, edge),
+            lace: byte(opened * fine.max(0.66 * stipple)),
+            reticulation: byte(opened * loops),
+            spots: byte(opened * spots),
+            stipple: grass::flecks(angle, reach, dorsal),
+            rays: byte(
+                opened
+                    * (smooth(0.16, 0.63, rays) * (0.22 + 0.78 * interruptions)).max(fork * 0.93),
+            ),
+            rim: byte(smooth(0.76, 0.97, edge)),
+            outer_rays: byte(smooth(0.16, 0.58, angle.abs()) * smooth(0.19, 0.63, reach)),
+            mosaic: byte(opened * mosaic),
+            radial_spots: byte(opened * radial_spots),
+            accent_lobes: byte(accent_lobes),
+            sparse_tail_spots: byte(sparse_tail_spots * opened),
+            basal_patch: byte(1. - smooth(0.75, 1.02,
+                ((reach - 0.35) / 0.24).powi(2) + ((angle + 0.12) / 0.43).powi(2))),
+            bands: byte(opened * smooth(0.05, 0.48, (reach * 22. + 2.7 * bend + (angle * 10.1).sin()).sin())),
+        }
+    }
+
+    fn apply(self, rgb: [u8; 3], ink: [u8; 3], marks: u32, strength: u8) -> [u8; 3] {
+        let mut rgb = rgb;
+        if marks & MOSAIC != 0 {
+            // Light catches the exposed ray between adjacent pigment islands.
+            let exposed = mix_channel(0, self.rays, 255 - self.mosaic);
+            rgb = mix(rgb, [234, 227, 215], mix_channel(0, exposed, 115));
+        }
+        if marks & FINE_LACE != 0 {
+            if marks & METAL_HEAD == 0 {
+                rgb = mix(rgb, [220, 233, 244], mix_channel(0, 255 - self.rim, 84));
+            }
+            let lace = if marks & METAL_HEAD != 0 { self.lace.saturating_mul(2) } else { self.lace };
+            rgb = mix(rgb, ink, mix_channel(0, lace, strength));
+        }
+        // On spotted rays the dark pigment occurs in short radial dashes.
+        // Preserve the clear web between them even where the two traits coincide.
+        let spotted_rays = marks & (BOLD_RAYS | FIN_SPOTS) == (BOLD_RAYS | FIN_SPOTS);
+        let (spots, rays) = if spotted_rays {
+            (self.radial_spots, 0)
+        } else {
+            (self.spots, self.rays)
+        };
+        let mut weight = 0;
+        for (motif, coverage) in [
+            (FIN_SPOTS, spots),
+            (GRASS_STIPPLE, self.stipple),
+            (BOLD_RAYS, rays),
+            (DARK_RIM, self.rim),
+            (COBRA, self.reticulation.max(self.stipple / 2)),
+            (MOSAIC, self.mosaic),
+            (TIGER_BANDS, self.bands),
+        ] {
+            if marks & motif != 0 {
+                weight = weight.max(coverage);
+            }
+        }
+        mix(rgb, ink, mix_channel(0, weight, strength))
+    }
+}
+
+struct Template {
+    width: usize,
+    height: usize,
+    samples: Vec<Texel>,
+}
+
+fn template(sex: Sex, small: bool) -> &'static Template {
+    static SMALL: [OnceLock<Template>; 2] = [const { OnceLock::new() }; 2];
+    static LARGE: [OnceLock<Template>; 2] = [const { OnceLock::new() }; 2];
+    if small {
+        SMALL[sex.slot()].get_or_init(|| Template::new(skin::reference(sex, true), sex))
+    } else {
+        LARGE[sex.slot()]
+            .get_or_init(|| Template::new(&skin::reduced(skin::reference(sex, false), 2), sex))
+    }
+}
+
+fn byte(unit: f32) -> u8 {
+    (unit.clamp(0., 1.) * 255.).round() as u8
+}
+
+// The leading and trailing edges in the two source photographs are translucent.
+// Their membership follows the photographed insertion, including its pale rays.
+pub(super) fn dorsal_base(sex: Sex, u: f32) -> f32 {
+    let anchors: &[(f32, f32)] = if sex == Sex::Sire {
+        &[
+            (0.29, 0.225),
+            (0.316, 0.263),
+            (0.345, 0.322),
+            (0.374, 0.373),
+            (0.405, 0.407),
+            (0.437, 0.407),
+            (0.50, 0.395),
+            (0.58, 0.367),
+            (0.67, 0.343),
+        ]
+    } else {
+        &[
+            (0.305, 0.333),
+            (0.33, 0.325),
+            (0.36, 0.307),
+            (0.39, 0.281),
+            (0.419, 0.249),
+            (0.453, 0.211),
+            (0.477, 0.178),
+            (0.495, 0.165),
+        ]
+    };
+    for w in anchors.windows(2) {
+        let [(x, y), (end, last)] = [w[0], w[1]];
+        if u <= end {
+            return y + (last - y) * ((u - x) / (end - x)).clamp(0., 1.);
+        }
+    }
+    anchors[anchors.len() - 1].1
+}
+
+fn mix_channel(a: u8, b: u8, amount: u8) -> u8 {
+    ((u32::from(a) * u32::from(255 - amount) + u32::from(b) * u32::from(amount) + 127) / 255) as u8
+}
+
+fn mix(a: [u8; 3], b: [u8; 3], amount: u8) -> [u8; 3] {
+    std::array::from_fn(|i| mix_channel(a[i], b[i], amount))
+}
+
+fn pigment_range([r, g, b]: [u8; 3]) -> (f32, f32) {
+    (f32::from(r.min(g).min(b)), f32::from(r.max(g).max(b)))
+}
+
+fn pigment_strength(rgb: [u8; 3]) -> f32 {
+    let (low, high) = pigment_range(rgb);
+    smooth(27., 82., high - low)
+}
+
+fn lit_pigment(rgb: [u8; 3], amount: f32) -> [u8; 3] {
+    let strength = pigment_strength(rgb) * amount;
+    if strength == 0. {
+        return rgb;
+    }
+    let (low, high) = pigment_range(rgb);
+    let floor = low * (1. - 0.76 * strength);
+    let peak = high + (255. - high) * 0.68 * strength;
+    rgb.map(|c| (floor + (f32::from(c) - low) / (high - low) * (peak - floor)).round() as u8)
+}
+
+fn pigment_ramp(base: [u8; 3], highlight: [u8; 3]) -> [[u8; 3]; 256] {
+    let shadow = base.map(|c| (u16::from(c) * 21 / 100 + 3) as u8);
+    std::array::from_fn(|i| {
+        if i < 143 {
+            mix(shadow, base, (i * 255 / 143) as u8)
+        } else {
+            let t = (i - 143) as f32 / 112.;
+            let light = t * (0.32 + 0.68 * t);
+            mix(base, highlight, byte(light * 0.93))
+        }
+    })
+}
+
+const WHITE_HIGHLIGHT: [u8; 3] = [248, 248, 240];
+
+fn lit_ramp(rgb: [u8; 3], amount: f32) -> [[u8; 3]; 256] {
+    let base = lit_pigment(rgb, amount);
+    let pigment = pigment_strength(rgb);
+    let highlight = mix(base, WHITE_HIGHLIGHT, byte(1. - 0.46 * pigment));
+    let ramp = pigment_ramp(base, highlight);
+    std::array::from_fn(|i| ramp[i + ((255 - i) as f32 * 0.13 * pigment).round() as usize])
+}
+
+fn jitter(x: i32, y: i32) -> f32 {
+    let n = (x as u32).wrapping_mul(0x9e3779b9) ^ (y as u32).wrapping_mul(0x85ebca6b);
+    let m = (n ^ (n >> 16)).wrapping_mul(0x7feb352d);
+    ((m ^ (m >> 15)) & 0xffff) as f32 / 65535.
+}
+
+fn spots(x: f32, y: f32, radius: f32) -> f32 {
+    let row = y.floor() as i32;
+    let x = x + if row & 1 == 0 { 0. } else { 0.5 };
+    let col = x.floor() as i32;
+    let dx = x.rem_euclid(1.) - (0.31 + 0.38 * jitter(col, row));
+    let dy = y.rem_euclid(1.) - (0.31 + 0.38 * jitter(col + 41, row));
+    let radius = radius * (0.73 + 0.50 * jitter(col, row + 21));
+    1. - smooth(radius * 0.64, radius, (dx * dx + dy * dy).sqrt())
+}
+
+fn pearl_seam(x: f32, y: f32) -> f32 {
+    let (col, row) = (x.floor() as i32, y.floor() as i32);
+    let (mut closest, mut second) = (8_f32, 8_f32);
+    for cy in row - 1..=row + 1 {
+        for cx in col - 1..=col + 1 {
+            let dx = cx as f32 + 0.16 + 0.68 * jitter(cx, cy) - x;
+            let dy = cy as f32 + 0.16 + 0.68 * jitter(cx + 71, cy) - y;
+            let d = dx * dx + dy * dy;
+            if d < closest {
+                second = closest;
+                closest = d
+            } else {
+                second = second.min(d)
+            }
+        }
+    }
+    1. - smooth(0.035, 0.32, second.sqrt() - closest.sqrt())
+}
+
+impl Template {
+    fn new(photo: &RgbaImage, sex: Sex) -> Self {
+        let width = photo.width() as usize;
+        let height = photo.height() as usize;
+        let root = tail_root(sex);
+        let male = sex == Sex::Sire;
+        let (eye_u, eye_v, iris) = if male {
+            (0.926, 0.477, 0.024)
+        } else {
+            (0.916, 0.453, 0.030)
+        };
+        let aspect = height as f32 / width as f32;
+        let left_edge: Vec<_> = (0..photo.height())
+            .map(|y| {
+                let left = (0..(root * width as f32) as u32)
+                    .find(|&x| photo.get_pixel(x, y).0[3] >= 150)
+                    .unwrap_or(0);
+                left as f32 / width as f32
+            })
+            .collect();
+        let vertical_edges: Vec<_> = (0..photo.width())
+            .map(|x| {
+                let top = (0..photo.height())
+                    .find(|&y| photo.get_pixel(x, y).0[3] >= 150)
+                    .unwrap_or(0);
+                let bottom = (0..photo.height())
+                    .rfind(|&y| photo.get_pixel(x, y).0[3] >= 150)
+                    .unwrap_or(photo.height());
+                (top as f32 / height as f32, bottom as f32 / height as f32)
+            })
+            .collect();
+        let mut samples = Vec::with_capacity(width * height);
+        for (x, y, pixel) in photo.enumerate_pixels() {
+            let [r, g, b, a] = pixel.0;
+            if a == 0 {
+                samples.push(Texel::default());
+                continue;
+            }
+            let u = (x as f32 + 0.5) / width as f32;
+            let v = (y as f32 + 0.5) / height as f32;
+            let (top, bottom) = body_section(sex, u);
+            let along = (u - root) / (1. - root);
+            let across = (v - top) / (bottom - top).max(0.01);
+            let dye = ((r as f32 - g.max(b) as f32) / (r as f32).max(1.)).max(0.);
+            // The diagonal in the male's photograph is where the caudal overlaps the dorsal.
+            let dorsal_seam = if male {
+                0.287 + (v - 0.20).max(0.) * 0.49
+            } else {
+                0.304
+            };
+            let dorsal = smooth(dorsal_seam, dorsal_seam + 0.013, u)
+                * (1.
+                    - smooth(
+                        if male { 0.66 } else { 0.475 },
+                        if male { 0.69 } else { 0.50 },
+                        u,
+                    ))
+                * (1. - smooth(top - 0.008, top + 0.012, v))
+                * smooth(0.15, 0.40, dye);
+            let body_alpha = smooth(root - 0.017, root - 0.005, u);
+            let (start, end) = if male { (0.307, 0.674) } else { (0.307, 0.497) };
+            let insertion = dorsal_base(sex, u);
+            let in_dorsal = smooth(start - 0.003, start, u)
+                * (1. - smooth(end, end + 0.006, u))
+                * (1. - smooth(insertion - 0.001, insertion + 0.009, v));
+            let flank = smooth(-0.005, 0.035, along)
+                * (1. - smooth(0.68, 0.77, along))
+                * smooth(0.01, 0.105, across)
+                * (1. - smooth(0.86, 0.98, across));
+            let half = (1. - smooth(0.43 + 0.05 * across, 0.52 + 0.05 * across, along))
+                * (1. - dorsal)
+                * smooth(-0.035, 0.04, across)
+                * (1. - smooth(0.94, 1.04, across));
+            let stem = ((along - 0.055) / 0.18).powi(2) + ((across - 0.47) / 0.57).powi(2);
+            let gold =
+                (1. - smooth(0.10, 1.18, stem)) * smooth(-0.026, 0.045, along) * (1. - dorsal);
+            let dx = u - eye_u;
+            let dy = (v - eye_v) * aspect;
+            let eye = 1. - smooth(iris, iris * 1.62, (dx * dx + dy * dy).sqrt());
+            let patch = |cx: f32, cy: f32, rx: f32, ry: f32| {
+                let distance = ((along - cx) / rx).powi(2) + ((across - cy) / ry).powi(2);
+                1. - smooth(0.52, 1., distance)
+            };
+            let mut t = Texel {
+                grass_flank: grass::Flank::sample(along, across, (0.5 * (r as f32 + g as f32)) as u8),
+                source: pixel.0,
+                body_alpha: byte(body_alpha * (1. - in_dorsal) * a as f32 / 255.),
+                dorsal_alpha: byte(in_dorsal * a as f32 / 255.),
+                tone: (0.26 * r as f32 + 0.56 * g as f32 + 0.18 * b as f32) as u8,
+                // Red source membranes are brightest along their photographic rays.
+                // Centre this narrower tonal range on the sloping part of the dye ramp.
+                fin_tone: ((0.72 * r as f32 + 0.19 * g as f32 + 0.09 * b as f32
+                    - if male { 135. } else { 153. })
+                    * 1.66
+                    + 126.)
+                    .clamp(0., 255.) as u8,
+                eye: byte(eye),
+                shoulder: byte(patch(0.62, 0.34, 0.21, 0.36)),
+                upper_flank: byte(smooth(0.01, 0.18, across) * (1. - smooth(0.32, 0.62, across))
+                    * smooth(-0.02, 0.09, along) * (1. - smooth(0.87, 0.96, along))),
+                silver: byte(smooth(0.48, 0.86, across) * smooth(0.14, 0.55, along)
+                    * (1. - smooth(0.96, 1.10, across))),
+                flank: byte(flank),
+                body_accent: byte(
+                    smooth(0.09, 0.26, along)
+                        * (1. - smooth(0.60, 0.81, along))
+                        * smooth(0.03, 0.19, across)
+                        * (1. - smooth(0.58, 0.93, across)),
+                ),
+                half: byte(half),
+                gold: byte(gold),
+                koi_cap: byte(patch(0.91, 0.18, 0.21, 0.56) * (1. - dorsal)),
+                endler_black: if male {
+                    byte(patch(0.60, 0.50, 0.16, 0.27).max(patch(0.15, 0.50, 0.11, 0.23)) * flank)
+                } else { 0 },
+                endler_orange: if male {
+                    byte(patch(0.76, 0.45, 0.15, 0.24).max(patch(0.40, 0.58, 0.19, 0.26)) * flank)
+                } else { 0 },
+                metal_head: byte(smooth(0.37, 0.54, along) * patch(0.83, 0.36, 0.38, 0.54)),
+                tiger_bands: byte(flank * smooth(0.18, 0.57, (along * 40. + (across * 5.).sin()).cos())
+                    * (1. - smooth(0.40, 0.68, along))),
+                ..Default::default()
+            };
+            if flank > 0. {
+                let nx = along * 23. + 0.38 * (across * 8.2 + along * 6.4).sin();
+                let ny = (v - 0.5) * aspect * 55. + 0.39 * (along * 17. - across * 2.).sin();
+                let light = smooth(0.01, 0.40, across)
+                    * (1. - smooth(0.59, 0.96, across))
+                    * (0.77 + 0.23 * (along * 16. + 2.7 * across).sin());
+                t.flank = byte(flank * light * if male { 1. } else { 0.70 });
+                t.pearl = byte(f32::from(t.flank) / 255. * pearl_seam(nx, ny));
+                t.flank_freckles = byte(
+                    flank
+                        * (1. - smooth(0.34, 0.56, along))
+                        * spots(nx * 1.15 + 0.38 * (across * 17.).sin(), ny * 1.2, 0.38),
+                );
+            }
+            if t.dorsal_alpha > 0 {
+                let span = end - start;
+                let back = (end - u).max(0.001);
+                let rise = (insertion - v).max(0.) * aspect;
+                let reach = back.hypot(rise) / span;
+                let edge = (insertion - v) / (insertion - vertical_edges[x as usize].0).max(0.012);
+                t.dorsal_print = FinPrint::new(rise.atan2(back), reach, edge, true);
+            }
+            if dorsal > 0. {
+                let (cx, cy, rx, ry) = if male {
+                    (0.489, 0.282, 0.044, 0.055)
+                } else {
+                    (0.382, 0.162, 0.034, 0.069)
+                };
+                let d = ((u - cx) / rx).powi(2) + ((v - cy) / ry + 0.19 * (u - cx) / rx).powi(2);
+                t.maculatus = byte(dorsal * (1. - smooth(0.48, 1., d)));
+            }
+            if u < root + 0.014 {
+                let reach = (root - u) / root;
+                let ray = (v - if male { 0.50 } else { 0.535 }) / (0.14 + 0.42 * reach.max(0.));
+                let membrane = if male { 0.72 } else { 0.48 }
+                    + f32::from(t.fin_tone) / 255. * 0.25
+                    + 0.12 * (1. - smooth(0.02, 0.78, reach));
+                t.tail_alpha = byte(a as f32 / 255. * membrane.min(1.));
+                let back = (root - u).max(0.001);
+                let center = if male { 0.501 } else { 0.539 };
+                let offset = (v - center) * aspect;
+                let (top, bottom) = vertical_edges[x as usize];
+                let side = if v < center {
+                    center - top
+                } else {
+                    bottom - center
+                };
+                let edge = (back / (root - left_edge[y as usize]).max(0.025))
+                    .max((v - center).abs() / side.max(0.025));
+                t.tail_print = FinPrint::new(offset.atan2(back), back.hypot(offset) / root, edge, false);
+                let boundary = 0.50 + 0.11 * (ray * 7.8).sin() + 0.04 * (ray * 16.3).sin();
+                t.fin_accent = byte(smooth(boundary - 0.06, boundary + 0.07, reach));
+                let carpet = spots(
+                    reach * 11. + 0.3 * (ray * 8.).sin(),
+                    ray * 5.2 + 0.4 * (reach * 12.).sin(),
+                    0.43,
+                );
+                t.carpet = byte(carpet);
+                let marble = (ray * 12.6 + reach * 5.8 + 2.9 * (reach * 8. + ray * 2.4).sin())
+                    .sin()
+                    + 0.48 * (reach * 22.5 - ray * 8.1).cos();
+                t.var = byte(smooth(0.03, 0.42, marble));
+                t.malinka = byte(spots(reach * 6.4 + 0.4 * (ray * 4.).sin(), ray * 3.8, 0.24));
+                t.streaks = byte(spots(
+                    reach * 3.6 + 0.7 * (ray * 3.1).sin(),
+                    ray * 8.2 + reach * 2.,
+                    0.38,
+                ));
+            }
+            samples.push(t);
+        }
+        Self {
+            width,
+            height,
+            samples,
+        }
+    }
+
+    fn color(&self, dye: Pigment) -> ColorImage {
+        let width = self.width + self.width / 2;
+        let mut image =
+            ColorImage::filled([width, self.height + self.height / 2], Color32::TRANSPARENT);
+        let (main, dorsal) = image.pixels.split_at_mut(width * self.height);
+        let female = dye.sex == Sex::Dam.slot();
+        let albino = dye.marks & ALBINO != 0;
+        let finish = if albino || dye.grass.is_some() {
+            Finish::Plain
+        } else {
+            Finish::select(dye.marks, dye.fin)
+        };
+        let dorsal_finish = match (finish, dye.dorsal) {
+            (Finish::Scarlet, Some([r, _, b])) if b > r => Finish::Plain,
+            (Finish::Cobalt, Some([r, _, b])) if r > b => Finish::Plain,
+            _ => finish,
+        };
+        let warm_dorsal = dye.dorsal.is_some_and(|[r, _, b]| r > b);
+        let lutino = dye.marks & LUTINO != 0;
+        let koi = dye.marks & KOI_CAP != 0;
+        let cobra = dye.marks & COBRA != 0;
+        let endler = dye.marks & ENDLER_PATCHES != 0 && !female;
+        let wild = dye.marks & WILD_PATCHES != 0 && !female;
+        let unlit_body = if dye.blond && !albino {
+            mix(dye.body, [251, 232, 166], 32)
+        } else {
+            dye.body
+        };
+        let body = lit_ramp(unlit_body, if female { 0.50 } else { 0.70 });
+        let amber = byte(smooth(20., 75., f32::from(unlit_body[0].saturating_sub(unlit_body[1])))
+            * smooth(20., 70., f32::from(unlit_body[1].saturating_sub(unlit_body[2]))));
+        let silver_flank = pigment_ramp([168, 168, 153], WHITE_HIGHLIGHT);
+        let body_accent = dye
+            .body_accent
+            .map(|rgb| lit_ramp(rgb, if female { 0.81 } else { 0.99 }));
+        let fin_strength = if female { 0.84 } else { 1. };
+        let fin_ramp = |rgb: [u8; 3]| {
+            let low = *rgb.iter().min().unwrap();
+            if dye.grass.is_some() {
+                let ramp = pigment_ramp(rgb, [228, 229, 237]);
+                // Light passes through the web between rays. Reserve the dark
+                // values for pigment cells rather than shading the whole fin.
+                std::array::from_fn(|i| ramp[52 + i * 203 / 255])
+            } else if albino && rgb[2] > rgb[0] {
+                // The tissues of the sky-blue and pink albinos show through their rays.
+                pigment_ramp(mix(rgb, [197, 193, 202], 72), [238, 235, 241])
+            } else if low > 183 {
+                // A milk-white membrane scatters light even between the fin rays.
+                let ramp = lit_ramp(rgb, fin_strength);
+                let lift = smooth(183., 240., f32::from(low));
+                std::array::from_fn(|i| ramp[i + ((255 - i) as f32 * 0.35 * lift) as usize])
+            } else {
+                lit_ramp(rgb, fin_strength)
+            }
+        };
+        let fin = fin_ramp(dye.fin);
+        let dorsal_dye = dye.dorsal.map(fin_ramp);
+        let dorsal_ramp = dorsal_dye.as_ref().unwrap_or(&fin);
+        let patterned = dye.marks
+            & (FINE_LACE | FIN_SPOTS | GRASS_STIPPLE | BOLD_RAYS | DARK_RIM | COBRA | MOSAIC | TIGER_BANDS)
+            != 0;
+        let print_strength = if female { 169 } else { 233 };
+        let eagle_rays = dye.marks & (BOLD_RAYS | DARK_RIM) == (BOLD_RAYS | DARK_RIM);
+        let fin_opacity = if dye.marks & SHEER_FINS != 0 {
+            139
+        } else if dye.grass.is_some() {
+            if female { 182 } else { 213 }
+        } else {
+            255
+        };
+        let ink = |[r, g, b]: [u8; 3]| {
+            if dye.marks & FIN_SPOTS != 0 && r.max(g).max(b) < 107 {
+                return [194, 197, 223];
+            }
+            if albino && dye.marks & MOSAIC != 0 { [217, 76, 45] } else if albino { [156, 103, 71] } else { [r / 10 + 5, g / 10 + 7, b / 7 + 11] }
+        };
+        let spotted_rays = dye.marks & (BOLD_RAYS | FIN_SPOTS) == (BOLD_RAYS | FIN_SPOTS);
+        let tail_ink = ink(dye.fin);
+        let dorsal_ink = ink(dye.dorsal.unwrap_or(dye.fin));
+        let accent = dye.fin_accent.map(|rgb| lit_ramp(rgb, fin_strength));
+        let pale_patch = dye.marks & HALF_BLACK != 0
+            && dye.fin.into_iter().max().unwrap() < 100
+            && dye.fin_accent.is_some_and(|color| color.into_iter().all(|c| c > 170));
+        let strength = pigment_strength(dye.fin).max(dye.fin_accent.map_or(0., pigment_strength));
+        let membrane_colour = byte(strength * if female { 0.49 } else { 0.78 });
+        let warm = dye.body[0].saturating_sub(dye.body[2]);
+        let luster = pigment_ramp(
+            mix([205, 198, 154], [243, 226, 166], warm.saturating_mul(3)),
+            WHITE_HIGHLIGHT,
+        );
+        let gold = pigment_ramp([238, 174, 48], WHITE_HIGHLIGHT);
+        let pale_pearl = dye.marks & GOLD_PEDUNCLE != 0;
+        let photographic_tint = byte(0.10 * (1. - 0.56 * pigment_strength(unlit_body)));
+        let growth = byte(dye.age.pigment());
+        let fry_flank = if albino {
+            [190, 166, 156]
+        } else if dye.blond {
+            [179, 167, 129]
+        } else {
+            [125, 135, 127]
+        };
+        let fry_body = |tone| mix(fry_flank, [228, 231, 212], tone);
+        let fry_fin = |tone| mix([138, 156, 148], [218, 227, 211], tone);
+        // Both atlas pieces approach the same tissue opacity at the peduncle.
+        // The free caudal membrane transmits more light than the head and trunk.
+        let young_columns: Vec<_> = if growth == 255 {
+            Vec::new()
+        } else {
+            let root = tail_root(if female { Sex::Dam } else { Sex::Sire });
+            (0..self.width).map(|x| {
+                let u = (x as f32 + 0.5) / self.width as f32;
+                let along = (u - root) / (1. - root);
+                let stem = smooth(0.34, 0.87, u / root);
+                let tissue = 0.41 + 0.19 * smooth(0., 0.43, along) + 0.16 * smooth(0.65, 0.85, along);
+                (byte(tissue), byte(0.19 + 0.24 * stem), byte(stem))
+            }).collect()
+        };
+        for (y, row) in self.samples.chunks_exact(self.width).enumerate() {
+            let target = &mut main[y * width..(y + 1) * width];
+            for (x, t) in row.iter().enumerate() {
+                if t.body_alpha > 0 {
+                    let natural = [t.source[0], t.source[1], t.source[2]];
+                    let tone = t.tone as usize;
+                    let mut rgb = mix(body[tone], natural, photographic_tint);
+                    if cobra && finish != Finish::Snakeskin {
+                        // Structural colour catches the light on the flank. The cheek,
+                        // belly and scales between the markings remain pale.
+                        rgb = mix(silver_flank[tone], rgb, 55 + t.flank / 2);
+                    }
+                    if let Some(accent) = &body_accent {
+                        rgb = mix(rgb, accent[tone], t.body_accent);
+                    }
+                    let silver = mix([t.tone; 3], [229, 231, 223], 95);
+                    let silver = mix(silver, mix([195, 112, 54], [255, 210, 140], t.tone), amber);
+                    rgb = mix(rgb, silver, mix_channel(0, t.silver, unlit_body[0].max(unlit_body[2])));
+                    if amber > 0 {
+                        let highlight = mix([213, 125, 31], [255, 201, 69], t.tone);
+                        rgb = mix(rgb, highlight, mix_channel(0, t.upper_flank.max(t.shoulder), amber));
+                    }
+                    if let Some(form) = dye.grass {
+                        rgb = t.grass_flank.paint(rgb, t.tone, form, female, albino);
+                    }
+                    if dye.marks & HALF_BLACK != 0 {
+                        rgb = mix(
+                            rgb,
+                            [11 + t.tone / 9, 15 + t.tone / 7, 22 + t.tone / 5],
+                            mix_channel(0, t.half, dye.half_black_strength),
+                        );
+                    }
+                    if dye.marks & PEARL != 0 {
+                        let shadow = if pale_pearl || finish == Finish::Golden {
+                            25
+                        } else {
+                            153 - u16::from(warm.min(120))
+                        };
+                        rgb = mix(rgb, [29, 33, 28], (u16::from(t.flank) * shadow / 255) as u8);
+                        let gleam = if pale_pearl { 85 } else { 164 };
+                        rgb = mix(
+                            rgb,
+                            luster[t.tone as usize],
+                            (u16::from(t.pearl) * gleam / 255) as u8,
+                        );
+                    }
+                    if finish == Finish::Scarlet {
+                        let wine = mix([64, 36, 49], [160, 93, 73], t.tone);
+                        rgb = mix(rgb, wine, mix_channel(0, t.upper_flank, print_strength / 2));
+                    } else if finish == Finish::Turquoise || finish == Finish::Zebra {
+                        let blue = mix([20, 29, 51], [59, 97, 144], t.tone);
+                        rgb = mix(rgb, blue, mix_channel(0, t.shoulder, print_strength));
+                    }
+                    if dye.marks & GOLD_PEDUNCLE != 0 {
+                        rgb = mix(rgb, gold[t.tone as usize], t.gold);
+                    }
+                    if dye.marks & COBRA != 0 {
+                        let cobra_ink = if albino { [177, 121, 79] } else { [20, 54, 40] };
+                        let colour = mix(cobra_ink, fin[tone], if albino { 127 } else { 52 });
+                        rgb = mix(rgb, colour, mix_channel(0, t.pearl, print_strength));
+                    }
+                    if finish == Finish::Snakeskin {
+                        rgb = mix(rgb, [66, 42, 37], mix_channel(0, t.tiger_bands, print_strength));
+                    }
+                    if dye.marks & (FINE_LACE | BOLD_RAYS | FIN_SPOTS) != 0 {
+                        let scale_light = match finish {
+                            Finish::Cobalt => Some(([57, 77, 122], [166, 194, 216])),
+                            Finish::Turquoise => Some(([29, 54, 74], [75, 208, 181])),
+                            Finish::Zebra => Some(([41, 63, 76], [100, 188, 181])),
+                            Finish::BlueLace => Some(([30, 49, 91], [138, 183, 224])),
+                            _ => None,
+                        };
+                        if let Some((shadow, light)) = scale_light {
+                            let reflection = mix(shadow, light, t.tone);
+                            rgb = mix(rgb, reflection, mix_channel(0, t.flank, print_strength));
+                            rgb = mix(rgb, light, mix_channel(0, t.pearl, print_strength));
+                        }
+                        if finish != Finish::Golden {
+                            let (scales, coverage) = if spotted_rays {
+                                // Most scales stay dark; only bright facets catch the light.
+                                (mix(rgb, [174, 220, 204], t.tone), print_strength / 2)
+                            } else {
+                                (tail_ink, print_strength)
+                            };
+                            rgb = mix(rgb, scales, mix_channel(0, t.flank_freckles, coverage));
+                        }
+                    }
+                    if koi {
+                        let strength = mix_channel(0, t.koi_cap, if female { 207 } else { 246 });
+                        rgb = mix(rgb, [249, 76 + t.tone / 3, 23 + t.tone / 6], strength);
+                    }
+                    if dye.marks & METAL_HEAD != 0 {
+                        let shine = t.tone / 2;
+                        rgb = mix(rgb, [87 + shine, 105 + shine, 137u8.saturating_add(shine)], if spotted_rays { t.metal_head / 3 } else { t.metal_head });
+                    }
+                    if dye.marks & TIGER_BANDS != 0 {
+                        rgb = mix(rgb, [21, 55, 91], mix_channel(0, t.tiger_bands, print_strength));
+                    }
+                    if endler || wild {
+                        let spot = if albino { [169, 91, 89] } else { [15, 28, 25] };
+                        rgb = mix(rgb, spot, t.endler_black);
+                        rgb = mix(rgb, [255, 76 + t.tone / 4, 19], t.endler_orange);
+                    }
+                    let mut alpha = t.body_alpha;
+                    if dye.marks & RED_FLANK != 0 {
+                        rgb = mix(rgb, [248, 66 + t.tone / 4, 35], t.body_accent.max(t.endler_orange));
+                    }
+                    if dye.marks & SHEER_BODY != 0 {
+                        // Light passes through the flank most clearly behind the abdomen.
+                        // Retain the reflective scales, eye and coloured head markings.
+                        let clear = t.flank.max(t.half).saturating_sub(t.pearl / 2);
+                        let protected = if koi { t.eye.max(t.koi_cap) } else { t.eye };
+                        alpha = mix_channel(alpha, alpha / 2, clear.saturating_sub(protected));
+                    }
+                    if let Some(&(tissue, _, _)) = young_columns.get(x) {
+                        rgb = mix(fry_body(t.tone), rgb, growth);
+                        let opacity = mix_channel(tissue, 255, t.eye.max(growth));
+                        alpha = mix_channel(0, alpha, opacity);
+                    }
+                    let eye = if albino || lutino {
+                        let light = natural.into_iter().max().unwrap();
+                        if albino { mix([163, 25, 58], [255, 233, 224], light) }
+                        else { mix([86, 15, 28], [231, 179, 164], light) }
+                    } else {
+                        natural
+                    };
+                    let [r, g, b] = mix(rgb, eye, t.eye);
+                    target[x] = Color32::from_rgba_unmultiplied(r, g, b, alpha);
+                }
+                if t.dorsal_alpha > 0 {
+                    let mut rgb = dorsal_ramp[t.fin_tone as usize];
+                    rgb = t.dorsal_print.veins.paint(dorsal_finish, rgb, t.fin_tone, warm_dorsal, female);
+                    if dye.grass == Some(GrassColour::Red) {
+                        rgb = mix(rgb, [148, 152, 165], t.dorsal_print.rim / 2);
+                    }
+                    if patterned {
+                        rgb = t
+                            .dorsal_print
+                            .apply(rgb, dorsal_ink, dorsal_finish.remaining_marks(dye.marks), print_strength);
+                    }
+                    if dye.marks & MACULATUS != 0 {
+                        rgb = mix(rgb, [8, 13, 20], t.maculatus);
+                    }
+                    let alpha = mix_channel(0, t.dorsal_alpha, fin_opacity);
+                    let [r, g, b] = if growth == 255 { rgb } else { mix(fry_fin(t.fin_tone), rgb, growth) };
+                    dorsal[y * width + x] =
+                        Color32::from_rgba_unmultiplied(r, g, b, mix_channel(t.dorsal_alpha / 2, alpha, growth));
+                }
+                if t.tail_alpha > 0 {
+                    let mut rgb = fin[t.fin_tone as usize];
+                    if eagle_rays {
+                        rgb = mix(rgb, [175, 178, 187], 75 + t.tail_print.rim / 4);
+                    }
+                    if dye.grass == Some(GrassColour::Red) {
+                        rgb = mix(rgb, [148, 152, 165], t.tail_print.rim / 2);
+                    }
+                    if let Some(accent) = &accent {
+                        let coverage = if pale_patch {
+                            t.tail_print.basal_patch
+                        } else if spotted_rays {
+                            // The colour sits either side of the fan, leaving a cool tip.
+                            t.tail_print.accent_lobes
+                        } else {
+                            t.fin_accent
+                        };
+                        rgb = mix(rgb, accent[t.fin_tone as usize], coverage);
+                    }
+                    rgb = t.tail_print.veins.paint(finish, rgb, t.fin_tone, false, female);
+                    let scale = |weight: u8, max: u16| (u16::from(weight) * max / 255) as u8;
+                    let dark = if albino {
+                        [170 + t.fin_tone / 8, 100 + t.fin_tone / 6, 95 + t.fin_tone / 7]
+                    } else {
+                        [9 + t.fin_tone / 12, 17 + t.fin_tone / 13, 23 + t.fin_tone / 10]
+                    };
+                    if dye.marks & CARPET != 0 {
+                        rgb = mix(rgb, dark, scale(t.carpet, if female { 180 } else { 235 }));
+                    }
+                    if dye.marks & VAR != 0 {
+                        rgb = mix(rgb, dark, scale(t.var, if female { 153 } else { 208 }));
+                    }
+                    if dye.marks & STREAKS != 0 {
+                        rgb = mix(
+                            rgb,
+                            [
+                                106 + t.fin_tone / 4,
+                                23 + t.fin_tone / 9,
+                                38 + t.fin_tone / 12,
+                            ],
+                            t.streaks,
+                        );
+                    }
+                    if dye.marks & MALINKA != 0 {
+                        rgb = mix(
+                            rgb,
+                            [
+                                201 + t.fin_tone / 5,
+                                25 + t.fin_tone / 9,
+                                76 + t.fin_tone / 8,
+                            ],
+                            t.malinka,
+                        );
+                    }
+                    if patterned {
+                        rgb = t.tail_print.apply(rgb, tail_ink, finish.remaining_marks(dye.marks), print_strength);
+                    }
+                    if dye.marks & guppy_garden::lineage::SPARSE_TAIL_SPOTS != 0 {
+                        rgb = mix(rgb, [41, 31, 37], mix_channel(0, t.tail_print.sparse_tail_spots, print_strength));
+                    }
+                    if endler {
+                        rgb = mix(rgb, [247, 94 + t.fin_tone / 5, 29], t.tail_print.outer_rays);
+                    }
+                    if wild {
+                        rgb = mix(rgb, [229, 163 + t.fin_tone / 7, 39], t.tail_print.outer_rays / 2);
+                    }
+                    let opacity = mix_channel(t.tail_alpha, t.source[3], membrane_colour);
+                    let mut alpha = mix_channel(0, opacity, fin_opacity);
+                    if dye.marks & GRASS_STIPPLE != 0 {
+                        alpha = mix_channel(alpha, t.source[3], t.tail_print.stipple);
+                    }
+                    if eagle_rays {
+                        alpha = mix_channel(alpha / 2, alpha, t.tail_print.rays.max(t.tail_print.rim));
+                    }
+                    if let Some(&(_, membrane, stem)) = young_columns.get(x) {
+                        let quiet = mix(fry_fin(t.fin_tone), fry_body(t.fin_tone), stem);
+                        rgb = mix(quiet, rgb, growth);
+                        alpha = mix_channel(mix_channel(0, t.source[3], membrane), alpha, growth);
+                    }
+                    let [r, g, b] = rgb;
+                    target[self.width + x] = Color32::from_rgba_unmultiplied(r, g, b, alpha);
+                }
+            }
+        }
+        image
+    }
+}

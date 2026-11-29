@@ -1,0 +1,375 @@
+use super::*;
+use crate::Sex::{Dam, Sire};
+use rand::{SeedableRng, rngs::StdRng};
+
+#[test]
+fn khoo_allele_notation_and_recombination_parameter_follow_the_paternal_chromosome() {
+    let mut rng = StdRng::seed_from_u64(431);
+    for (mother, father, x_allele, y_allele) in [
+        (Strain::Variegated, Strain::Wild, "X(Var,", "Y(Var⁺,"),
+        (Strain::Wild, Strain::Variegated, "X(Var⁺,", "Y(Var,"),
+    ] {
+        let dam = Genome::founder(mother, Dam);
+        let sire = Genome::founder(father, Sire);
+        let daughter = Genome::offspring(dam, sire, Dam, &mut rng);
+        let son = Genome::offspring(dam, sire, Sire, &mut rng);
+        let formula = son.genotype_description(Sire);
+        assert!(
+            formula.contains(x_allele) && formula.contains(y_allele),
+            "{formula}"
+        );
+        let f1 = forecast(dam, sire);
+        assert!(
+            f1.iter()
+                .any(|r| r.contains("дочери 100%") && r.contains("сыновья 100%"))
+        );
+        let f2 = forecast(daughter, son);
+        assert!(f2.iter().any(|r| r.contains("1,9%") && r.contains("Var")));
+    }
+}
+
+#[test]
+fn a_hidden_carrier_can_look_identical_but_cannot_be_invented_in_a_saved_pedigree() {
+    let mut rng = StdRng::seed_from_u64(1947);
+    let mother = Genome::founder(Strain::Wild, Dam);
+    let father = Genome::founder(Strain::Wild, Sire);
+    let son = Genome::offspring(mother, father, Sire, &mut rng);
+    let forged = son.with_blond_locus(Locus(0, 1));
+    assert_eq!(forged.appearance(Sire), son.appearance(Sire));
+    assert!(!forged.possible_child(mother, father, Sire));
+    assert!(!son.with_blond_locus(Locus(0, 4)).valid());
+    let blond = Genome::founder(Strain::Blond, Dam);
+    let prediction = forecast(blond, forged);
+    assert!(
+        prediction
+            .iter()
+            .any(|r| r.contains("blond") && r.contains("дочери 50%") && r.contains("сыновья 50%"))
+    );
+}
+
+#[test]
+fn blond_hides_the_y_linked_dorsal_spot_and_crossing_back_restores_it() {
+    let mut rng = StdRng::seed_from_u64(45);
+    let blond = Genome::founder(Strain::Blond, Dam);
+    let marked = Genome::founder(Strain::Maculatus, Sire);
+    let wild = Genome::founder(Strain::Wild, Dam);
+    assert_ne!(marked.appearance(Sire).ornaments & MACULATUS, 0);
+    let f1_son = Genome::offspring(blond, marked, Sire, &mut rng);
+    let hidden = (0..50)
+        .map(|_| Genome::offspring(blond, f1_son, Sire, &mut rng))
+        .find(|f| f.appearance(Sire).blond)
+        .unwrap();
+    assert_eq!(hidden.appearance(Sire).ornaments & MACULATUS, 0);
+    let recovered = Genome::offspring(wild, hidden, Sire, &mut rng);
+    assert_ne!(recovered.appearance(Sire).ornaments & MACULATUS, 0);
+    let daughter = Genome::offspring(wild, hidden, Dam, &mut rng);
+    assert_eq!(daughter.appearance(Dam).ornaments & MACULATUS, 0);
+    assert!(!recovered.possible_child(wild, hidden, Dam));
+}
+
+#[test]
+fn reciprocal_var_crosses_have_opposite_rare_classes_in_f2() {
+    let mut rng = StdRng::seed_from_u64(1999);
+    for (mother, father, rare_sex) in [
+        (Strain::Variegated, Strain::Wild, Dam),
+        (Strain::Wild, Strain::Variegated, Sire),
+    ] {
+        let dam = Genome::founder(mother, Dam);
+        let sire = Genome::founder(father, Sire);
+        let sister = Genome::offspring(dam, sire, Dam, &mut rng);
+        let brother = Genome::offspring(dam, sire, Sire, &mut rng);
+        assert_ne!(sister.appearance(Dam).ornaments & VAR, 0);
+        assert_ne!(brother.appearance(Sire).ornaments & VAR, 0);
+        let forecast = forecast(sister, brother);
+        let row = forecast.iter().find(|row| row.contains("Var")).unwrap();
+        let a = row.find("99,05%").unwrap();
+        let b = row.find("50,95%").unwrap();
+        assert_eq!(a < b, rare_sex == Dam, "{row}");
+        let mut plain = [0; 2];
+        for _ in 0..4000 {
+            for sex in [Dam, Sire] {
+                let fry = Genome::offspring(sister, brother, sex, &mut rng);
+                assert!(fry.possible_child(sister, brother, sex));
+                plain[sex.slot()] += usize::from(fry.appearance(sex).ornaments & VAR == 0);
+            }
+        }
+        assert!((12..72).contains(&plain[rare_sex.slot()]), "{plain:?}");
+        assert!(
+            (1780..2180).contains(&plain[1 - rare_sex.slot()]),
+            "{plain:?}"
+        );
+    }
+}
+
+#[test]
+fn malinka_returns_in_grandsons_of_an_unmarked_daughter() {
+    let mut rng = StdRng::seed_from_u64(1970);
+    let dam = Genome::founder(Strain::MoscowVeil, Dam);
+    let sire = Genome::founder(Strain::Malinka, Sire);
+    assert_ne!(sire.appearance(Sire).ornaments & MALINKA, 0);
+    let sister = Genome::offspring(dam, sire, Dam, &mut rng);
+    let brother = Genome::offspring(dam, sire, Sire, &mut rng);
+    assert_eq!(sister.appearance(Dam).ornaments & MALINKA, 0);
+    assert_eq!(brother.appearance(Sire).ornaments & MALINKA, 0);
+    let marked = (0..400)
+        .map(|_| Genome::offspring(sister, sire, Sire, &mut rng))
+        .filter(|f| f.appearance(Sire).ornaments & MALINKA != 0)
+        .count();
+    assert!((155..245).contains(&marked));
+    let row = forecast(sister, sire)
+        .into_iter()
+        .find(|r| r.contains("Малинка"))
+        .unwrap();
+    assert!(row.contains("0%") && row.contains("50%"));
+}
+
+#[test]
+fn two_indistinguishable_silver_lines_have_a_uniform_double_heterozygous_f1() {
+    let mut rng = StdRng::seed_from_u64(575);
+    let dam = Genome::founder(Strain::SilverA, Dam);
+    let sire = Genome::founder(Strain::SilverB, Sire);
+    assert_eq!(
+        dam.appearance(Dam),
+        Genome::founder(Strain::SilverB, Dam).appearance(Dam)
+    );
+    assert_eq!(dam.background_formula(), "MM GG EE xx");
+    assert_eq!(sire.background_formula(), "MM GG ee XX");
+    assert_eq!(dam.background_name(), Some("Серебряный"));
+    for sex in [Dam, Sire] {
+        let fry = Genome::offspring(dam, sire, sex, &mut rng);
+        assert_eq!(fry.background_formula(), "MM GG Ee Xx");
+        assert_eq!(fry.background_name(), None);
+    }
+    assert!(
+        forecast(dam, sire)
+            .iter()
+            .any(|r| r.contains("MM GG Ee Xx") && r.contains("100%"))
+    );
+}
+
+#[test]
+fn video_cross_yields_six_genotype_classes_and_the_dosages_in_its_slides() {
+    let sire = Genome::founder(Strain::MoscowBlack, Sire);
+    let dam = Genome::founder(Strain::HalfBlackWhite, Dam);
+    assert_eq!(sire.background_formula(), "MM Gg ee xx");
+    assert_eq!(dam.background_formula(), "MM Gg Ee xx");
+    let rows = forecast(dam, sire);
+    for (middle, probability) in [
+        ("GG Ee", "12,5%"),
+        ("GG ee", "12,5%"),
+        ("Gg Ee", "25%"),
+        ("Gg ee", "25%"),
+        ("gg Ee", "12,5%"),
+        ("gg ee", "12,5%"),
+    ] {
+        assert!(
+            rows.iter()
+                .any(|r| r.contains(&format!("MM {middle} xx")) && r.contains(probability)),
+            "{rows:?}"
+        );
+    }
+    let silver = Genome::founder(Strain::SilverA, Dam);
+    assert!(!silver.possible_child(dam, sire, Dam));
+}
+
+#[test]
+fn all_sixteen_author_backgrounds_have_the_original_table_names() {
+    let expected = [
+        "Серый",
+        "Серебряный",
+        "Серебряный",
+        "Синий",
+        "Оранжевый",
+        "Красный",
+        "Жёлтый",
+        "Дымчатый",
+        "Светлый",
+        "Светлый",
+        "Светлый",
+        "Супер светлый",
+        "Светлый",
+        "Супер светлый",
+        "Супер светлый",
+        "Прозрачный",
+    ];
+    for (mask, name) in expected.into_iter().enumerate() {
+        let doses = [8, 4, 2, 1].map(|bit| if mask & bit == 0 { 0 } else { 2 });
+        assert_eq!(background::Background::known(doses).name(), Some(name));
+    }
+    assert!(
+        Genome::founder(Strain::PearlLemon, Sire)
+            .background_name()
+            .is_none()
+    );
+}
+
+#[test]
+fn the_table_endpoints_open_all_eighty_one_f2_genotypes_in_an_actual_cross() {
+    let mut rng = StdRng::seed_from_u64(81);
+    let dam = Genome::founder(Strain::BackgroundGrey, Dam);
+    let sire = Genome::founder(Strain::BackgroundClear, Sire);
+    let daughter = Genome::offspring(dam, sire, Dam, &mut rng);
+    let son = Genome::offspring(dam, sire, Sire, &mut rng);
+    assert_eq!(daughter.background_formula(), "Mm Gg Ee Xx");
+    let counts = forecast(daughter, son);
+    assert_eq!(
+        counts
+            .iter()
+            .filter(|r| r.starts_with("MM ") || r.starts_with("Mm ") || r.starts_with("mm "))
+            .count(),
+        81
+    );
+    assert!(
+        counts
+            .iter()
+            .any(|r| r.contains("mm gg ee xx") && r.contains("0,390625%"))
+    );
+    assert_ne!(
+        dam.appearance(Dam).body,
+        Genome::founder(Strain::BackgroundClear, Dam)
+            .appearance(Dam)
+            .body
+    );
+}
+
+#[test]
+fn siblings_from_the_carpet_family_can_be_selected_for_both_goals() {
+    let mut rng = StdRng::seed_from_u64(184);
+    let dam = Genome::founder(Strain::Carpet, Dam);
+    let fixed = Genome::founder(Strain::CarpetFixed, Dam);
+    let sire = Genome::founder(Strain::BroadFan, Sire);
+    let mut broad_carpet = None;
+    let mut unpatterned = false;
+    for _ in 0..120 {
+        let fry = Genome::offspring(dam, sire, Sire, &mut rng);
+        let a = fry.appearance(Sire);
+        if a.ornaments & CARPET != 0 && a.tail_angle >= 75 && a.tail_quality >= 60 {
+            broad_carpet = Some(fry);
+        }
+        unpatterned |= a.ornaments & CARPET == 0;
+        let other = Genome::offspring(fixed, sire, Sire, &mut rng).appearance(Sire);
+        assert_ne!(other.ornaments & CARPET, 0);
+        assert!(other.tail_angle < 75 && other.tail_quality < 60);
+    }
+    assert!(unpatterned);
+    let son = broad_carpet.unwrap();
+    let backcross = (0..120).map(|_| Genome::offspring(dam, son, Sire, &mut rng));
+    assert!(backcross.into_iter().any(|f| {
+        let a = f.appearance(Sire);
+        a.ornaments & CARPET != 0 && a.tail_angle >= 75 && a.tail_quality >= 60
+    }));
+}
+
+#[test]
+fn pearl_uses_the_same_marking_on_three_different_visible_backgrounds() {
+    let fish = [Strain::PearlLemon, Strain::PearlGold, Strain::PearlGrey]
+        .map(|s| Genome::founder(s, Sire).appearance(Sire));
+    for a in fish {
+        assert_ne!(a.ornaments & PEARL, 0);
+        assert!(a.description().contains("перламутр"));
+        assert!((30..=45).contains(&a.tail_length));
+    }
+    assert_ne!(fish[0].body, fish[1].body);
+    assert_ne!(fish[0].body, fish[2].body);
+    assert_ne!(fish[1].body, fish[2].body);
+}
+
+#[test]
+fn the_historical_lines_pass_their_visible_regions_through_the_recorded_pairs() {
+    let mut rng = StdRng::seed_from_u64(2005);
+    let moscow = Genome::founder(Strain::MoscowBlue, Dam);
+    let pearl = Genome::founder(Strain::YellowPearl, Sire);
+    let daughter = Genome::offspring(moscow, pearl, Dam, &mut rng);
+    let marlboro = Genome::founder(Strain::Marlboro, Sire);
+    for sex in [Dam, Sire] {
+        assert!((0..36).any(|_| {
+            let fry = Genome::offspring(daughter, marlboro, sex, &mut rng);
+            fry.appearance(sex).ornaments & GOLD_PEDUNCLE != 0
+        }));
+    }
+    let flamenco = Genome::founder(Strain::Flamenco, Sire);
+    let green = Genome::founder(Strain::GreenDelta, Dam);
+    assert_ne!(
+        Genome::offspring(green, flamenco, Sire, &mut rng)
+            .appearance(Sire)
+            .ornaments
+            & STREAKS,
+        0
+    );
+}
+
+#[test]
+fn gulfstream_starting_pair_keeps_the_short_soft_caudal_outlines_of_photos_one_and_two() {
+    let dam = Genome::founder(Strain::MoscowBlue, Dam).appearance(Dam);
+    let sire = Genome::founder(Strain::YellowPearl, Sire).appearance(Sire);
+    for fish in [dam, sire] {
+        assert!((30..=48).contains(&fish.tail_length));
+        assert!(fish.tail_edge >= 0);
+    }
+    assert!(sire.body[2] > 155 && sire.fin[0] > sire.fin[2] + 50);
+    assert_ne!(sire.ornaments & GOLD_PEDUNCLE, 0);
+}
+
+#[test]
+fn all_thirteen_reference_forms_breed_true_and_two_swords_segregate_in_f2() {
+    let mut rng = StdRng::seed_from_u64(2007);
+    assert_eq!(TailForm::ALL.len(), 13);
+    for &form in TailForm::ALL {
+        let dam = Genome::form_founder(form, Dam);
+        let sire = Genome::form_founder(form, Sire);
+        assert_eq!(sire.appearance(Sire).tail_form, form);
+        assert_eq!(
+            Genome::offspring(dam, sire, Dam, &mut rng)
+                .appearance(Dam)
+                .tail_form,
+            form
+        );
+    }
+    let lower = Genome::form_founder(TailForm::LowerSword, Dam);
+    let upper = Genome::form_founder(TailForm::UpperSword, Sire);
+    let daughter = Genome::offspring(lower, upper, Dam, &mut rng);
+    let son = Genome::offspring(lower, upper, Sire, &mut rng);
+    let mut types = std::collections::HashSet::new();
+    for _ in 0..120 {
+        types.insert(
+            Genome::offspring(daughter, son, Sire, &mut rng)
+                .appearance(Sire)
+                .tail_form,
+        );
+    }
+    assert!(types.contains(&TailForm::UpperSword) && types.contains(&TailForm::LowerSword));
+    let triangle = Genome::form_founder(TailForm::Triangle, Sire).appearance(Sire);
+    assert_eq!(
+        (
+            triangle.tail_length,
+            triangle.tail_angle,
+            triangle.tail_edge
+        ),
+        (80, 70, 0)
+    );
+    let fan = Genome::form_founder(TailForm::Fan, Sire).appearance(Sire);
+    assert_eq!(
+        (fan.tail_length, fan.tail_angle, fan.tail_edge),
+        (80, 90, 1)
+    );
+}
+
+#[test]
+fn every_founder_can_cross_and_offspring_survive_serialization_and_parentage_validation() {
+    let mut rng = StdRng::seed_from_u64(2026);
+    for &dam_line in Strain::ALL {
+        let dam = Genome::founder(dam_line, Dam);
+        assert!(dam.valid());
+        for &sire_line in Strain::ALL {
+            let sire = Genome::founder(sire_line, Sire);
+            assert!(sire.valid());
+            for sex in [Dam, Sire] {
+                let fry = Genome::offspring(dam, sire, sex, &mut rng);
+                let decoded: Genome =
+                    serde_json::from_str(&serde_json::to_string(&fry).unwrap()).unwrap();
+                assert!(decoded.valid() && decoded.possible_child(dam, sire, sex));
+                assert_eq!(decoded.appearance(sex), fry.appearance(sex));
+            }
+        }
+    }
+}

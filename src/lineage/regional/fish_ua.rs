@@ -1,0 +1,187 @@
+use super::{Profile, model};
+use crate::lineage::{Strain, TailForm, appearance::*};
+
+// Body, caudal and dorsal colours were matched independently to the slides
+// and planted-tank close-ups. Proportions describe the game founders.
+pub(super) fn profile(strain: Strain) -> Option<Profile> {
+    use Strain::*;
+    use TailForm::*;
+    Some(match strain {
+        HalfBlackBlueGrass => model(
+            [[161, 144, 170], [80, 76, 186], [165, 180, 235]],
+            Fan,
+            HALF_BLACK | GRASS_STIPPLE,
+            [65, 91],
+            [28, 22, 34, 46],
+        ),
+        AmericanBlueGrass => model(
+            [[155, 202, 208], [124, 223, 239], [85, 202, 219]],
+            Fan,
+            GRASS_STIPPLE | PEARL,
+            [57, 84],
+            [28, 22, 23, 36],
+        ),
+        RedMosaicHalfmoon => model(
+            [[128, 173, 162], [222, 131, 74], [217, 124, 80]],
+            Fan,
+            MOSAIC,
+            [72, 112],
+            [28, 21, 21, 34],
+        ),
+        YellowTigerMosaicHalfmoon => model(
+            [[156, 190, 80], [203, 206, 88], [165, 182, 116]],
+            Fan,
+            MOSAIC | TIGER_BANDS,
+            [72, 113],
+            [27, 22, 27, 37],
+        ),
+        IvoryMosaicHalfmoon => model(
+            [[178, 181, 170], [232, 227, 217], [226, 221, 214]],
+            Fan,
+            HALF_BLACK | MOSAIC,
+            [70, 111],
+            [28, 21, 24, 37],
+        ),
+        KingKoi => model(
+            [[227, 196, 165], [221, 80, 52], [228, 100, 81]],
+            Round,
+            KOI_CAP,
+            [48, 63],
+            [26, 25, 17, 31],
+        ),
+        BlueKoi => model(
+            [[185, 168, 184], [135, 157, 200], [159, 183, 223]],
+            Round,
+            PEARL,
+            [48, 65],
+            [26, 23, 15, 29],
+        ),
+        PandaWhiteFront => model(
+            [[228, 228, 221], [56, 55, 68], [65, 64, 76]],
+            Round,
+            HALF_BLACK,
+            [48, 67],
+            [24, 25, 17, 29],
+        ),
+        FullGold => model(
+            [[228, 205, 75], [201, 201, 64], [214, 215, 99]],
+            Round,
+            PEARL,
+            [48, 69],
+            [26, 23, 21, 32],
+        ),
+        SingaBlueTail => model(
+            [[174, 200, 223], [52, 74, 153], [100, 156, 205]],
+            Triangle,
+            PEARL,
+            [63, 82],
+            [27, 21, 20, 33],
+        ),
+        TuxedoLeopard => model(
+            [[167, 186, 190], [174, 197, 77], [187, 204, 144]],
+            Triangle,
+            HALF_BLACK | FIN_SPOTS,
+            [68, 86],
+            [27, 22, 23, 36],
+        ),
+        LeopardHalfmoon => model(
+            [[135, 162, 185], [198, 214, 222], [197, 211, 222]],
+            Fan,
+            FIN_SPOTS,
+            [69, 110],
+            [27, 22, 25, 38],
+        ),
+        ShortKoi => model(
+            [[219, 155, 116], [227, 67, 48], [220, 97, 65]],
+            Round,
+            KOI_CAP,
+            [48, 66],
+            [23, 26, 15, 26],
+        ),
+        SantaClaus => model(
+            [[196, 186, 153], [222, 56, 58], [177, 168, 141]],
+            Fan,
+            PEARL,
+            [55, 79],
+            [27, 23, 16, 28],
+        ),
+        RedTailSnakeskin => model(
+            [[142, 146, 149], [189, 88, 55], [197, 92, 63]],
+            Fan,
+            COBRA,
+            [69, 91],
+            [28, 22, 21, 35],
+        ),
+        YellowKingCobra => model(
+            [[186, 195, 147], [189, 184, 124], [211, 204, 159]],
+            Fan,
+            COBRA | FINE_LACE,
+            [70, 91],
+            [28, 22, 30, 40],
+        ),
+        MetalWhiteCobra => model(
+            [[146, 179, 192], [225, 230, 222], [224, 228, 216]],
+            Fan,
+            COBRA | METAL_HEAD | FINE_LACE,
+            [70, 93],
+            [28, 22, 27, 39],
+        ),
+        GalaxyWhiteCobra => model(
+            [[173, 179, 144], [209, 207, 195], [196, 194, 179]],
+            Fan,
+            COBRA | FINE_LACE,
+            [68, 91],
+            [28, 23, 28, 38],
+        ),
+        AlbinoYellowLace => model(
+            [[234, 196, 103], [239, 206, 69], [232, 202, 99]],
+            Triangle,
+            FINE_LACE,
+            [69, 89],
+            [28, 22, 22, 34],
+        ),
+        MetalGoldBlackLace => model(
+            [[150, 156, 174], [202, 194, 174], [199, 189, 186]],
+            Fan,
+            METAL_HEAD | FINE_LACE,
+            [68, 91],
+            [27, 22, 24, 38],
+        ),
+        GoldBlackLace => model(
+            [[165, 170, 136], [115, 123, 112], [136, 147, 141]],
+            Fan,
+            FINE_LACE,
+            [69, 88],
+            [28, 22, 20, 34],
+        ),
+        PlantedStrawberry => model(
+            [[168, 173, 180], [177, 109, 62], [218, 141, 77]],
+            Fan,
+            HALF_BLACK | SPARSE_TAIL_SPOTS,
+            [56, 86],
+            [27, 22, 17, 30],
+        ),
+        PlantedMosaic => model(
+            [[158, 172, 198], [208, 217, 203], [171, 187, 184]],
+            Fan,
+            MOSAIC,
+            [58, 86],
+            [27, 21, 14, 27],
+        ),
+        PlantedYellowMosaic => model(
+            [[194, 190, 178], [229, 215, 143], [188, 188, 172]],
+            Fan,
+            HALF_BLACK | SPARSE_TAIL_SPOTS,
+            [53, 79],
+            [27, 23, 14, 26],
+        ),
+        GoldBlackPhoenix => model(
+            [[199, 158, 110], [214, 171, 85], [201, 149, 103]],
+            Fan,
+            BOLD_RAYS | STREAKS,
+            [60, 83],
+            [27, 22, 21, 34],
+        ),
+        _ => return None,
+    })
+}

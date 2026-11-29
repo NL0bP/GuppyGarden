@@ -1,0 +1,184 @@
+# Guppy Garden changelog
+
+[Русская версия](CHANGELOG.ru.md)
+
+## Build 35
+
+- Fixed horizontal rotation in the inspection card: the fish now turns in the direction of mouse movement.
+
+## Build 34
+
+- The help now explains the 180° inspection button, how fish pass when their paths meet at the same depth, and the limits of the published WGCV-2024 results.
+
+## Build 33
+
+- Atlas → Magazines and shows → Competitions now includes the WGCV-2024 overall standings, placings in the 26 classes shown in the video, and fish clips. Names and results follow the Moscow Guppies report captions. The offline package contains 75 eight-second clips in 720p with original captions and sound. The report does not name the class 28 winner and marks both class 29 clips first place.
+
+## Build 32
+
+- Added a Turn 180° button to fish inspection. It quickly shows the opposite horizontal direction. Drag the fish to inspect it from other angles.
+
+## Build 31
+
+- Corrected the male belly profile so its smooth outline continues to the head without a dip.
+- In the fullscreen aquarium, fish anticipate a close approach and turn aside when swimming at the same depth. Fish at different depths may overlap in the 2D projection.
+
+## Build 30
+
+- The build number appears below the navigation arrows and matches the ZIP archive number.
+
+## Build 29
+
+- The game now opens on Atlas → Moscow Guppies · 2023 with the Berlin guppy tank.
+
+## Build 28
+
+- The video catalogues in the atlas show a reference frame alongside the in-game model. The Fish UA charts show a close-up of the selected fish. Use the timestamp to play the full excerpt offline.
+
+## Build 27
+
+- Atlas portraits use a common scale. Male Endlers and Red Endlers are smaller in the atlas and the aquarium. Males have a smoothly rounded back toward the head.
+
+## Build 26
+
+- Scarlet Fan guppies now have a wider, rounded tail. The dorsal fin fans out from its base and curls back over the spine.
+
+## Build 25
+
+- Drag a fish in its inspection card to see it from either side, the front, the rear, above or below. Select Side view to reset the angle.
+
+## Build 24
+
+- Added Previous and Next controls with a position counter to atlas entries, photos, journals, selection results, Punnett squares and help topics. Fish inspection also lets you browse siblings or move through matching selection results.
+
+## Build 23
+
+- Fixed rectangular dark patches when guppies swim behind plants or driftwood.
+
+## Build 22
+
+- Fixed Windows startup through `start-local.cmd`. The launcher finds the game folder automatically, including paths with spaces. Packaging now writes Windows CRLF line endings.
+
+## Build 21
+
+- Read all eight bulletins and show reports page by page, even when the browser PDF viewer is disabled. Each publication includes its original PDF for download.
+
+## Build 20
+
+- The local server supports seeking in clips and loading PDF pages on demand through HTTP byte ranges.
+
+## Build 19
+
+- Timestamps in the atlas, pedigrees and experiments open 304 local clips with original audio. Closing the player returns to the selected card.
+- The offline reading collection includes two club bulletins, six IFGA show reports and bilingual notes on breeding and shows.
+
+## Build 18
+
+- Atlas → Main strains · Fish UA includes 70 captions from 11 strain charts and six scenes from the planted tank. Switch between female and male portraits, open the corresponding video frame, or use the fish for breeding.
+- Added 25 modelled forms, including American Blue Grass, halfmoon mosaics and the spotted male nicknamed Strawberry. The tank notes identify the comparison fish shown in the video insets.
+
+## Build 17
+
+- The atlas now includes the 2023 Zeke’s Guppy catalogue. Its 159 entries span 19 groups and link to 126 new breeding strains and 32 existing strains. Search by video caption or stock name, or open the timestamp for a specimen.
+- Crowntail guppies have shorter webbing between the extended caudal rays. Their offspring can inherit this trait in the simulation.
+
+## Build 16
+
+- The Russian / English switch now sits immediately to the left of the history arrows in the main header. The app remembers the choice for the next launch.
+
+- Atlas → Aqua Paradise can replay ten seconds of movement reconstructed from the four fish in the clip. Clicking the water returns the fish to free swimming and feeding.
+- The tail fan trails the body on turns. The pectoral fins open on the power stroke and feather on recovery. The dorsal responds to turning, while the female anal fin and the male gonopodium move about their attachments beneath the belly.
+
+## Build 15
+
+- Added the Dat Guppy collection to the atlas. Entries MS1–MS59 open breeding pairs and link to their respective shots. MS65 links to the mixed group in a planted aquarium.
+- Added 51 game stocks. Red Endler males express a red flank stripe, and see-through strains let the aquarium show through the body. Both traits can be inherited and used in selection.
+- Compare standard and ribbon fins under MS13, or standard and short bodies under MS47. MS15 and MS30 share the Full Gold Ribbon stock.
+
+## Build 14
+
+- Added the Ariyan Aquatic World chart to the atlas. All 23 fish appear in chart order with their French captions and descriptions in English and Russian.
+- Added 12 breeding stocks, including Golden Double Sword, Flame Cobra and both violet neon varieties. The other 11 entries open existing stocks with a matching appearance.
+
+## Build 13
+
+- The Yagami’s Top 5 is in the atlas, with a timestamp for each fish. Dragon Head and Vienna Emerald are new breeding stocks. The other cards link to existing stocks.
+- Vienna Emerald carries a secondary orange pigment on its tail that can pass to its offspring.
+
+## Build 12
+
+- Two illustrated Shorts charts cover ten mosaics and twenty labelled guppies. Nineteen stocks are new. Shared entries use the same breeding stock.
+- Ribbon guppies have elongated lower fins. Swallow guppies have projecting tail rays. Albino Mosaic keeps a warm pattern. Offspring express the inherited traits.
+- Magazines and shows contains four readings, three competitions and a side-by-side inspection of the current pair with tail measurements.
+
+## Build 11
+
+- The Moscow Guppies · 2023 atlas collection covers all 17 strains in the film. Each entry links to its close-up and offers a breeding pair. Nine stocks are new and eight reuse existing entries.
+- A tank of 24 Berlin guppies recreates the wide shot at 2:20. Some fish favour the surface, while others cruise deeper or change levels. Click the water to release brine shrimp.
+
+## Build 10
+
+- Open **Atlas → Aqua Paradise** to watch four guppies together. Golden Lace, Orange Snakeskin and Iridescent Blue join the breeding collection. Snow White represents the platinum-white fish in the clip. All four are available for breeding.
+- A turning fish cups its tail and lets the free edge follow the body before opening it again. The pectoral fins keep sculling through braking and hovering.
+
+- Cobalt Sail now has a pale blue caudal membrane with a broad indigo margin and fine, broken lines along the rays.
+- Shortfin Tangerine now has an orange body and a lighter golden belly. Each inherited body-colour copy contributes to the result, including in offspring from existing saves.
+- Refined the elongated markings on Spotted Turquoise, the light and shadow along Scarlet Fan fin folds, and the dark rays on the pale Amber Dorsal Zebra tail.
+
+## Build 9
+
+- Blue Grass now has an olive-bronze flank stripe, a silver belly and fine dark strokes along the rays of its translucent tail. Red Grass has a copper pattern that fades toward the margin. Smooth Blue shows visible rays without flecks. Females show softer markings.
+- Rounded the corners of triangular Grass tails and swept the dorsal fin back. These changes appear on parents and offspring, including fish in existing saves.
+- Refined cobra reticulation, mosaic spot size, Blue Eagle tail markings, pale bellies, and the fins of white fish and blue albinos using frames from the atlas videos. Fixed a blue-channel overflow on the brightest Moscow Filigree scales.
+
+## Build 8
+
+- Added **Experiments → Blue Grass breeding** based on the Moscow Guppies video. Three preset crosses show how to produce an all-blue F1 and see all three colors return in F2.
+- Added Red Grass, Blue Grass, and Smooth Blue with inherited **Asian Blau** copies and the **Gra** factor. Color changes the pattern on the tail and dorsal fin. Body and fin proportions are inherited separately.
+- The Punnett grid compares the forecast with observed broods. Grass forms are available in the genotype editor and the selection filter. Added breeding steps and selection tips to the help.
+
+## Build 7
+
+- Added **Start a new nursery** to the top menu. After confirmation, the game clears progress across all aquariums, resets screensaver settings and screen history, and opens the starting Gulf Stream pair in the selected language.
+
+## Build 6
+
+- Moved the **Blond experiment** to **Experiments → Blond experiment**. It uses the shared top navigation and has an **All experiments** button to return to the catalogue.
+- Renamed the imported family to **Family from the blond experiment**. Saves from older builds also display the new name for that family.
+- Added **Classic aquarium** to the experiment catalogue for players with an original prototype save.
+- Moved Bevy startup, screen routing, navigation history, and teaching aquariums into dedicated modules. Breeding studies and lessons now share one catalogue.
+- Updated the help and presentation in both languages to show where to find the blond experiment. The help also describes the updated family import.
+
+## Build 5
+
+- Added **←** and **→** at the upper right to move through the screens visited during the current session, including fish profiles, Atlas tabs, and help chapters. In the fullscreen aquarium, the arrows appear with the toolbar at the top edge.
+- Renamed the tab to **8 guppy strains**. **Video excerpt** links open the source at the displayed timestamp. Help credits the DANIO channel for both video collections.
+- Added contextual tips on choosing breeders, regional strain names, albinism, hybrid ancestry, and the stages of the blond experiment. **Read more in Help** opens the matching section.
+
+## Build 4
+
+- Added searchable European, Russian, and Asian names for 16 guppy varieties to the Atlas. For example, «Испанцы», HB Red Mosaic, and HB Old Fashion all lead to the same entry.
+- Added 13 playable strains and reused three existing ones. Each entry lets players compare the female and male and select a breeder.
+- Added Lutino to the genotype editor and Mendel table. The calculation uses the L and l alleles.
+- Added new body and fin patterns and animated the large pectoral fins of Dumbo guppies.
+
+## Build 3
+
+- Added **Popular guppies** with Endler’s guppy, Tuxedo Koi, Blue Cobra, Clove guppy, Red Cobra, Golden Cobra, and White Albino.
+- Fish profiles now show hybrid ancestry for offspring of Endler’s and common guppies.
+- Added recessive albinism to the genotype editor and Mendel table. In the game model, fish with two copies of a have red eyes.
+
+## Build 2
+
+- Added eight strains from video references. The collection includes Red Blond, Green Cobra, Blue Sapphire, Blue Scissortail, Snow White, Black, White Ghost, and Red Coral.
+- Each strain has female and male portraits, a link to the relevant video excerpt, and a way to add a breeder to the current pair.
+
+## Build 1
+
+- Packaged the first numbered build for local play in a web browser.
+- Included breeding, family branches, a pedigree journal, and a Mendel table that compares predictions with observed results.
+- Included a genotype editor, breeder selection by appearance and inherited traits, a photo atlas, and comparison with 13 show-standard tail shapes.
+- Included brood inspection for up to 120 fish, pre-birth observation, birth animation, and fry growth stages.
+- The fullscreen aquarium features swimming at different depths, click-to-feed brine shrimp, and a screensaver with separate intervals for changing backgrounds and broods. The browser screensaver also has air pump audio.
+- Included the blond experiment for identifying a carrier through its offspring and a diet experiment on orange spots.
+- Included Russian and English interfaces, tips, help, and a teaching presentation.

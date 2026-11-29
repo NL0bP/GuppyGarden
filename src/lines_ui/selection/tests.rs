@@ -1,0 +1,233 @@
+use super::*;
+use guppy_garden::breeding_room::Origin;
+use rand::{SeedableRng, rngs::StdRng};
+
+#[test]
+fn four_locus_queries_preserve_allele_case_and_treat_only_search_question_marks_as_wildcards() {
+    for (query, observed, result) in [
+        ("MM ?? Ee xx", "MM Gg Ee xx", true),
+        ("MM??EeXX", "MM Gg Ee xx", false),
+        ("mM ?? eE ??", "Mm Gg Ee Xx", true),
+        ("M? ?? ?? ??", "?? GG Ee Xx", false),
+        ("?m ?? ?? ??", "m? GG Ee Xx", true),
+        ("MM GG EE YY", "MM GG EE XX", false),
+        ("MM G", "MM GG EE XX", false),
+        ("", "?? ?? ?? ??", true),
+    ] {
+        assert_eq!(
+            filters::Formula::parse(query).matches(observed),
+            result,
+            "{query}: {observed}"
+        );
+    }
+}
+
+#[test]
+fn visible_blond_and_hidden_carriers_can_be_selected_separately_from_all_fry() {
+    let mut book = BreedingRoom::default();
+    let blond = book.introduce(Origin::Stock(Strain::Blond), Sex::Dam);
+    let wild = book.introduce(Origin::Stock(Strain::Wild), Sex::Sire);
+    book.select(blond).unwrap();
+    book.select(wild).unwrap();
+    let litter = book.cross(&mut StdRng::seed_from_u64(27)).unwrap();
+    let born: Vec<_> = book.broods[litter].ids().collect();
+    assert!(born.iter().all(|&id| !book.fish(id).unwrap().kept));
+    let mut table = SelectionTable::default();
+    table.filter.blond = Blond::Carrier;
+    table.refresh(&book);
+    assert_eq!(table.results, born);
+    table.filter.blond = Blond::Visible;
+    table.refresh(&book);
+    assert_eq!(table.results, [blond]);
+    table.filter.blond = Blond::Ordinary;
+    table.refresh(&book);
+    assert!(!table.results.contains(&blond) && born.iter().all(|id| table.results.contains(id)));
+}
+
+#[test]
+fn visible_motifs_sex_form_thresholds_and_standard_are_applied_together() {
+    let mut book = BreedingRoom::default();
+    let sire = book.introduce(Origin::Stock(Strain::YellowPearl), Sex::Sire);
+    book.introduce(Origin::Stock(Strain::YellowPearl), Sex::Dam);
+    book.introduce(Origin::Stock(Strain::PearlGold), Sex::Sire);
+    let look = book.fish(sire).unwrap().look();
+    let mut table = SelectionTable {
+        filter: Filters {
+            sex: Some(Sex::Sire),
+            marks: PEARL | GOLD_PEDUNCLE,
+            form: Some(look.tail_form),
+            angle: look.tail_angle,
+            quality: look.tail_quality,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    table.refresh(&book);
+    assert_eq!(table.results, [sire]);
+    table.filter.angle += 1;
+    table.refresh(&book);
+    assert!(table.results.is_empty());
+    table.filter.angle -= 1;
+    table.filter.quality += 1;
+    table.refresh(&book);
+    assert!(table.results.is_empty());
+    let triangle = book.introduce(Origin::Form(TailForm::Triangle), Sex::Sire);
+    table.filter = Filters {
+        standard: Some(TailForm::Triangle),
+        grade: StandardFilter::Meets,
+        ..Default::default()
+    };
+    table.refresh(&book);
+    assert!(table.results.contains(&triangle) && !table.results.contains(&sire));
+}
+
+#[test]
+fn newest_pages_cover_all_fish_across_families_and_reset_when_the_filter_changes() {
+    let mut room = BreedingRoom::default();
+    let mut table = SelectionTable::default();
+    table.refresh(&room);
+    let initial = room.stock.len();
+    let mut rng = StdRng::seed_from_u64(54);
+    for _ in 0..4 {
+        room.cross(&mut rng).unwrap();
+    }
+    room.branch("Другая семья").unwrap();
+    room.cross(&mut rng).unwrap();
+    table.refresh(&room);
+    let total = room.stock.len();
+    assert!(total > initial + PAGE_SIZE);
+    let top: Vec<_> = table.page_ids().collect();
+    assert_eq!(top.len(), PAGE_SIZE);
+    assert_eq!(top[0] as usize, total);
+    table.page = 1;
+    let second: Vec<_> = table.page_ids().collect();
+    assert_eq!(second[0], top[0] - PAGE_SIZE as FishId);
+    table.filter.sex = Some(Sex::Dam);
+    table.refresh(&room);
+    assert_eq!(table.page, 0);
+    assert!(
+        table
+            .results
+            .iter()
+            .all(|&id| room.fish(id).unwrap().sex == Sex::Dam)
+    );
+}
+
+#[test]
+fn two_comparison_slots_survive_filtering_and_allow_an_explicit_replacement() {
+    let mut table = SelectionTable::default();
+    table.compare(1);
+    table.compare(2);
+    assert_eq!(table.compared, [Some(1), Some(2)]);
+    table.next_slot = 0;
+    table.compare(3);
+    assert_eq!(table.compared, [Some(3), Some(2)]);
+    table.filter.sex = Some(Sex::Dam);
+    table.refresh(&BreedingRoom::default());
+    assert_eq!(table.compared, [Some(3), Some(2)]);
+    table.compare(2);
+    assert_eq!(table.compared, [Some(3), None]);
+}
+
+#[test]
+fn adult_body_and_dorsal_ranges_include_the_endpoints_and_combine_with_other_filters() {
+    let room = BreedingRoom::default();
+    let fish = room.fish(room.family().pair[0]).unwrap();
+    let look = fish.look();
+    let measured = [
+        look.body_length_mm,
+        look.body_depth_pct,
+        look.dorsal_height_pct,
+        look.dorsal_length_pct,
+    ];
+    let mut filter = Filters {
+        sex: Some(fish.sex),
+        measurements: measured.map(|v| Some((v, v))),
+        ..Default::default()
+    };
+    assert!(filter.matches(fish, &filters::Formula::Any));
+    for (i, v) in measured.into_iter().enumerate() {
+        filter.measurements[i] = Some((v + 1, 100));
+        assert!(
+            !filter.matches(fish, &filters::Formula::Any),
+            "lower limit of measure {i} ignored"
+        );
+        filter.measurements[i] = Some((0, v - 1));
+        assert!(
+            !filter.matches(fish, &filters::Formula::Any),
+            "upper limit of measure {i} ignored"
+        );
+        filter.measurements[i] = Some((v, v));
+    }
+}
+
+#[test]
+fn result_buttons_compare_named_specimens_and_use_the_actual_selected_parent_and_inspector() {
+    let mut session = LineSession::load(None, false);
+    let first = session
+        .book
+        .introduce(Origin::Stock(Strain::MoscowBlack), Sex::Sire);
+    let second = session
+        .book
+        .introduce(Origin::Stock(Strain::HalfBlackWhite), Sex::Dam);
+    let ctx = egui::Context::default();
+    let frame = |session: &mut LineSession, events: Vec<egui::Event>| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    vec2(1040., 1500.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| session.selection_table(ui, 0.));
+            },
+        )
+    };
+    let click = |session: &mut LineSession, label: &str| {
+        let out = frame(session, vec![]);
+        let pos = out
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == label => {
+                    Some(t.pos + t.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing selection action {label}"));
+        for pressed in [true, false] {
+            frame(
+                session,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        pressed,
+                        button: egui::PointerButton::Primary,
+                        modifiers: Default::default(),
+                    },
+                ],
+            );
+        }
+    };
+    click(&mut session, "Сравнить");
+    click(&mut session, "Сравнить");
+    assert_eq!(session.selection.compared, [Some(second), Some(first)]);
+    let output = frame(&mut session, vec![]);
+    let labels: Vec<_> = output
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) => Some(t.galley.text()),
+            _ => None,
+        })
+        .collect();
+    assert!(labels.contains(&"Телосложение и спинной плавник") && labels.contains(&"Генотип"));
+    click(&mut session, "Выбрать в пару");
+    assert_eq!(session.book.family().pair[Sex::Dam.slot()], second);
+    click(&mut session, "Осмотр");
+    assert_eq!(session.focus, Some(second));
+}

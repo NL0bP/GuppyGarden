@@ -1,0 +1,260 @@
+use guppy_garden::breeding_room::BreedingRoom;
+use guppy_garden::{ColorModel, Garden};
+use serde::{Deserialize, Serialize};
+use std::io;
+
+#[cfg(target_arch = "wasm32")]
+mod browser;
+#[cfg(target_arch = "wasm32")]
+pub use browser::*;
+#[cfg(not(target_arch = "wasm32"))]
+mod native;
+#[cfg(not(target_arch = "wasm32"))]
+pub use native::*;
+
+pub(super) struct SaveSlots {
+    pub(super) lines: Slot,
+    pub(super) blond: Slot,
+    classic: Slot,
+    reset_marker: Slot,
+}
+
+impl SaveSlots {
+    const RESET_TOKEN: &'static str = "guppy-garden-reset-v1";
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn in_directory(dir: &std::path::Path) -> Self {
+        Self {
+            lines: dir.join("lines.json"),
+            blond: file_in(dir, ColorModel::Blond),
+            classic: file_in(dir, ColorModel::Classic),
+            reset_marker: dir.join("reset.pending"),
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(super) fn for_browser() -> Self {
+        Self {
+            lines: "guppy-garden/lines.json",
+            blond: "guppy-garden/blond.json",
+            classic: "guppy-garden/garden.json",
+            reset_marker: "guppy-garden/reset.pending",
+        }
+    }
+
+    pub(super) fn existing_classic(&self) -> Option<Slot> {
+        Some(&self.classic)
+            .filter(|slot| slot_exists(slot))
+            .cloned()
+    }
+
+    pub(super) fn begin_reset(&self) -> io::Result<()> {
+        write_json(&self.reset_marker, &Self::RESET_TOKEN)
+    }
+
+    // Once the marker exists, every old save is obsolete. Keep it until all
+    // three slots have been removed so either platform can resume an interrupted reset.
+    pub(super) fn finish_pending_reset(&self, writable: bool) -> io::Result<bool> {
+        let marker = match read_bytes(&self.reset_marker) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(e),
+            Ok(marker) => marker,
+        };
+        if serde_json::from_slice::<&str>(&marker)? != Self::RESET_TOKEN {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        if !writable {
+            return Err(io::ErrorKind::WouldBlock.into());
+        }
+        for slot in [&self.lines, &self.blond, &self.classic, &self.reset_marker] {
+            remove_slot(slot)?;
+        }
+        Ok(true)
+    }
+}
+
+fn version(model: ColorModel) -> u32 {
+    match model {
+        ColorModel::Classic => 1,
+        ColorModel::Blond => 2,
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Save<T> {
+    version: u32,
+    garden: T,
+}
+
+fn decode(bytes: &[u8], model: ColorModel) -> io::Result<Garden> {
+    let saved: Save<Garden> = serde_json::from_slice(bytes)?;
+    if saved.version != version(model) || saved.garden.model != model || !saved.garden.valid() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Некорректный формат сохранения",
+        ));
+    }
+    Ok(saved.garden)
+}
+
+fn snapshot(garden: &Garden) -> Save<&Garden> {
+    Save {
+        version: version(garden.model),
+        garden,
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct LineSave<T> {
+    version: u32,
+    // Older builds expect this field when opening the same nursery.
+    #[serde(rename = "open", skip_deserializing)]
+    legacy_open: bool,
+    room: T,
+    #[serde(default)]
+    screensaver: ScreensaverSettings,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ScreensaverSettings {
+    pub background_seconds: u32,
+    pub brood_seconds: u32,
+    pub compressor_sound: bool,
+}
+
+impl Default for ScreensaverSettings {
+    fn default() -> Self {
+        Self {
+            background_seconds: 30,
+            brood_seconds: 60,
+            compressor_sound: true,
+        }
+    }
+}
+
+impl ScreensaverSettings {
+    pub const SECONDS: std::ops::RangeInclusive<u32> = 1..=3600;
+
+    pub fn normalized(self) -> Self {
+        let min = *Self::SECONDS.start();
+        let max = *Self::SECONDS.end();
+        Self {
+            background_seconds: self.background_seconds.clamp(min, max),
+            brood_seconds: self.brood_seconds.clamp(min, max),
+            ..self
+        }
+    }
+}
+
+pub fn load_lines(slot: &Slot) -> io::Result<(BreedingRoom, ScreensaverSettings)> {
+    let save: LineSave<BreedingRoom> = serde_json::from_slice(&read_bytes(slot)?)?;
+    if save.version != 1 || !save.room.valid() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Нарушена структура родословной",
+        ));
+    }
+    Ok((save.room, save.screensaver.normalized()))
+}
+
+pub fn save_lines(
+    slot: &Slot,
+    room: &BreedingRoom,
+    screensaver: ScreensaverSettings,
+) -> io::Result<()> {
+    write_json(
+        slot,
+        &LineSave {
+            version: 1,
+            legacy_open: true,
+            room,
+            screensaver: screensaver.normalized(),
+        },
+    )
+}
+
+#[cfg(test)]
+pub(super) const LEGACY_SAMPLE: &str = r#"{"version":1,"garden":{"stock":[
+{"id":1,"sex":"Dam","genes":{"color":[0,1],"tail":[0,1],"pattern":[0,1]},"generation":0,"parents":null},
+{"id":2,"sex":"Sire","genes":{"color":[1,0],"tail":[0,0],"pattern":[1,1]},"generation":0,"parents":null},
+{"id":3,"sex":"Dam","genes":{"color":[0,0],"tail":[0,0],"pattern":[1,1]},"generation":0,"parents":null},
+{"id":4,"sex":"Sire","genes":{"color":[1,1],"tail":[1,1],"pattern":[0,0]},"generation":0,"parents":null}
+],"pair":[1,2],"brood":[],"next_id":5}}"#;
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use guppy_garden::{BodyColor, ColorModel, Sex};
+    use std::fs;
+
+    #[test]
+    fn old_line_saves_get_default_intervals_and_new_ones_keep_custom_intervals() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lines.json");
+        let room = BreedingRoom::default();
+        let v1 = serde_json::json!({ "version": 1, "open": true, "room": &room });
+        fs::write(&path, serde_json::to_vec(&v1).unwrap()).unwrap();
+        let (loaded, actual) = load_lines(&path).unwrap();
+        assert_eq!(actual, ScreensaverSettings::default());
+        let custom = ScreensaverSettings {
+            background_seconds: 14,
+            brood_seconds: 73,
+            compressor_sound: false,
+        };
+        save_lines(&path, &loaded, custom).unwrap();
+        assert_eq!(load_lines(&path).unwrap().1, custom);
+    }
+
+    #[test]
+    fn original_v1_aquarium_retains_its_palette_and_saves_separately() {
+        let dir = tempfile::tempdir().unwrap();
+        let classic_file = file_in(dir.path(), ColorModel::Classic);
+        let blond_file = file_in(dir.path(), ColorModel::Blond);
+        fs::write(&classic_file, LEGACY_SAMPLE).unwrap();
+        let mut old = load(&classic_file, ColorModel::Classic).unwrap();
+        assert_eq!(
+            old.model.color(old.parent(Sex::Dam).genes),
+            BodyColor::Turquoise
+        );
+        assert!(load(&classic_file, ColorModel::Blond).is_err());
+        save(&blond_file, &Garden::new()).unwrap();
+        assert_eq!(fs::read_to_string(&classic_file).unwrap(), LEGACY_SAMPLE);
+        old.spawn_brood(&mut rand::rng());
+        let kept = old.brood[0];
+        old.select(&kept);
+        old.spawn_brood(&mut rand::rng());
+        save(&classic_file, &old).unwrap();
+        let stored: serde_json::Value =
+            serde_json::from_slice(&fs::read(&classic_file).unwrap()).unwrap();
+        assert_eq!(stored["version"], 1);
+        assert!(
+            stored["garden"].get("model").is_none()
+                && stored["garden"].get("earlier_broods").is_none()
+        );
+        let classic = load(&classic_file, ColorModel::Classic).unwrap();
+        assert_eq!(classic.brood_count(), 1);
+        assert_eq!(classic.parent(kept.sex), kept);
+        assert_eq!(
+            load(&blond_file, ColorModel::Blond).unwrap().brood_count(),
+            0
+        );
+    }
+    #[test]
+    fn second_write_replaces_first_and_retains_the_selected_fry() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Аквариум 1/blond.json");
+        let mut garden = Garden::new();
+        save(&path, &garden).unwrap();
+        garden.spawn_brood(&mut rand::rng());
+        let fry = garden.brood[0];
+        garden.select(&fry);
+        save(&path, &garden).unwrap();
+        let restored = load(&path, ColorModel::Blond).unwrap();
+        assert_eq!(restored.parent(fry.sex), fry);
+        assert_eq!(restored.brood, garden.brood);
+        fs::write(&path, b"invalid").unwrap();
+        assert!(load(&path, ColorModel::Blond).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"invalid");
+    }
+}

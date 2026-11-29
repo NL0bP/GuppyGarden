@@ -1,0 +1,518 @@
+use bevy_egui::egui::{self, TextureHandle, Vec2, pos2, vec2};
+use guppy_garden::localization::text as tr;
+use guppy_garden::{
+    breeding_room::Study,
+    lineage::{Appearance, Strain, TailForm},
+};
+
+mod archive;
+mod dat_guppy;
+mod fish_ua;
+mod zeke;
+mod shorts_charts;
+mod show_library;
+mod moscow_collection;
+mod pedigrees;
+mod photos;
+mod regional_names;
+mod standards;
+#[cfg(test)]
+mod tests;
+mod video_strains;
+mod video_reference;
+use standards::{STANDARDS, Standard};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) struct StandardMatch {
+    pub(super) matches_form: bool,
+    pub(super) meets_known_limits: bool,
+    pub(super) ideal_dimensions: u8,
+    pub(super) specified_ideals: u8,
+}
+
+fn standard_row(form: TailForm) -> usize {
+    STANDARDS
+        .iter()
+        .position(|row| row.form == form)
+        .expect("registered 2007 contour")
+}
+
+/// Numeric ideals concern caudal length and opening. A specified rear edge is a limit.
+/// The body length printed on each drawing has no eligibility threshold in this edition.
+pub(super) fn standard_match(target: TailForm, look: Appearance) -> StandardMatch {
+    use standards::Reading::{Above, Below, Different, Ideal};
+    let standard = &STANDARDS[standard_row(target)];
+    let length = standard.length_reading(look.tail_length);
+    let opening = standard.opening_reading(look.tail_angle);
+    StandardMatch {
+        matches_form: target == look.tail_form,
+        meets_known_limits: !matches!(length, Below | Above)
+            && !matches!(opening, Below | Above)
+            && standard.edge_reading(look.tail_edge) != Different,
+        ideal_dimensions: u8::from(length == Ideal) + u8::from(opening == Ideal),
+        specified_ideals: u8::from(standard.length.has_ideal())
+            + u8::from(standard.opening.is_some_and(|range| range.has_ideal())),
+    }
+}
+
+pub(super) fn standard_hint(target: TailForm) -> String {
+    let row = &STANDARDS[standard_row(target)];
+    let mut hint = guppy_garden::localized_format!(
+        "На рисунке корпус {} мм. Хвост в процентах корпуса · {}.",
+        "Body length in the figure: {} mm. Tail as a share of body length · {}.",
+        row.body_mm,
+        row.length.description("%")
+    );
+    if let Some(rule) = row.opening {
+        hint.push_str(&guppy_garden::localized_format!(
+            " Раскрытие · {}.",
+            " Opening · {}.",
+            rule.description("°")
+        ));
+    }
+    if let Some(edge) = row.edge {
+        hint.push_str(&guppy_garden::localized_format!(
+            " Задняя кромка · {}.",
+            " Rear edge · {}.",
+            edge_name(edge)
+        ));
+    }
+    hint
+}
+
+pub(super) fn standard_comparison(
+    ui: &mut egui::Ui,
+    target: TailForm,
+    look: Appearance,
+    body_mm: f32,
+) {
+    crate::help::Tip::Standards.show(ui);
+    let form = &STANDARDS[standard_row(target)];
+    let result = standard_match(target, look);
+    ui.strong(guppy_garden::localized_format!(
+        "Контур рыбы · {}",
+        "Fish outline · {}",
+        look.tail_form.label()
+    ));
+    if result.matches_form {
+        ui.label(guppy_garden::localized_format!(
+            "Контур рыбы совпадает с классом «{}».",
+            "The fish matches the “{}” outline.",
+            tr(form.name)
+        ));
+    } else {
+        ui.label(guppy_garden::localized_format!(
+            "У выбранного класса другой контур · {}",
+            "The selected class has a different outline · {}",
+            tr(form.name)
+        ));
+    }
+    ui.label(if result.meets_known_limits {
+        tr("Все применимые границы и требования к кромке соблюдены.")
+    } else {
+        tr("Есть отклонение от опубликованной границы или заданной кромки.")
+    });
+    if result.specified_ideals > 0 {
+        ui.label(guppy_garden::localized_format!(
+            "Идеальные размеры · {} из {}",
+            "Ideal measurements · {} of {}",
+            result.ideal_dimensions,
+            result.specified_ideals
+        ));
+    }
+    measured_traits(ui, form, look, body_mm);
+    let dimension = |percent: u8| match standards::tail_mm(body_mm, percent) {
+        Some(length) => guppy_garden::localized_format!(
+            "{} ({}% корпуса)",
+            "{} ({}% of body length)",
+            mm(length),
+            percent
+        ),
+        None => guppy_garden::localized_format!("{percent}% корпуса", "{percent}% of body length"),
+    };
+    ui.label(guppy_garden::localized_format!(
+        "Высота корпуса · {}.",
+        "Body depth · {}.",
+        dimension(look.body_depth_pct)
+    ));
+    ui.label(guppy_garden::localized_format!(
+        "Спинной плавник · длина {}, высота {}.",
+        "Dorsal fin · length {}, height {}.",
+        dimension(look.dorsal_length_pct),
+        dimension(look.dorsal_height_pct)
+    ));
+    let tip = if target == TailForm::Round {
+        tr("до начала хвоста")
+    } else {
+        tr("до первой трети хвоста")
+    };
+    ui.weak(guppy_garden::localized_format!("У эталона кончик спинного плавника доходит {tip}. Для сравнения его положения нужна также координата основания плавника.", "The reference dorsal fin tip reaches {tip}. Comparing its position also requires the fin's base position."));
+    ui.weak(tr("Предварительный осмотр применим к обоим полам. Длины сравниваются в боковой проекции взрослой игровой рыбы."));
+}
+
+#[derive(Default, PartialEq, Eq, Clone, Copy)]
+pub(super) enum Topic {
+    #[default]
+    Photos,
+    VideoStrains,
+    AquaParadise,
+    MoscowCollection,
+    ShortsCharts,
+    DatGuppy,
+    Zeke,
+    FishUa,
+    ShowLibrary,
+    Popular,
+    RegionalNames,
+    Pedigrees,
+    Standards,
+    Sources,
+}
+
+#[derive(Default)]
+pub(super) struct GuidePage {
+    pub(super) topic: Topic,
+    case: usize,
+    gallery: photos::Gallery,
+    video_strain: usize,
+    aqua_paradise: usize,
+    moscow_collection: moscow_collection::Page,
+    short_aquarium: crate::fish_art::ParentAquarium,
+    replay_started: Option<f64>,
+    popular: usize,
+    shorts_charts: shorts_charts::Page,
+    dat_guppy: dat_guppy::Page,
+    zeke: zeke::Page,
+    fish_ua: fish_ua::Page,
+    show_reports: bool,
+    readings: [usize; 2],
+    regional_names: regional_names::Page,
+    standard: usize,
+    archive: usize,
+}
+
+pub(super) fn show(ui: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
+    ui.horizontal_wrapped(|ui| {
+        for (topic, title) in [
+            (Topic::Photos, tr("Фотоатлас")),
+            (Topic::VideoStrains, tr("8 линий гуппи")),
+            (Topic::Popular, tr("Популярные гуппи")),
+            (Topic::AquaParadise, "Aqua Paradise"),
+            (Topic::MoscowCollection, moscow_collection::title()),
+            (Topic::ShortsCharts, shorts_charts::title()),
+            (Topic::DatGuppy, dat_guppy::title()),
+            (Topic::Zeke, zeke::title()),
+            (Topic::FishUa, fish_ua::title()),
+            (Topic::ShowLibrary, show_library::title()),
+            (Topic::RegionalNames, tr("Названия пород")),
+            (Topic::Pedigrees, tr("Родословные")),
+            (Topic::Standards, tr("Выставочные формы")),
+            (Topic::Sources, tr("Архив")),
+        ] {
+            ui.selectable_value(&mut page.topic, topic, title);
+        }
+    });
+    ui.separator();
+    use crate::help::Tip;
+    match page.topic {
+        Topic::VideoStrains => Tip::VideoStrains,
+        Topic::Popular => Tip::PopularGuppies,
+        Topic::RegionalNames => Tip::StrainNames,
+        Topic::Standards => Tip::Standards,
+        _ => Tip::Atlas,
+    }
+    .show(ui);
+    match page.topic {
+        Topic::Photos => return page.gallery.show(ui),
+        Topic::VideoStrains => return video_strains::show(ui, &mut page.video_strain),
+        Topic::Popular => return video_strains::show_popular(ui, &mut page.popular),
+        Topic::AquaParadise => return video_strains::show_short(ui, &mut page.aqua_paradise, &mut page.short_aquarium, &mut page.replay_started),
+        Topic::ShortsCharts => return page.shorts_charts.show(ui),
+        Topic::DatGuppy => return page.dat_guppy.show(ui),
+        Topic::Zeke => return page.zeke.show(ui),
+        Topic::FishUa => return page.fish_ua.show(ui),
+        Topic::ShowLibrary => return show_library::show(ui, page),
+        Topic::MoscowCollection => return page.moscow_collection.show(ui),
+        Topic::RegionalNames => return page.regional_names.show(ui),
+        Topic::Pedigrees => return pedigrees(ui, page),
+        Topic::Standards => {
+            standard_picker(ui, "catalogue-standard", &mut page.standard);
+            ui.add_space(6.);
+            outline_and_reference(ui, page.standard);
+        }
+        Topic::Sources => {
+            if let Some(album) = archive::show(ui, &mut page.archive) {
+                page.gallery.open(album, 0);
+                page.topic = Topic::Photos;
+            }
+        }
+    }
+    None
+}
+
+fn take_line(ui: &mut egui::Ui, strain: Strain) -> Option<Strain> {
+    ui.button(guppy_garden::localized_format!(
+        "Взять линию · {}",
+        "Use strain · {}",
+        strain.label()
+    ))
+    .clicked()
+    .then_some(strain)
+}
+
+fn pedigrees(ui: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
+    use pedigrees::CASES;
+    ui.label(tr("История"));
+    crate::navigation::picker(ui, "pedigree", &mut page.case, CASES.len(), |i| tr(CASES[i].study.label()));
+    let case = &CASES[page.case];
+    ui.heading(tr(case.study.label()));
+    for &observation in case.observations {
+        ui.add_space(4.);
+        ui.label(tr(observation));
+    }
+    ui.weak(tr(case.source));
+    if case.study == Study::MoscowCross {
+        use guppy_garden::localization::pick;
+        ui.horizontal_wrapped(|ui| {
+            for (second, title) in [(337, pick("Красная пара", "Red pair")), (524, pick("Подбор родителей", "Choosing parents")), (589, tr("Чёрная московская")), (613, tr("Получёрная белая")), (953, pick("Ожидание потомства", "Awaiting the brood"))] {
+                crate::media::clip(ui, "WHAE2P4s5Yo", second, &format!("{title} · {}:{:02}", second / 60, second % 60), title);
+            }
+        });
+    }
+    if let Some(album) = case.album
+        && ui.button(tr("Открыть снимки и схемы")).clicked()
+    {
+        page.gallery.open(album, 0);
+        page.topic = Topic::Photos;
+    }
+    let mut chosen = None;
+    if !case.stocks.is_empty() {
+        ui.separator();
+        ui.strong(tr("Производители для игрового скрещивания"));
+        ui.horizontal_wrapped(|ui| {
+            for &stock in case.stocks {
+                if let Some(strain) = take_line(ui, stock) {
+                    chosen = Some(strain);
+                }
+            }
+        });
+    }
+    if case.study == Study::SilverCross {
+        ui.add_space(4.);
+        ui.label(tr("Ещё два фона из таблицы Сторожева"));
+        ui.horizontal_wrapped(|ui| {
+            for stock in [Strain::BackgroundGrey, Strain::BackgroundClear] {
+                if let Some(strain) = take_line(ui, stock) {
+                    chosen = Some(strain);
+                }
+            }
+        });
+        ui.collapsing(
+            tr("Открыть таблицу 1 Сторожева"),
+            |ui| {
+                let table = crate::aquarium::texture(
+                    ui.painter(),
+                    "guppy-background-table",
+                    include_bytes!("../docs/guppy-background-table.png"),
+                );
+                ui.add(image_crop(
+                    &table,
+                    [0, 0, 540, 720],
+                    vec2(ui.available_width().min(540.), 720.),
+                ));
+            },
+        );
+    }
+    chosen
+}
+
+fn image_crop(
+    texture: &TextureHandle,
+    [x, y, w, h]: [u16; 4],
+    limit: Vec2,
+) -> egui::Image<'static> {
+    let [tw, th] = texture.size().map(|v| v as f32);
+    let (x, y) = (f32::from(x), f32::from(y));
+    let size = vec2(f32::from(w), f32::from(h));
+    let scale = (limit.x / size.x).min(limit.y / size.y).max(0.);
+    let uv = egui::Rect::from_min_max(
+        pos2((x + 0.5) / tw, (y + 0.5) / th),
+        pos2((x + size.x - 0.5) / tw, (y + size.y - 0.5) / th),
+    );
+    egui::Image::new((texture.id(), size * scale)).uv(uv)
+}
+
+fn standard_picker(ui: &mut egui::Ui, id: &str, selected: &mut usize) {
+    ui.label(tr("Выставочный класс"));
+    crate::navigation::pager(ui, selected, STANDARDS.len(), |ui, selected| {
+        egui::ComboBox::from_id_salt(id)
+            .width(ui.available_width().clamp(120., 260.))
+            .height(440.)
+            .selected_text(format!(
+                "{}. {}",
+                *selected + 1,
+                tr(STANDARDS[*selected].name)
+            ))
+            .show_ui(ui, |ui| {
+                for (i, form) in STANDARDS.iter().enumerate() {
+                    ui.selectable_value(selected, i, format!("{}. {}", i + 1, tr(form.name)));
+                }
+            })
+            .response
+            .on_hover_text(standard_hint(STANDARDS[*selected].form));
+    });
+}
+
+fn edge_name(edge: i8) -> &'static str {
+    match edge {
+        -1 => tr("вогнутая"),
+        0 => tr("прямая"),
+        1 => tr("выпуклая"),
+        _ => tr("не определена"),
+    }
+}
+
+fn outline_and_reference(ui: &mut egui::Ui, index: usize) {
+    let form = &STANDARDS[index];
+    let sheet = crate::aquarium::texture(
+        ui.painter(),
+        "guppy-standards-2007",
+        include_bytes!("../docs/guppy-tail-standards.png"),
+    );
+    let n = index as u16;
+    let outline = [(n % 3) * 300, (n / 3) * 243 + 28, 300, 210];
+    let describe = |ui: &mut egui::Ui| {
+        ui.strong(tr(form.name));
+        ui.label(guppy_garden::localized_format!(
+            "Длина корпуса на рисунке · {} мм",
+            "Body length in the figure · {} mm",
+            form.body_mm
+        ));
+        ui.label(guppy_garden::localized_format!(
+            "Хвост в долях корпуса · {}",
+            "Tail relative to body length · {}",
+            form.length.description("%")
+        ));
+        if let Some(opening) = form.opening {
+            ui.label(guppy_garden::localized_format!(
+                "Раскрытие · {}",
+                "Opening · {}",
+                opening.description("°")
+            ));
+        }
+        if let Some(edge) = form.edge {
+            ui.label(guppy_garden::localized_format!(
+                "Задняя кромка · {}",
+                "Rear edge · {}",
+                edge_name(edge)
+            ));
+        }
+        ui.label(tr(form.silhouette));
+        if index != 0 {
+            ui.label(tr(
+                "Ориентир для конца спинного плавника — первая треть хвоста.",
+            ));
+        }
+    };
+    if ui.available_width() >= 625. {
+        ui.columns(2, |cols| {
+            let width = cols[0].available_width().min(360.);
+            cols[0].add(image_crop(&sheet, outline, vec2(width, 220.)));
+            describe(&mut cols[1]);
+        });
+    } else {
+        ui.add(image_crop(
+            &sheet,
+            outline,
+            vec2(ui.available_width().min(300.), 170.),
+        ));
+        describe(ui);
+    }
+    ui.weak(guppy_garden::localized_format!("«Стандарты разведения высокопородистых гуппи в Российской Федерации», 2007. Строка {} и оригинальный контур.", "Standards for Breeding Fancy Guppies in the Russian Federation, 2007. Row {} and original outline.", index + 1));
+}
+
+fn mm(value: f32) -> String {
+    let number = format!("{value:.1}");
+    if guppy_garden::localization::language() == guppy_garden::localization::Language::English {
+        format!("{number} mm")
+    } else {
+        format!("{} мм", number.replace('.', ","))
+    }
+}
+
+fn measured_traits(ui: &mut egui::Ui, form: &Standard, look: Appearance, body_mm: f32) {
+    if let Some(length_mm) = standards::tail_mm(body_mm, look.tail_length) {
+        ui.label(guppy_garden::localized_format!(
+            "Корпус рыбы · {}. На рисунке эталона {} мм.",
+            "Fish body length · {}. The reference figure shows {} mm.",
+            mm(body_mm),
+            form.body_mm
+        ));
+        ui.label(guppy_garden::localized_format!(
+            "Длина хвоста · {} ({}% корпуса) · {}",
+            "Tail length · {} ({}% of body length) · {}",
+            mm(length_mm),
+            look.tail_length,
+            form.length_reading(look.tail_length).label()
+        ));
+        ui.weak(guppy_garden::localized_format!(
+            "Ориентиры при таком корпусе · {}",
+            "Targets at this body length · {}",
+            form.length
+                .format_values(|percent| { mm(body_mm * f32::from(percent) / 100.) })
+        ));
+    } else {
+        ui.label(guppy_garden::localized_format!(
+            "Длина хвоста · {}% корпуса · {}",
+            "Tail length · {}% of body length · {}",
+            look.tail_length,
+            form.length_reading(look.tail_length).label()
+        ));
+    }
+    ui.weak(form.length.description("%"));
+    if let Some(rule) = form.opening {
+        ui.label(guppy_garden::localized_format!(
+            "Раскрытие · {}° · {}",
+            "Opening · {}° · {}",
+            look.tail_angle,
+            form.opening_reading(look.tail_angle).label()
+        ));
+        ui.weak(rule.description("°"));
+    } else {
+        ui.label(guppy_garden::localized_format!("Раскрытие хвоста рыбы · {}°. Числовой порог общего раскрытия для этого класса не указан.", "Tail opening · {}°. This class has no specified numeric opening limit.", look.tail_angle));
+    }
+    if let Some(edge) = form.edge {
+        ui.label(guppy_garden::localized_format!(
+            "Задняя кромка · {} · {}",
+            "Rear edge · {} · {}",
+            edge_name(look.tail_edge),
+            form.edge_reading(look.tail_edge).label()
+        ));
+        ui.weak(guppy_garden::localized_format!(
+            "Кромка эталона · {}",
+            "Reference edge · {}",
+            edge_name(edge)
+        ));
+    } else {
+        ui.label(guppy_garden::localized_format!(
+            "Задняя кромка рыбы · {}. В этой строке стандарта приведён общий силуэт хвоста.",
+            "Fish rear edge · {}. This row describes the overall tail shape.",
+            edge_name(look.tail_edge)
+        ));
+    }
+}
+
+pub(super) fn standard_inspector(ui: &mut egui::Ui, look: Appearance, body_mm: f32) {
+    let observed = standard_row(look.tail_form);
+    let key = ui.id().with("specimen-standard");
+    let mut selected = ui.data(|d| d.get_temp::<usize>(key)).unwrap_or(observed);
+    let previous = selected;
+    standard_picker(ui, "specimen-reference", &mut selected);
+    if previous != selected {
+        ui.data_mut(|d| d.insert_temp(key, selected));
+    }
+    standard_comparison(ui, STANDARDS[selected].form, look, body_mm);
+    ui.add_space(5.);
+    outline_and_reference(ui, selected);
+    ui.weak(tr("Для проверки отдельных лучей и формы кончика спинного плавника нужны дополнительные измерения. В этой редакции балльная шкала вынесена в отдельный документ."));
+}
