@@ -9,6 +9,7 @@ use guppy_garden::{
 };
 use std::io;
 
+mod austin_outcross;
 mod brood_aquarium;
 mod editor;
 mod growth;
@@ -551,6 +552,9 @@ impl LineSession {
             tr("Как описан опыт в источнике"),
             |ui| {
                 ui.label(tr(study.evidence()));
+                if study == Study::AustinDumbo {
+                    austin_outcross::show_source(ui);
+                }
                 if study == Study::BlueGrass {
                     ui.horizontal_wrapped(|ui| {
                         crate::media::clip(ui, "BcnC5Hkjads", 139, tr("Расщепление · 2:19"), "Blue Grass");

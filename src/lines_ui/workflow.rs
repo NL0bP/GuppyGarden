@@ -249,10 +249,16 @@ impl LineSession {
                     }
                 });
             }
-            Study::SilverCross | Study::VarTail | Study::MoscowCross => {
+            Study::SilverCross | Study::VarTail | Study::MoscowCross | Study::AustinDumbo => {
                 let initial = match study {
                     Study::VarTail => self.founder_pair(Variegated, Wild),
                     Study::SilverCross => self.founder_pair(SilverA, SilverB),
+                    Study::AustinDumbo => self
+                        .book
+                        .families
+                        .iter()
+                        .find(|family| family.study == study && family.branch_of.is_none())
+                        .map(|family| family.starting_pair),
                     _ => self.founder_pair(HalfBlackWhite, MoscowBlack),
                 };
                 let reverse = (study == Study::VarTail)

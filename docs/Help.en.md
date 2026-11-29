@@ -35,6 +35,7 @@ On Breeding, open How the source describes the experiment. It tells you whether 
 ### More families to explore
 
 - In Snakeskin Fan, which female has more sons with both the pattern and a strong, open tail?
+- In **Dumbo outcross · from F1 to F2**, cross the starting pair and inspect the adult offspring’s pectoral fins and tails. **F1 brother × sister** selects siblings from the starting pair. You can also choose siblings yourself. Cross them and compare both generations in **Journal**. Open **How the source describes the experiment** for the Austin Guppies clips and the breeder’s observations, including the counts of deformities. The game uses representative stocks and does not simulate deformity rates in this experiment.
 - Two Blue Branches compares the same F1 sire with two different strains. Flamenco Dancer compares tail patterns with two examples in the photo atlas.
 - Pearl on Three Bases compares one overlay on lemon, gold and gray bases.
 - Raspberry Through a Daughter, Hidden maculatus Spot and Var variegated tail illustrate sex-linked traits. Compare daughters and sons separately.

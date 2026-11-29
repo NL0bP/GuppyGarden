@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 37
+
+- Added **Dumbo outcross · from F1 to F2**, based on the Austin Guppies report. Cross two stock lines, select an F1 sibling pair, and compare their offspring with the first generation. The lesson includes the breeder’s observations and six offline clips.
+
 ## Build 36
 
 - Added a fullscreen aquarium for the selected line in **Atlas → Moscow Guppies · 2023**, plus a screensaver that cycles through all 17 lines. Set separate intervals for fish and background changes, and enable compressor sound.

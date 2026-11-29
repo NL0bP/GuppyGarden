@@ -23,12 +23,14 @@ pub enum Study {
     Rotation,
     BlondArchive,
     BlueGrass,
+    AustinDumbo,
 }
 
 impl Study {
     pub const ALL: &'static [Self] = &[
         Self::Gulfstream,
         Self::BlueGrass,
+        Self::AustinDumbo,
         Self::CarpetSelection,
         Self::SplitDelta,
         Self::FlamencoDelta,
@@ -47,6 +49,7 @@ impl Study {
         match self {
             Self::Gulfstream => "Гольфстрим",
             Self::BlueGrass => "Селекция Голубой травы",
+            Self::AustinDumbo => "Ауткросс Дамбо · от F1 к F2",
             Self::CarpetSelection => "Ковровый веер",
             Self::SplitDelta => "Две синие ветви",
             Self::FlamencoDelta => "Танцор Фламенко",
@@ -70,6 +73,9 @@ impl Study {
             }
             Self::BlueGrass => {
                 "Сравните три пары из ролика «Московские Гуппи». Получите голубое F1, проверьте расщепление в F2 и отберите производителей по рисунку и пропорциям."
+            }
+            Self::AustinDumbo => {
+                "Скрестите рыб из двух линий Дамбо. Сравните у их потомков F1 грудные плавники и хвосты, затем выберите брата и сестру для получения F2."
             }
             Self::CarpetSelection => {
                 "Сравните дочерей и сыновей от двух ковровых самок. Оставьте потомка с ковровым рисунком и раскрытым качественным хвостом и проверьте его потомство."
@@ -120,6 +126,9 @@ impl Study {
             }
             Self::BlueGrass => {
                 "«Московские Гуппи», 2:19–6:12. Для серой линии Grass автор описывает три класса по Asian Blau и приводит предполагаемую формулу с X-сцепленным Gra. Игра использует эту формулу для рисунка и моделирует промеры плавников и корпуса отдельно."
+            }
+            Self::AustinDumbo => {
+                "Austin Guppies. Ауткросс — скрещивание рыб из разных линий. Самца Florida PM отобрали из потомства флоридской пары. Самка Asia PF была единственной дочерью из восьми мальков, рождённых после доставки азиатской самки."
             }
             Self::CarpetSelection => {
                 "Ф. М. Полканов, 1970, с. 184. Из шести самок одна дала только ковровых сыновей с узкими ломкими хвостами, другая — нужные веера и около половины ковровых. Форму и качество в игре задаёт количественная модель."
@@ -181,6 +190,7 @@ impl Study {
         let (dam, sire) = match self {
             Self::Gulfstream => (MoscowBlue, YellowPearl),
             Self::BlueGrass => (BlueGrass, BlueGrass),
+            Self::AustinDumbo => (DumboMosaic, Zeke(crate::lineage::ZekeLine::DumboPlatinumRedMosaic)),
             Self::CarpetSelection => (Carpet, BroadFan),
             Self::SplitDelta => (BlueTopaz, BluePlatinum),
             Self::FlamencoDelta => (GreenDelta, Flamenco),
