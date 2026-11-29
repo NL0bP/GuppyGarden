@@ -40,6 +40,7 @@ On Breeding, open How the source describes the experiment. It tells you whether 
 - In **Ivory Mosaic × Metal Snakeskin**, produce F1 and compare its tail pattern and metallic sheen with the parents. Choose **F1 daughter × metal-line male** to backcross to the metal line or **Ivory female × F1 son** to backcross to Ivory. **F1 brother × sister** selects an F2 pair. The episode gives no offspring results for these pairs, so the game uses its teaching model.
 - Guppy Workshop Update #14 adds C11, C16 and C15. In C11, produce F1 and select **F1 daughter × Vienna · BC1**. Once BC1 is born, you can select siblings or backcross to Vienna again. In C16, produce C7 first, select **C7 daughter × Vienna male** and cross the pair again. In C15, produce F1 and compare F2 with both backcrosses. Use **Journal** to compare broods by their parents.
 - In the Guppy Workshop Update #13 experiments, compare C7 F2 with an F1 male backcrossed to Yellow Tiger. Select F2 siblings to produce F3. In C10, choose **Silverado female × C7 son**. If you have no C7 F1 male yet, cross the starting pair first. A C7 son from the C16 experiment also works. Once C10 F1 is born, the blue sheen and patterned male presets become available when there is a matching male and a female. The game approximates the sheen from footage. The stability of Blue Caps remained unconfirmed.
+- In **Who's the sire? · Purple Dragon**, choose female A or B and select **Produce a repeat brood**. **Brood table** shows separate calculations for the blue male from the trio and the hypothetical earlier male. **New brood · controlled pair** lets you try a game model of a new male in a separate brood. Earlier brood records retain both paternity hypotheses.
 - Two Blue Branches compares the same F1 sire with two different strains. Flamenco Dancer compares tail patterns with two examples in the photo atlas.
 - Pearl on Three Bases compares one overlay on lemon, gold and gray bases.
 - Raspberry Through a Daughter, Hidden maculatus Spot and Var variegated tail illustrate sex-linked traits. Compare daughters and sons separately.
@@ -336,6 +337,8 @@ In **Atlas → Guppy Workshop**, compare video stills and game models for Purple
 Open C11, C16 or C15 for Guppy Workshop Update #14. C11 shows the backcross group at 6:49. C16 traces the three founder lines. C15 shows the green sheen of F1 males and the first backcross pairing. The buttons below the models add founders to your family.
 
 C7 and C10 cover Update #13. C7 compares rounded and lyre tails from 5:07. C10 shows two F1 game examples beside a video still from 22:12.
+
+Update #11 has three cards covering Purple Dragon parentage, the fish room before vacation and the 40-gallon planted tank. At 4:25 the breeder discusses the paternity question. At 16:50 he shows labelled plant pots, filters and lighting. The clips work offline.
 
 Photo atlas contains curated photographs, sketches, tables, aquarium equipment and planted tanks. Select an album, browse the images and use Enlarge to see detail. Where a photo corresponds to a playable strain, Use strain lets you add a breeder.
 

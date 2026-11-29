@@ -2,6 +2,11 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 42
+
+- Added **Who's the sire? · Purple Dragon** from Guppy Workshop Update #11. Both imported females have separate records. Early broods retain two sire hypotheses. A separate controlled pairing models a later brood.
+- Added atlas cards for the imported trio, the fish room before vacation and the 40-gallon planted tank, with 16 offline clips.
+
 ## Build 41
 
 - Added C7 and C10 from Guppy Workshop Update #13. Compare C7 F2, F3 and the Yellow Tiger backcross. C10 records its C7 sire and offers pair presets for blue sheen or body markings.

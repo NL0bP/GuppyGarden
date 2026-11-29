@@ -224,6 +224,8 @@ pub enum Strain {
     WorkshopViennaRoundtail,
     WorkshopYellowSaddleback,
     WorkshopElTigre,
+    WorkshopDragonImport,
+    WorkshopDragonTrioBlue,
 }
 
 impl Strain {
@@ -545,6 +547,8 @@ impl Strain {
         Self::WorkshopViennaRoundtail,
         Self::WorkshopYellowSaddleback,
         Self::WorkshopElTigre,
+        Self::WorkshopDragonImport,
+        Self::WorkshopDragonTrioBlue,
     ];
 
     pub fn is_video_line(self) -> bool {
@@ -615,6 +619,8 @@ impl Strain {
             Self::WorkshopViennaRoundtail => crate::localization::pick("Венская круглохвостая", "Vienna Roundtail"),
             Self::WorkshopYellowSaddleback => crate::localization::pick("Жёлтая седловидная Saddleback", "Yellow Saddleback"),
             Self::WorkshopElTigre => crate::localization::pick("Эндлер El Tigre", "El Tigre Endler"),
+            Self::WorkshopDragonImport => crate::localization::pick("Дракон из привозного трио", "Dragon from the imported trio"),
+            Self::WorkshopDragonTrioBlue => crate::localization::pick("Синий самец из трио", "Blue male from the trio"),
             Self::Zeke(line) => line.label(),
             Self::MoscowBlue => tr("Московская синяя"),
             Self::YellowPearl => tr("Перламутровая жёлтая"),

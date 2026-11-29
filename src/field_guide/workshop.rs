@@ -26,6 +26,9 @@ pub(super) fn show(ui: &mut Ui, selected: &mut usize) -> Option<Strain> {
         tr(Study::WorkshopCross11.label()),
         tr(Study::WorkshopCross16.label()),
         tr(Study::WorkshopCross15.label()),
+        tr(Study::WorkshopDragonParentage.label()),
+        super::workshop_update11::vacation_title(),
+        super::workshop_update11::planted_title(),
     ];
     crate::navigation::picker(ui, SERIES, selected, entries.len(), |i| entries[i]);
     ui.heading(entries[*selected]);
@@ -90,7 +93,16 @@ pub(super) fn show(ui: &mut Ui, selected: &mut usize) -> Option<Strain> {
         5 => super::workshop_update13::show(ui, Study::WorkshopCross10),
         6 => super::workshop_update14::show(ui, Study::WorkshopCross11),
         7 => super::workshop_update14::show(ui, Study::WorkshopCross16),
-        _ => super::workshop_update14::show(ui, Study::WorkshopCross15),
+        8 => super::workshop_update14::show(ui, Study::WorkshopCross15),
+        9 => super::workshop_update11::show_parentage(ui),
+        10 => {
+            super::workshop_update11::show_vacation(ui);
+            None
+        }
+        _ => {
+            super::workshop_update11::show_planted(ui);
+            None
+        }
     }
 }
 

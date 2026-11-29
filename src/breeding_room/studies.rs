@@ -31,6 +31,7 @@ pub enum Study {
     WorkshopCross16,
     WorkshopCross7,
     WorkshopCross10,
+    WorkshopDragonParentage,
 }
 
 impl Study {
@@ -40,6 +41,7 @@ impl Study {
         Self::AustinDumbo,
         Self::WorkshopCross12,
         Self::WorkshopIvoryCross,
+        Self::WorkshopDragonParentage,
         Self::WorkshopCross7,
         Self::WorkshopCross10,
         Self::WorkshopCross11,
@@ -71,6 +73,7 @@ impl Study {
             Self::WorkshopCross16 => "C16 · Дочь C7 × Vienna",
             Self::WorkshopCross7 => "C7 · Жёлтый тигр × Saddleback",
             Self::WorkshopCross10 => "C10 · Сильверадо × C7",
+            Self::WorkshopDragonParentage => "Кто отец? · Фиолетовый дракон",
             Self::CarpetSelection => "Ковровый веер",
             Self::SplitDelta => "Две синие ветви",
             Self::FlamencoDelta => "Танцор Фламенко",
@@ -118,6 +121,9 @@ impl Study {
             }
             Self::WorkshopCross10 => {
                 "Получите C7 или возьмите самца из уже записанного выводка C7 F1. Скрестите его с самкой Сильверадо. Сравните самцов C10 по синему отливу и рисунку корпуса."
+            }
+            Self::WorkshopDragonParentage => {
+                "Выберите привозную самку и получите выводок от предыдущего спаривания. Сравните две версии отцовства в таблице Менделя, затем попробуйте отдельный выводок от нового самца."
             }
             Self::CarpetSelection => {
                 "Сравните дочерей и сыновей от двух ковровых самок. Оставьте потомка с ковровым рисунком и раскрытым качественным хвостом и проверьте его потомство."
@@ -184,6 +190,9 @@ impl Study {
             Self::WorkshopCross7 | Self::WorkshopCross10 => {
                 "Guppy Workshop, выпуск №13. Автор сравнивает рыб C7 F2 и отбирает две группы самцов C10 F1."
             }
+            Self::WorkshopDragonParentage => {
+                "Guppy Workshop, выпуск №11. Красные хвосты ранней молоди вызвали вопрос об отце. Автор обсуждает синего самца из трио и возможность более раннего спаривания."
+            }
             Self::CarpetSelection => {
                 "Ф. М. Полканов, 1970, с. 184. Из шести самок одна дала только ковровых сыновей с узкими ломкими хвостами, другая — нужные веера и около половины ковровых. Форму и качество в игре задаёт количественная модель."
             }
@@ -241,6 +250,13 @@ impl Study {
                 (Stock(PearlGrey), Stock(PearlGrey), "Семья C"),
             ];
         }
+        if self == Self::WorkshopDragonParentage {
+            let blue = Stock(WorkshopDragonTrioBlue);
+            return vec![
+                (Origin::WorkshopDragonDamA, blue, "Фиолетовый дракон · самка A"),
+                (Origin::WorkshopDragonDamB, blue, "Фиолетовый дракон · самка B"),
+            ];
+        }
         let (dam, sire) = match self {
             Self::Gulfstream => (MoscowBlue, YellowPearl),
             Self::BlueGrass => (BlueGrass, BlueGrass),
@@ -277,6 +293,7 @@ impl Study {
             Self::VarTail => &[(Wild, Dam), (Variegated, Sire)],
             Self::WorkshopCross16 => &[(WorkshopViennaRoundtail, Sire)],
             Self::WorkshopCross10 => &[(WorkshopSilveradoBlue, Dam)],
+            Self::WorkshopDragonParentage => &[(RedMosaic, Sire), (YellowTigerMosaicHalfmoon, Sire)],
             _ => &[],
         }
     }

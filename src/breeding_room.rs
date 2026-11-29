@@ -25,6 +25,9 @@ pub enum Origin {
     Form(TailForm),
     Imported,
     BlondArchive(Locus),
+    WorkshopDragonDamA,
+    WorkshopDragonDamB,
+    WorkshopEarlierDragonModel,
 }
 
 impl Origin {
@@ -34,6 +37,9 @@ impl Origin {
             Self::Form(form) => form.label(),
             Self::Imported => tr("Привозная самка"),
             Self::BlondArchive(_) => tr("Основатель опыта blond"),
+            Self::WorkshopDragonDamA => tr("Привозная самка A"),
+            Self::WorkshopDragonDamB => tr("Привозная самка B"),
+            Self::WorkshopEarlierDragonModel => tr("Гипотеза · прежний краснохвостый самец"),
         }
     }
     fn genome(self, sex: Sex) -> Genome {
@@ -42,6 +48,13 @@ impl Origin {
             Self::Form(form) => Genome::form_founder(form, sex),
             Self::Imported => Genome::founder(Strain::Wild, sex),
             Self::BlondArchive(locus) => Genome::founder(Strain::Wild, sex).with_blond_locus(locus),
+            Self::WorkshopDragonDamA | Self::WorkshopDragonDamB => {
+                Genome::founder(Strain::WorkshopDragonImport, sex)
+            }
+            Self::WorkshopEarlierDragonModel => Genome::founder(
+                Strain::Zeke(crate::lineage::ZekeLine::RedDragon),
+                sex,
+            ),
         }
     }
 }
@@ -250,6 +263,9 @@ impl BreedingRoom {
             return;
         }
         self.active = self.families.len();
+        if study == Study::WorkshopDragonParentage {
+            self.introduce(Origin::WorkshopEarlierDragonModel, Sex::Sire);
+        }
         for (dam, sire, name) in study.setups() {
             let pair = [
                 self.introduce(dam, Sex::Dam),
@@ -261,7 +277,7 @@ impl BreedingRoom {
                 pair,
                 starting_pair: pair,
                 branch_of: None,
-                mating: if study == Study::Colombia {
+                mating: if matches!(study, Study::Colombia | Study::WorkshopDragonParentage) {
                     Mating::Stored
                 } else {
                     Mating::Pair
@@ -354,6 +370,23 @@ impl BreedingRoom {
             .is_some_and(|f| f.sex == Sex::Dam && f.birth == Birth::Founder(Origin::Imported))
     }
 
+    pub fn workshop_dragon_candidates(&self, dam: FishId) -> Option<Parentage> {
+        let specimen = self.fish(dam)?;
+        if specimen.sex != Sex::Dam
+            || !matches!(specimen.birth, Birth::Founder(Origin::WorkshopDragonDamA | Origin::WorkshopDragonDamB))
+        {
+            return None;
+        }
+        let blue = self.founders(Origin::Stock(Strain::WorkshopDragonTrioBlue), Sex::Sire)?;
+        let earlier = self.founders(Origin::WorkshopEarlierDragonModel, Sex::Sire)?;
+        Some(Parentage::Candidates([blue, earlier]))
+    }
+
+    fn initial_parentage(&self, dam: FishId) -> Option<Parentage> {
+        self.workshop_dragon_candidates(dam)
+            .or_else(|| self.import_dam(dam).then_some(Parentage::Unrecorded))
+    }
+
     fn past_father(&self, dam: FishId) -> Option<Parentage> {
         // Synchronizing older external records must preserve the mate actually
         // last used by this aquarium, including stored matings in other families.
@@ -366,7 +399,7 @@ impl BreedingRoom {
                 archived = Some(litter.father);
             }
         }
-        archived.or_else(|| self.import_dam(dam).then_some(Parentage::Unrecorded))
+        archived.or_else(|| self.initial_parentage(dam))
     }
 
     pub fn set_stored(&mut self) -> Result<(), &'static str> {
@@ -564,7 +597,7 @@ impl BreedingRoom {
                 .get(&b.dam)
                 .or_else(|| last_archived.get(&b.dam))
                 .copied()
-                .or_else(|| self.import_dam(b.dam).then_some(Parentage::Unrecorded));
+                .or_else(|| self.initial_parentage(b.dam));
             if b.stored && prior != Some(b.father) {
                 return false;
             }

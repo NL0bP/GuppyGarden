@@ -282,6 +282,7 @@ impl LineSession {
             Study::WorkshopCross16 => self.workshop_cross16_pairs(ui),
             Study::WorkshopCross7 => self.workshop_cross7_pairs(ui),
             Study::WorkshopCross10 => self.workshop_cross10_pairs(ui),
+            Study::WorkshopDragonParentage => self.workshop_dragon_parentage(ui),
             Study::SilverCross
             | Study::VarTail
             | Study::MoscowCross
@@ -544,6 +545,57 @@ impl LineSession {
                 self.pair_action(ui, tr("Вернуть пару C7"), initial);
             }
         });
+    }
+
+    fn workshop_dragon_parentage(&mut self, ui: &mut Ui) {
+        use guppy_garden::localization::pick;
+        let study = Study::WorkshopDragonParentage;
+        let mut switch = None;
+        ui.horizontal_wrapped(|ui| {
+            for (index, family) in self.book.families.iter().enumerate() {
+                if family.study == study && family.branch_of.is_none()
+                    && ui.selectable_label(index == self.book.active, family.display_name()).clicked()
+                {
+                    switch = Some(index);
+                }
+            }
+        });
+        if let Some(index) = switch {
+            if index != self.book.active && self.book.activate(index).is_ok() {
+                self.change_family();
+            }
+            return;
+        }
+
+        let dam = self.book.family().pair[0];
+        let Some(candidates) = self.book.workshop_dragon_candidates(dam) else {
+            return;
+        };
+        if self.book.planned_father() == Some(candidates) {
+            ui.label(pick(
+                "Текущий выводок моделирует две версии предыдущего спаривания. В «Таблице для выводка» можно посмотреть расчёт отдельно для каждого кандидата.",
+                "The current setup models two possible earlier matings. Use Brood table to see a separate calculation for each candidate.",
+            ));
+        }
+        let has_earlier_brood = self.book.broods.iter().any(|brood| {
+            brood.dam == dam && brood.stored && brood.father == candidates
+        });
+        let new_stock = match self.book.fish(dam).map(|fish| fish.birth) {
+            Some(Birth::Founder(Origin::WorkshopDragonDamA)) => Strain::RedMosaic,
+            Some(Birth::Founder(Origin::WorkshopDragonDamB)) => Strain::YellowTigerMosaicHalfmoon,
+            _ => return,
+        };
+        let new_pair = has_earlier_brood
+            .then(|| self.book.founders(Origin::Stock(new_stock), Sex::Sire))
+            .flatten()
+            .map(|sire| [dam, sire]);
+        if new_pair != Some(self.book.family().pair) || self.book.family().mating != Mating::Pair {
+            self.pair_action(ui, tr("Новый выводок · контрольная пара"), new_pair);
+        }
+        ui.weak(pick(
+            "Контрольная пара — игровой сценарий для отдельного будущего выводка. Модель нового самца подобрана по внешности. Ранее записанные кандидаты остаются в журнале.",
+            "The controlled pair models a separate future brood. The new male is a visual approximation. Earlier candidates stay in the journal.",
+        ));
     }
 
     fn workshop_cross16_pairs(&mut self, ui: &mut Ui) {

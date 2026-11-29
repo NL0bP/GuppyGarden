@@ -316,6 +316,20 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [32, 57],
             [23, 18, 14, 26],
         ),
+        WorkshopDragonImport => model(
+            [[169, 173, 122], [45, 47, 37], [61, 66, 58]],
+            Fan,
+            MOSAIC | BOLD_RAYS,
+            [51, 83],
+            [30, 25, 19, 33],
+        ),
+        WorkshopDragonTrioBlue => model(
+            [[141, 169, 159], [39, 47, 79], [91, 109, 170]],
+            Fan,
+            PEARL | FINE_LACE | BOLD_RAYS,
+            [60, 86],
+            [27, 22, 19, 37],
+        ),
         ViennaEmerald => model(
             [[83, 150, 126], [145, 199, 185], [168, 209, 199]],
             Triangle,
