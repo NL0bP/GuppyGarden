@@ -6,9 +6,9 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
     use TailForm::*;
     Some(match strain {
         RedEndler => model(
-            [[196, 197, 185], [230, 90, 41], [147, 187, 220]],
+            [[239, 223, 245], [151, 177, 208], [148, 183, 225]],
             DoubleSword,
-            RED_FLANK | SHEER_FINS,
+            RED_FLANK | SHEER_BODY | SHEER_FINS,
             [87, 40],
             [24, 20, 19, 31],
         ),

@@ -409,9 +409,9 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [29, 23, 25, 41],
         ),
         RedKoiAlbino => model(
-            [[244, 224, 201], [246, 62, 22], [232, 95, 57]],
+            [[249, 189, 244], [246, 62, 22], [232, 95, 57]],
             Fan,
-            KOI_CAP,
+            KOI_CAP | SHEER_BODY,
             [53, 70],
             [27, 24, 16, 30],
         ),

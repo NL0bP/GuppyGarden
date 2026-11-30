@@ -137,6 +137,8 @@ struct Texel {
     tone: u8,
     body_accent: u8,
     silver: u8,
+    tissue_window: u8,
+    vertebrae: u8,
     shoulder: u8,
     upper_flank: u8,
     fin_tone: u8,
@@ -517,6 +519,11 @@ impl Template {
                     * smooth(-0.02, 0.09, along) * (1. - smooth(0.87, 0.96, along))),
                 silver: byte(smooth(0.48, 0.86, across) * smooth(0.14, 0.55, along)
                     * (1. - smooth(0.96, 1.10, across))),
+                // Transmitted light shows through the trunk and peduncle, less
+                // at the edges of the silhouette and toward the gill cover.
+                tissue_window: byte(smooth(-0.018, 0.065, across)
+                    * (1. - smooth(0.81, 1.02, across))
+                    * (1. - smooth(0.68, 0.91, along))),
                 flank: byte(flank),
                 body_accent: byte(
                     smooth(0.09, 0.26, along)
@@ -542,6 +549,16 @@ impl Template {
                     * (1. - smooth(0.40, 0.68, along))),
                 ..Default::default()
             };
+            if !male && t.body_alpha > 0 && (0.0..0.57).contains(&along) {
+                // Follow the axis from the fin insertion toward the upper flank.
+                // A little variation in thickness suggests individual vertebrae.
+                let axis = 0.532 - 0.09 * smooth(0., 0.56, along);
+                let segment = smooth(-0.35, 0.75, (std::f32::consts::TAU * along * 20.).cos());
+                let radius = 0.011 + 0.010 * segment;
+                let cross_section = 1. - smooth(radius * 0.38, radius, (v - axis).abs());
+                let length = smooth(0., 0.035, along) * (1. - smooth(0.42, 0.57, along));
+                t.vertebrae = byte(cross_section * length * (0.66 + 0.34 * segment));
+            }
             if flank > 0. {
                 let nx = along * 23. + 0.38 * (across * 8.2 + along * 6.4).sin();
                 let ny = (v - 0.5) * aspect * 55. + 0.39 * (along * 17. - across * 2.).sin();
@@ -645,12 +662,25 @@ impl Template {
         let cobra = dye.marks & COBRA != 0;
         let endler = dye.marks & ENDLER_PATCHES != 0 && !female;
         let wild = dye.marks & WILD_PATCHES != 0 && !female;
+        let red_flank = dye.marks & RED_FLANK != 0;
         let unlit_body = if dye.blond && !albino {
             mix(dye.body, [251, 232, 166], 32)
         } else {
             dye.body
         };
-        let body = lit_ramp(unlit_body, if female { 0.50 } else { 0.70 });
+        let sheer_body = dye.marks & SHEER_BODY != 0;
+        let [red, green, blue] = unlit_body;
+        let pale_sheer_body = sheer_body && red.min(green).min(blue) >= 180 && blue > green;
+        let translucent_koi = pale_sheer_body && albino && koi;
+        let clear_female_fins = female && pale_sheer_body && dye.marks & SHEER_FINS != 0;
+        let body = if pale_sheer_body {
+            // Light through pale tissue lifts the shadows while the scales retain
+            // their texture. The cool highlights blend into the flank colour.
+            let ramp = pigment_ramp(unlit_body, [253, 242, 255]);
+            std::array::from_fn(|tone| ramp[tone + (255 - tone) / 3])
+        } else {
+            lit_ramp(unlit_body, if female { 0.50 } else { 0.70 })
+        };
         let amber = byte(smooth(20., 75., f32::from(unlit_body[0].saturating_sub(unlit_body[1])))
             * smooth(20., 70., f32::from(unlit_body[1].saturating_sub(unlit_body[2]))));
         let silver_flank = pigment_ramp([168, 168, 153], WHITE_HIGHLIGHT);
@@ -756,7 +786,12 @@ impl Template {
                     }
                     let silver = mix([t.tone; 3], [229, 231, 223], 95);
                     let silver = mix(silver, mix([195, 112, 54], [255, 210, 140], t.tone), amber);
-                    rgb = mix(rgb, silver, mix_channel(0, t.silver, unlit_body[0].max(unlit_body[2])));
+                    let silver_weight = mix_channel(0, t.silver, red.max(blue));
+                    rgb = mix(rgb, silver, if pale_sheer_body { silver_weight / 3 } else { silver_weight });
+                    if clear_female_fins {
+                        rgb = mix(rgb, [251, 241, 205], t.upper_flank / 2);
+                        rgb = mix(rgb, [184, 191, 240], t.silver / 2);
+                    }
                     if amber > 0 {
                         let highlight = mix([213, 125, 31], [255, 201, 69], t.tone);
                         rgb = mix(rgb, highlight, mix_channel(0, t.upper_flank.max(t.shoulder), amber));
@@ -857,15 +892,27 @@ impl Template {
                         rgb = mix(rgb, [255, 76 + t.tone / 4, 19], t.endler_orange);
                     }
                     let mut alpha = t.body_alpha;
-                    if dye.marks & RED_FLANK != 0 {
-                        rgb = mix(rgb, [248, 66 + t.tone / 4, 35], t.body_accent.max(t.endler_orange));
+                    let red_stripe = if red_flank { t.body_accent.max(t.endler_orange) } else { 0 };
+                    if red_stripe > 0 {
+                        rgb = mix(rgb, [240, 37 + t.tone / 5, 50 + t.tone / 5], red_stripe);
                     }
-                    if dye.marks & SHEER_BODY != 0 {
+                    if translucent_koi {
+                        let clear = mix_channel(t.tissue_window, 0, t.eye.max(t.koi_cap));
+                        rgb = mix(rgb, [224, 195, 226], clear / 2);
+                        alpha = mix_channel(alpha, alpha / 4, clear);
+                        // The internal detail remains visible even over dark water.
+                        rgb = mix(rgb, [250, 214, 174], t.vertebrae);
+                        alpha = mix_channel(alpha, t.body_alpha.min(185), t.vertebrae);
+                    } else if sheer_body {
                         // Light passes through the flank most clearly behind the abdomen.
                         // Retain the reflective scales, eye and coloured head markings.
-                        let clear = t.flank.max(t.half).saturating_sub(t.pearl / 2);
+                        let clear = t.flank.max(t.half);
+                        let clear = if pale_sheer_body { clear.max(t.silver) } else { clear };
+                        let clear = clear.saturating_sub(t.pearl / 2);
                         let protected = if koi { t.eye.max(t.koi_cap) } else { t.eye };
-                        alpha = mix_channel(alpha, alpha / 2, clear.saturating_sub(protected));
+                        let protected = protected.max(red_stripe / 2);
+                        let clear_alpha = if pale_sheer_body { alpha / 3 } else { alpha / 2 };
+                        alpha = mix_channel(alpha, clear_alpha, clear.saturating_sub(protected));
                     }
                     if let Some(&(tissue, _, _)) = young_columns.get(x) {
                         rgb = mix(fry_body(t.tone), rgb, growth);
@@ -978,6 +1025,16 @@ impl Template {
                     }
                     let opacity = mix_channel(t.tail_alpha, t.source[3], membrane_colour);
                     let mut alpha = mix_channel(0, opacity, fin_opacity);
+                    if clear_female_fins {
+                        let ray = t.tail_print.rays;
+                        rgb = mix(rgb, [155, 197, 240], ray);
+                        alpha = mix_channel(alpha / 2, opacity, ray);
+                    }
+                    if red_flank {
+                        let ray = t.tail_print.outer_rays;
+                        rgb = mix(rgb, [247, 82 + t.fin_tone / 4, 26], ray);
+                        alpha = mix_channel(alpha, opacity, ray);
+                    }
                     if dye.marks & GRASS_STIPPLE != 0 {
                         alpha = mix_channel(alpha, t.source[3], t.tail_print.stipple);
                     }

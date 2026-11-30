@@ -2,6 +2,14 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 52
+
+- Increased body translucency on Albino Koi Red and made the female's spine visible through the tail base.
+
+## Build 51
+
+- Albino Koi Red now has a pink, translucent body. Red Endler has a lighter body, with a clear blue tail on the female and brighter red flank markings and orange tail rays on the male.
+
 ## Build 50
 
 - Corrected the El Tigre founder profile so its body-depth alleles stay within the valid range.

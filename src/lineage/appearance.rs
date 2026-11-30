@@ -861,6 +861,7 @@ impl Selection {
             }
         }
         let male_patches = ENDLER_PATCHES | WILD_PATCHES | RED_FLANK;
+        let mute_female_body = sex == Sex::Dam && ornaments & (ENDLER_PATCHES | WILD_PATCHES) != 0;
         let sword_female = sex == Sex::Dam && ornaments & male_patches != 0;
         if sword_female {
             ornaments &= !male_patches;
@@ -905,7 +906,7 @@ impl Selection {
             } else {
                 tail_form
             };
-        let body = if sword_female {
+        let body = if mute_female_body {
             mean_rgb(body, [156, 150, 122])
         } else {
             body
