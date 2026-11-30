@@ -100,7 +100,7 @@ fn orange_diet_compares_only_after_weeks_of_feeding_and_keeps_the_pedigree() {
             }),
             "changing the second ration leaves the first male on the rich diet"
         );
-        click(&mut game, back);
+        choose_experiment(&ctx, &mut game, back);
         assert!(visible(
             &app_frame(&ctx, &mut game, Vec::new(), render_app),
             title
