@@ -112,13 +112,49 @@ pub fn line_portrait(
     size: f32,
     time: f32,
 ) {
-    draw_line(
-        p,
-        sex,
-        look,
-        Pose::portrait(center, size, 1., time),
-        LineView::Portrait,
-    );
+    facing_portrait(p, sex, look, center, size, time, 1.);
+}
+
+pub(super) fn pair_cards(
+    ui: &mut egui::Ui,
+    parents: [(&str, guppy_garden::lineage::Appearance); 2],
+    portrait_height: f32,
+    time: f32,
+) {
+    let card = |ui: &mut egui::Ui, sex: Sex| {
+        let (name, look) = parents[sex.slot()];
+        crate::appearance::card(ui).show(ui, |ui| {
+            ui.take_available_width();
+            ui.weak(sex.label());
+            ui.label(crate::appearance::title(name, 15.));
+            let view = egui::vec2(ui.available_width(), portrait_height);
+            let (rect, _) = ui.allocate_exact_size(view, egui::Sense::hover());
+            if ui.is_rect_visible(rect) {
+                let painter = ui.painter_at(rect);
+                crate::aquarium::preview_water(&painter, rect);
+                line_portrait(
+                    &painter, sex, look, rect.center(),
+                    line_portrait_limit(sex, look, view * 0.86), time,
+                );
+            }
+        });
+    };
+    if ui.available_width() >= 410. {
+        ui.columns(2, |cols| {
+            card(&mut cols[0], Sex::Dam);
+            card(&mut cols[1], Sex::Sire);
+        });
+    } else {
+        card(ui, Sex::Dam);
+        card(ui, Sex::Sire);
+    }
+}
+
+pub(super) fn facing_portrait(
+    p: &Painter, sex: Sex, look: guppy_garden::lineage::Appearance,
+    center: Pos2, size: f32, time: f32, direction: f32,
+) {
+    draw_line(p, sex, look, Pose::portrait(center, size, direction, time), LineView::Portrait);
 }
 
 pub(super) fn maternal_portrait(

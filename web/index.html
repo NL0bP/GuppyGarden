@@ -83,6 +83,7 @@
       presentationFrame.title = labels.presentation;
     };
     applyLanguage(language);
+    window.reloadGuppyPage = () => window.location.reload();
     window.setGuppyLanguage = code => {
       applyLanguage(code);
       try { localStorage.setItem(languageKey, language); } catch {}

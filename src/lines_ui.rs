@@ -1,6 +1,6 @@
-use super::{ACCENT, BG, SURFACE, aquarium, egui, field_guide, fish_art, small, storage};
+use super::{BG, aquarium, egui, field_guide, fish_art, small, storage};
 use crate::birth_scene::{BirthPlayer, BirthScene};
-use egui::{Color32, RichText, Ui, vec2};
+use egui::{RichText, Ui, vec2};
 use guppy_garden::localization::{Language, language, text as tr};
 use guppy_garden::{
     Sex,
@@ -19,6 +19,7 @@ mod punnett;
 mod records;
 mod selection;
 mod workflow;
+mod workbench;
 #[cfg(test)]
 mod tests;
 
@@ -75,6 +76,9 @@ pub(super) struct LineSession {
     punnett_view: punnett::PunnettView,
     litter_size: Option<u8>,
     compact: bool,
+    workbench: workbench::Workbench,
+    family_panels: crate::panels::Panels,
+    journal_panels: crate::panels::Panels,
 }
 
 impl LineSession {
@@ -136,6 +140,9 @@ impl LineSession {
             punnett_view,
             litter_size: None,
             compact: true,
+            workbench: Default::default(),
+            family_panels: Default::default(),
+            journal_panels: Default::default(),
         }
     }
 
@@ -321,11 +328,25 @@ impl LineSession {
     }
 
     pub(super) fn open_study(&mut self, study: Study) {
-        self.book.open_study(study);
+        if self.book.family().study != study {
+            self.book.open_study(study);
+        }
         self.change_family();
     }
 
     pub(super) fn show(&mut self, ui: &mut Ui, t: f32) {
+        if self.on_workbench() {
+            self.show_workbench(ui, t);
+        } else if self.tab == Tab::Guide && self.offer.is_none() && self.focus.is_none() {
+            self.show_atlas(ui, t);
+        } else if matches!(self.tab, Tab::Families | Tab::Journal) && self.focus.is_none() {
+            self.show_records(ui, t);
+        } else {
+            self.show_page(ui, t);
+        }
+    }
+
+    fn show_page(&mut self, ui: &mut Ui, t: f32) {
         let page = (
             self.tab as u8,
             self.book.active,
@@ -341,10 +362,10 @@ impl LineSession {
 
     fn contents(&mut self, ui: &mut Ui, t: f32) {
         if !self.notice.is_empty() {
-            ui.colored_label(Color32::LIGHT_RED, &self.notice);
+            ui.colored_label(ui.visuals().error_fg_color, &self.notice);
         }
         if !self.feedback.is_empty() {
-            ui.colored_label(ACCENT, tr(&self.feedback));
+            ui.colored_label(crate::appearance::accent(ui), tr(&self.feedback));
         }
         if let Some(id) = self.focus {
             self.inspector(ui, id, t);
@@ -352,8 +373,7 @@ impl LineSession {
         }
         match self.tab {
             Tab::Tank => self.tank(ui, t),
-            Tab::Families => self.families(ui),
-            Tab::Journal => self.journal(ui, t),
+            Tab::Families | Tab::Journal => self.show_records(ui, t),
             Tab::Selection => {
                 ui.horizontal_wrapped(|ui| {
                     ui.selectable_value(&mut self.editing, false, tr("Найти и сравнить рыб"));
@@ -392,22 +412,23 @@ impl LineSession {
                             self.offer = None;
                         }
                     });
-                } else if let Some(strain) = field_guide::show(ui, &mut self.guide) {
-                    self.offer = Some(strain);
-                } else {
-                    self.guide.show_exhibit_pair(ui, &self.book);
                 }
             }
         }
-        if self.tab == Tab::Guide
-            && let Some((index, start_screensaver)) = self.guide.take_moscow_aquarium_request()
-        {
-            self.guide.open_moscow_aquarium(
-                index,
-                self.screensaver,
-                start_screensaver,
-                t,
-            );
+    }
+
+    fn show_atlas(&mut self, ui: &mut Ui, t: f32) {
+        if !self.notice.is_empty() {
+            ui.colored_label(ui.visuals().error_fg_color, &self.notice);
+        }
+        if !self.feedback.is_empty() {
+            ui.colored_label(crate::appearance::accent(ui), tr(&self.feedback));
+        }
+        if let Some(strain) = field_guide::show(ui, &mut self.guide, &self.book) {
+            self.offer = Some(strain);
+        }
+        if let Some((index, start_screensaver)) = self.guide.take_moscow_aquarium_request() {
+            self.guide.open_moscow_aquarium(index, self.screensaver, start_screensaver, t);
         }
     }
 
@@ -436,54 +457,129 @@ impl LineSession {
         }
     }
 
-    fn tank(&mut self, ui: &mut Ui, t: f32) {
-        let study = self.book.family().study;
-        ui.horizontal_wrapped(|ui| {
-            ui.heading(self.book.family().display_name());
-            let broods = self.book.family_broods(self.book.active).count();
-            small(
-                ui,
-                &guppy_garden::localized_format!(
-                    "Выводков в семье · {broods}",
-                    "Broods in family · {broods}"
-                ),
-            );
-            if let Some(index) = self.displayed() {
-                self.brood_aquarium_button(ui, index, t);
+    fn pair_portraits(&mut self, ui: &mut Ui, size: egui::Vec2, t: f32) {
+        let (stage, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        let painter = ui.painter_at(stage);
+        aquarium::water(&painter, stage, t);
+        painter.rect_filled(stage, 0., egui::Color32::from_black_alpha(103));
+        let pair = self.book.family().pair;
+        for sex in [Sex::Dam, Sex::Sire] {
+            let fish = self.book.fish(pair[sex.slot()]).expect("current parent");
+            let mut bounds = stage;
+            if sex == Sex::Dam {
+                bounds.max.x = stage.center().x;
+            } else {
+                bounds.min.x = stage.center().x;
             }
+            let center = bounds.center();
+            let look = fish.look();
+            let limit = fish_art::line_portrait_limit(sex, look, vec2(bounds.width() * 0.88, bounds.height() * 0.68));
+            fish_art::facing_portrait(&painter, sex, look, center, limit, t, if sex == Sex::Dam { -1. } else { 1. });
+            let title = format!("{} · {}", sex.label(), self.book.name(pair[sex.slot()]));
+            let mut caption = ui.new_child(egui::UiBuilder::new()
+                .max_rect(bounds.shrink(10.)).layout(egui::Layout::top_down(if sex == Sex::Dam { egui::Align::Min } else { egui::Align::Max })));
+            egui::Frame::new().fill(egui::Color32::from_rgba_unmultiplied(7, 27, 32, 232))
+                .corner_radius(7).inner_margin(7).show(&mut caption, |ui| {
+                    ui.add(egui::Label::new(RichText::new(title).color(egui::Color32::WHITE).strong()).truncate());
+                });
+            if !self.workbench.both_hidden && size.x >= 640. {
+                let footer = egui::Rect::from_min_max(egui::pos2(bounds.left(), bounds.bottom() - 30.), bounds.max).shrink2(vec2(0., 3.));
+                painter.rect_filled(footer, 3., egui::Color32::from_rgba_unmultiplied(7, 27, 32, 232));
+                let summary = guppy_garden::localized_format!("№{} · {} · {} мм", "#{} · {} · {} mm", pair[sex.slot()], look.tail_form.label(), look.body_length_mm);
+                painter.text(footer.center(), egui::Align2::CENTER_CENTER, summary,
+                    egui::FontId::new(11., egui::FontFamily::Name("studio-bold".into())), egui::Color32::WHITE);
+            }
+            if ui.interact(bounds, ui.id().with(("pair-portrait", sex.slot())), egui::Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text(tr("Осмотр")).clicked()
+            {
+                self.focus = Some(pair[sex.slot()]);
+            }
+        }
+        if size.x > 400. {
+            let radius = (stage.height() * 0.085).clamp(14., 32.);
+            painter.circle_stroke(stage.center(), radius + 1., egui::Stroke::new(1_f32, crate::appearance::accent(ui)));
+            painter.circle_filled(stage.center(), radius, egui::Color32::from_rgb(10, 38, 43));
+            painter.text(stage.center(), egui::Align2::CENTER_CENTER, "×", egui::FontId::proportional(20.), egui::Color32::from_rgb(117, 228, 201));
+        }
+    }
+
+    fn tank(&mut self, ui: &mut Ui, t: f32) {
+        use guppy_garden::localization::pick;
+        let study = self.book.family().study;
+        let width = ui.available_width();
+        ui.add_space(5.);
+        ui.colored_label(crate::appearance::accent(ui), RichText::new(format!("{}  /  {}",
+            pick("СЕЛЕКЦИОННАЯ СТУДИЯ", "BREEDING STUDIO"), self.book.family().display_name())).small().strong());
+        let title = if self.workbench.both_hidden { pick("Аквариум и пара родителей", "Aquarium and breeding pair") }
+            else { pick("Рабочий стол селекционера", "Breeder’s workbench") };
+        ui.label(crate::appearance::title(title, 25.));
+        ui.weak(tr(study.task()));
+        let factor = if self.workbench.both_hidden { 0.47 } else { 0.36 };
+        let height = (ui.ctx().content_rect().height() * factor).clamp(165., 490.);
+        let size = vec2(width, (width * 0.35).clamp(130., height));
+        if !self.birth_player.show(ui, size, t) {
+            if self.workbench.swimming || self.book.family().mating != Mating::Pair {
+                self.parent_tank(ui, size, t);
+            } else {
+                self.pair_portraits(ui, size, t);
+            }
+        }
+        if self.workbench.both_hidden && matches!(self.book.planned_father(), Some(Parentage::Known(_))) {
+            self.quick_forecasts(ui);
+            crate::appearance::card(ui).show(ui, |ui| {
+                ui.take_available_width();
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(crate::appearance::title(pick("Следующий выводок", "Next brood"), 16.));
+                    if width > 620. { ui.add_space((width - 530.).max(0.)); }
+                    self.breeding_controls(ui);
+                });
+            });
+        } else {
+            self.forecast_dashboard(ui);
+        }
+        ui.collapsing(pick("Выбор родителей и режим аквариума", "Parent selection and aquarium mode"), |ui| {
+            let stored = self.book.family().mating == Mating::Stored;
+            crate::appearance::card(ui).show(ui, |ui| {
+                ui.take_available_width();
+                if width >= 680. {
+                    ui.columns(2, |cols| {
+                        self.picker(&mut cols[0], Sex::Dam);
+                        if stored {
+                            small(&mut cols[1], tr("Повторный помёт от предыдущего спаривания"));
+                        } else {
+                            self.picker(&mut cols[1], Sex::Sire);
+                        }
+                    });
+                } else {
+                    self.picker(ui, Sex::Dam);
+                    if stored {
+                        small(ui, tr("Повторный помёт от предыдущего спаривания"));
+                    } else {
+                        self.picker(ui, Sex::Sire);
+                    }
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                if self.book.family().mating == Mating::Pair {
+                    ui.selectable_value(&mut self.workbench.swimming, false, pick("Сравнить родителей", "Compare parents"));
+                    ui.selectable_value(&mut self.workbench.swimming, true, pick("Свободное плавание", "Free swimming"));
+                }
+                if let Some(index) = self.displayed() {
+                    self.brood_aquarium_button(ui, index, t);
+                }
+            });
         });
-        ui.label(tr(study.task()));
         if study == Study::BlueGrass {
             crate::help::Tip::BlueGrass.show(ui);
         }
         crate::help::Tip::Parents.show_with(ui, |ui| self.pair_example(ui));
-        let width = ui.available_width();
-        let size = vec2(width, (width * 0.225).clamp(152., 265.));
-        if !self.birth_player.show(ui, size, t) {
-            self.parent_tank(ui, size, t);
-        }
-        let stored = self.book.family().mating == Mating::Stored;
-        if width >= 640. {
-            ui.columns(2, |cols| {
-                self.picker(&mut cols[0], Sex::Dam);
-                if stored {
-                    small(
-                        &mut cols[1],
-                        tr("Повторный помёт от предыдущего спаривания"),
-                    );
-                } else {
-                    self.picker(&mut cols[1], Sex::Sire);
-                }
-            });
-        } else {
-            self.picker(ui, Sex::Dam);
-            if stored {
-                small(ui, tr("Повторный помёт от предыдущего спаривания"));
-            } else {
-                self.picker(ui, Sex::Sire);
-            }
-        }
         kinship::show(ui, &self.book, self.book.family().pair);
+        self.tank_details(ui, study, t);
+    }
+
+    fn breeding_controls(&mut self, ui: &mut Ui) {
+        let stacked = ui.available_width() < 380.;
         ui.horizontal_wrapped(|ui| {
             let (action, hint) = match self.book.family().mating {
                 Mating::Pair => (tr("Скрестить пару"), ""),
@@ -497,11 +593,7 @@ impl LineSession {
                 ),
             };
             if ui
-                .add(
-                    egui::Button::new(RichText::new(action).size(16.).strong().color(BG))
-                        .fill(ACCENT)
-                        .min_size(vec2(175., 36.)),
-                )
+                .add(crate::appearance::primary(ui, action))
                 .on_hover_text(tr("Каждый малёк наследует копии от обоих родителей. У братьев и сестёр сочетания могут совпасть."))
                 .clicked()
             {
@@ -525,6 +617,7 @@ impl LineSession {
                     Err(e) => self.feedback = e.into(),
                 }
             }
+            if stacked { ui.end_row(); }
             egui::ComboBox::from_id_salt("litter-size")
                 .height(300.)
                 .selected_text(
@@ -547,6 +640,9 @@ impl LineSession {
                 small(ui, hint);
             }
         });
+    }
+
+    fn tank_details(&mut self, ui: &mut Ui, study: Study, t: f32) {
         self.next_step(ui);
         self.maternal_observation(ui, self.book.family().pair[0], t);
         ui.collapsing(tr("Условия спаривания и прогноз"), |ui| self.mating(ui));
@@ -665,6 +761,7 @@ impl LineSession {
                 });
             if let Some(id) = chosen {
                 self.select(id);
+                self.workbench.inspected = sex;
             }
             if ui.small_button(tr("Осмотр"))
                 .on_hover_text(tr("Открыть эту рыбу и посмотреть её генотип, родителей и промеры."))

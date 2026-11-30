@@ -62,7 +62,7 @@ impl SelectionTable {
                             action = Some(Action::Inspect(id));
                         }
                         if book.family().pair.contains(&id) {
-                            ui.colored_label(ACCENT, tr("В паре"));
+                            ui.colored_label(crate::appearance::accent(ui), tr("В паре"));
                         } else if ui.small_button(tr("Выбрать в пару")).clicked() {
                             action = Some(Action::Select(id));
                         }

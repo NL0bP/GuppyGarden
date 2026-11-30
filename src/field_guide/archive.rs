@@ -126,9 +126,9 @@ const ENTRIES: &[Entry] = &[
     },
 ];
 
-pub(super) fn show(ui: &mut egui::Ui, selected: &mut usize) -> Option<&'static str> {
-    ui.label(tr("Подборка"));
-    crate::navigation::picker(ui, "archive", selected, ENTRIES.len(), |i| tr(ENTRIES[i].title));
+pub(super) fn show(ui: &mut egui::Ui, controls: &mut egui::Ui, selected: &mut usize) -> Option<&'static str> {
+    controls.label(tr("Подборка"));
+    super::panels::picker(controls, "archive", selected, ENTRIES.len(), |i| tr(ENTRIES[i].title));
     let entry = &ENTRIES[*selected];
     ui.heading(tr(entry.title));
     for &(source, note) in entry.extracts {

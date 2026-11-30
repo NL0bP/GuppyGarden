@@ -33,6 +33,10 @@ pub enum Origin {
 }
 
 impl Origin {
+    pub fn appearance(self, sex: Sex) -> Appearance {
+        self.genome(sex).appearance(sex)
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Stock(strain) => strain.label(),

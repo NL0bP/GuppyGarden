@@ -1,5 +1,5 @@
 use crate::{
-    ACCENT, BG, INK, MUTED, SURFACE, aquarium, birth_scene, egui, fish_art, help, small, storage,
+    INK, aquarium, birth_scene, egui, fish_art, help, small, storage,
     tank_click, tr,
 };
 use egui::{Align2, Color32, FontId, RichText, Stroke, vec2};
@@ -158,7 +158,7 @@ pub(crate) fn features(f: Fish, model: ColorModel) -> String {
 
 fn show_contents(ui: &mut egui::Ui, session: &mut Session, t: f32) {
     if !session.message.is_empty() {
-        ui.colored_label(Color32::LIGHT_RED, tr(&session.message));
+        ui.colored_label(ui.visuals().error_fg_color, tr(&session.message));
     }
     if session.location.view != View::Breeding {
         observation::show(
@@ -277,14 +277,7 @@ fn show_contents(ui: &mut egui::Ui, session: &mut Session, t: f32) {
         classic_forecast(ui, &session.garden);
     }
     ui.horizontal_wrapped(|ui| {
-        let breed = egui::Button::new(
-            RichText::new(tr("Скрестить пару"))
-                .size(16.)
-                .strong()
-                .color(BG),
-        )
-        .fill(ACCENT)
-        .min_size(vec2(170., 36.));
+        let breed = crate::appearance::primary(ui, tr("Скрестить пару"));
         if ui.add(breed).clicked() {
             session.breed();
             session.play_births([session.shown_brood]);
@@ -425,7 +418,7 @@ fn test_cross_notes(ui: &mut egui::Ui, session: &mut Session) {
                 );
             }
             if let Some(number) = record.confirmed_at {
-                ui.colored_label(ACCENT, tr("Носительство подтверждено"));
+                ui.colored_label(crate::appearance::accent(ui), tr("Носительство подтверждено"));
                 let fry = session.garden.brood_at(number - 1).unwrap()[0];
                 let mother = session.garden.fish(fry.parents.unwrap()[0]).unwrap();
                 if ui
@@ -448,7 +441,7 @@ fn test_cross_notes(ui: &mut egui::Ui, session: &mut Session) {
     }
     if let Some(number) = session.journal.fixed_at {
         ui.colored_label(
-            ACCENT,
+            crate::appearance::accent(ui),
             guppy_garden::localized_format!("Светлый фон закреплён. Первый выводок от двух светлых родителей — №{number}.", "The blond line is established. Brood #{number} is the first from two blond parents."),
         );
     } else if !confirmed {
@@ -496,16 +489,16 @@ fn fry_card(
         ui.allocate_exact_size(vec2(ui.available_width(), 112.), egui::Sense::click());
     let p = ui.painter_at(rect);
     let fill = if response.hovered() {
-        Color32::from_rgb(31, 59, 65)
+        ui.visuals().widgets.hovered.weak_bg_fill
     } else {
-        SURFACE
+        ui.visuals().window_fill()
     };
     p.rect_filled(rect, 6., fill);
     if active {
         p.rect_stroke(
             rect,
             6.,
-            Stroke::new(1.5_f32, ACCENT),
+            Stroke::new(1.5_f32, crate::appearance::accent(ui)),
             egui::StrokeKind::Inside,
         );
     }
@@ -520,7 +513,7 @@ fn fry_card(
             color,
         );
     };
-    label(x, y + 9., Align2::LEFT_TOP, fish.name(), 16., INK);
+    label(x, y + 9., Align2::LEFT_TOP, fish.name(), 16., ui.visuals().text_color());
     let status = if active {
         tr(" · в паре")
     } else if kept {
@@ -534,7 +527,7 @@ fn fry_card(
         Align2::RIGHT_TOP,
         format!("{}{status}", fish.sex.label()),
         13.,
-        MUTED,
+        ui.visuals().weak_text_color(),
     );
     fish_art::portrait(
         &p,
@@ -551,7 +544,7 @@ fn fry_card(
         Align2::LEFT_BOTTOM,
         features(fish, model),
         13.,
-        INK,
+        ui.visuals().text_color(),
     );
     response
         .on_hover_cursor(egui::CursorIcon::PointingHand)

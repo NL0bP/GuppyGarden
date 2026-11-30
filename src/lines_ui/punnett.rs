@@ -50,6 +50,137 @@ impl PunnettView {
 }
 
 impl LineSession {
+    pub(super) fn quick_forecasts(&mut self, ui: &mut Ui) {
+        use guppy_garden::localization::pick;
+        let Some(Parentage::Known(id)) = self.book.planned_father() else { return };
+        let Some(dam) = self.book.fish(self.book.family().pair[0]) else { return };
+        let Some(sire) = self.book.fish(id) else { return };
+        let (dam, sire) = (dam.genome.genotype(), sire.genome.genotype());
+        ui.add_space(4.);
+        ui.colored_label(crate::appearance::accent(ui), crate::appearance::title(pick("БЫСТРЫЙ ПРОГНОЗ", "QUICK FORECAST"), 11.));
+        let mut chosen = None;
+        let columns = if ui.available_width() >= 680. { 4 } else if ui.available_width() >= 320. { 2 } else { 1 };
+        for row in [Marker::Blond, Marker::Albino, Marker::Lutino, Marker::AsianBlau].chunks(columns) {
+            ui.columns(row.len(), |cols| {
+                for (ui, &marker) in cols.iter_mut().zip(row) {
+                    let frame = crate::appearance::card(ui).show(ui, |ui| {
+                        ui.take_available_width();
+                        ui.set_min_height(75.);
+                        ui.weak(crate::appearance::title(marker.label().to_uppercase(), 11.));
+                        let parents = format!("{} × {}", square::classify(marker, &dam).genotype, square::classify(marker, &sire).genotype);
+                        ui.label(crate::appearance::title(parents, 18.));
+                        match Square::cross(marker, dam, sire) {
+                            Ok(square) => { ui.colored_label(crate::appearance::accent(ui),
+                                guppy_garden::localized_format!("Вариантов генотипа · {}", "Genotype outcomes · {}", square.distribution.genotypes.len())); }
+                            Err(reason) => { ui.weak(reason); }
+                        }
+                    });
+                    if ui.interact(frame.response.rect, ui.id().with(marker), egui::Sense::click())
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text(tr("Таблица Менделя")).clicked() { chosen = Some(marker); }
+                }
+            });
+        }
+        if let Some(marker) = chosen {
+            self.open_tab(super::Tab::Mendel);
+            self.punnett_view.select_current();
+            self.punnett_view.marker = marker;
+        }
+    }
+
+    pub(super) fn forecast_dashboard(&mut self, ui: &mut Ui) {
+        use guppy_garden::localization::pick;
+        crate::appearance::card(ui).show(ui, |ui| {
+            ui.take_available_width();
+            ui.label(crate::appearance::title(pick("ТАБЛИЦА МЕНДЕЛЯ · ПРОГНОЗ ВЫВОДКА", "PUNNETT SQUARE · BROOD FORECAST"), 13.));
+            if ui.available_width() >= 755. {
+                let width = ui.available_width();
+                ui.horizontal_top(|ui| {
+                    ui.allocate_ui_with_layout(egui::vec2(width * 0.48, 0.), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.set_width(width * 0.48);
+                        self.current_pair_prediction(ui);
+                    });
+                    ui.allocate_ui_with_layout(egui::vec2(width * 0.25, 0.), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.set_width(width * 0.25);
+                        ui.weak(crate::appearance::title(pick("ПРИЗНАКИ ВЫВОДКА", "BROOD TRAITS"), 11.));
+                        if let Some(Parentage::Known(sire)) = self.book.planned_father() {
+                            let dam = self.book.family().pair[0];
+                            let marker = self.punnett_view.marker;
+                            if let (Some(d), Some(s)) = (self.book.fish(dam), self.book.fish(sire))
+                                && let Ok(square) = Square::cross(marker, d.genome.genotype(), s.genome.genotype()) {
+                                for ((group, label), weight) in &square.distribution.phenotypes {
+                                    let share = percent(*weight, square.distribution.totals[*group as usize]);
+                                    if marker.linked() { ui.weak(group.label()); }
+                                    ui.label(format!("{label} · {share}"));
+                                }
+                            }
+                        } else { ui.weak(pick("Выберите запись отца в таблице.", "Check the sire record in the square.")); }
+                    });
+                    ui.vertical(|ui| {
+                        ui.set_width((width * 0.27 - 2. * ui.spacing().item_spacing.x).max(1.));
+                        self.breeding_controls(ui);
+                    });
+                });
+            } else {
+                self.current_pair_prediction(ui);
+                self.breeding_controls(ui);
+            }
+        });
+    }
+
+    pub(super) fn current_pair_prediction(&mut self, ui: &mut Ui) {
+        let book = &self.book;
+        let view = &mut self.punnett_view;
+        let mut open_full = false;
+        let mut choice = None;
+        ui.vertical(|ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+
+                egui::ComboBox::from_id_salt("workbench-locus")
+                    .width(ui.available_width().clamp(80., 270.))
+                    .truncate()
+                    .selected_text(view.marker.label())
+                    .show_ui(ui, |ui| {
+                        for marker in Marker::ALL {
+                            ui.selectable_value(&mut view.marker, marker, marker.label());
+                        }
+                    });
+                open_full = ui.button(guppy_garden::localization::pick(
+                    "Подробный прогноз", "Full forecast"
+                )).clicked();
+            });
+            let source = PredictionSource {
+                litter: None,
+                family: book.active,
+                dam: book.family().pair[0],
+                father: book.planned_father(),
+                marker: view.marker,
+            };
+            match source.father {
+                Some(Parentage::Known(sire)) => choice = compact_prediction(ui, book, source, sire),
+                Some(Parentage::Candidates(ids)) => {
+                    ui.weak(tr("В выводке возможны два отца. Каждый расчёт показывает результат при указанном отце."));
+                    for sire in ids {
+                        ui.push_id(sire, |ui| {
+                            ui.collapsing(book.name(sire), |ui| {
+                                if let Some(cell) = compact_prediction(ui, book, source, sire) {
+                                    choice = Some(cell);
+                                }
+                            });
+                        });
+                    }
+                }
+                _ => { ui.weak(tr("Отец неизвестен. Для родительской таблицы нужны гаметы обоих производителей.")); }
+            }
+        });
+        if open_full || choice.is_some() {
+            self.open_tab(super::Tab::Mendel);
+            self.punnett_view.select_current();
+            self.punnett_view.selected = choice;
+        }
+    }
+
     pub(super) fn punnett(&mut self, ui: &mut Ui) {
         let book = &self.book;
         let view = &mut self.punnett_view;
@@ -176,6 +307,21 @@ impl LineSession {
             ui.weak(tr(
                 "Для сравнения с фактическими числами выберите записанный выводок.",
             ));
+        }
+    }
+}
+
+fn compact_prediction(ui: &mut Ui, book: &BreedingRoom, source: PredictionSource, sire: FishId) -> Option<SelectedCell> {
+    let [Some(mother), Some(father)] = [book.fish(source.dam), book.fish(sire)] else {
+        ui.weak(tr("В записи отсутствуют данные производителя."));
+        return None;
+    };
+    let marker = source.marker;
+    match Square::cross(marker, mother.genome.genotype(), father.genome.genotype()) {
+        Ok(square) => grid::compact_matrix(ui, &square, marker).map(|index| SelectedCell { source, sire, index }),
+        Err(reason) => {
+            ui.weak(reason);
+            None
         }
     }
 }
@@ -313,9 +459,15 @@ fn counts_ui(ui: &mut Ui, counts: &Counts, marker: Marker, expected: bool) {
                 ui.strong(title);
                 ui.horizontal_wrapped(|ui| {
                     for ((_, label), &count) in classes {
+                        let surface = if ui.visuals().dark_mode { grid::CELL } else { ui.visuals().faint_bg_color };
+                        let stroke = if ui.visuals().dark_mode {
+                            egui::Stroke::new(1_f32, grid::BORDER)
+                        } else {
+                            ui.visuals().window_stroke
+                        };
                         egui::Frame::new()
-                            .fill(grid::CELL)
-                            .stroke(egui::Stroke::new(1_f32, grid::BORDER))
+                            .fill(surface)
+                            .stroke(stroke)
                             .inner_margin(egui::Margin::symmetric(9, 5))
                             .corner_radius(3)
                             .show(ui, |ui| {
@@ -324,7 +476,7 @@ fn counts_ui(ui: &mut Ui, counts: &Counts, marker: Marker, expected: bool) {
                                         egui::RichText::new(count.to_string())
                                             .size(20.)
                                             .strong()
-                                            .color(grid::ACCENT),
+                                            .color(crate::appearance::accent(ui)),
                                     );
                                     ui.label(label);
                                 });

@@ -1,8 +1,8 @@
-use crate::{ACCENT, egui, experiments, help, lines_ui, navigation, storage, tr};
+use crate::{appearance::{self, DisplaySettings}, egui, experiments, help, lines_ui, navigation, storage, tr};
 use bevy::prelude::Resource;
 use egui::{Color32, RichText, Ui};
 use experiments::Practice;
-use guppy_garden::localization::{Language, with_language};
+use guppy_garden::localization::{Language, pick, with_language};
 use lines_ui::Tab;
 #[cfg(not(target_arch = "wasm32"))]
 use std::{io, path::Path};
@@ -16,7 +16,7 @@ pub(super) enum Page {
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Destination {
     Lines(lines_ui::Location),
-    Experiments(Option<experiments::Location>),
+    Experiments(experiments::Location),
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -34,6 +34,8 @@ enum ResetStatus {
 #[derive(Resource)]
 pub(super) struct Nursery {
     pub(super) language: Language,
+    pub(super) display: DisplaySettings,
+    pub(super) zoom_percent: u16,
     pub(super) help: help::Manual,
     history: navigation::History,
     pub(super) lines: lines_ui::LineSession,
@@ -42,6 +44,7 @@ pub(super) struct Nursery {
     saves: Option<storage::SaveSlots>,
     writer: Option<storage::Writer>,
     storage_notice: String,
+    display_notice: Option<String>,
     reset_confirmation: bool,
     reset_status: Option<ResetStatus>,
 }
@@ -102,6 +105,8 @@ impl Nursery {
         lines.open_start_page();
         Self {
             language: guppy_garden::localization::language(),
+            display: saves.as_ref().map_or_else(DisplaySettings::default, storage::SaveSlots::load_display),
+            zoom_percent: 100,
             help: Default::default(),
             history: Default::default(),
             lines,
@@ -110,6 +115,7 @@ impl Nursery {
             saves,
             writer,
             storage_notice,
+            display_notice: None,
             reset_confirmation: false,
             reset_status: match reset {
                 Ok(true) => Some(ResetStatus::Complete),
@@ -133,6 +139,8 @@ impl Nursery {
             std::mem::take(&mut self.storage_notice),
         );
         fresh.language = self.language;
+        fresh.display = self.display;
+        fresh.zoom_percent = self.zoom_percent;
         *self = fresh;
         ctx.data_mut(|data| data.clear());
         ctx.request_repaint();
@@ -173,9 +181,7 @@ impl Nursery {
     fn location(&self) -> Location {
         let destination = match self.page {
             Page::Lines => Destination::Lines(self.lines.location()),
-            Page::Experiments(practice) => Destination::Experiments(
-                practice.map(|practice| self.experiments.location(practice)),
-            ),
+            Page::Experiments(practice) => Destination::Experiments(self.experiments.location(practice)),
         };
         Location {
             destination,
@@ -194,7 +200,7 @@ impl Nursery {
                 self.lines.restore_location(location, time);
             }
             Destination::Experiments(location) => {
-                let practice = location.map(|p| self.experiments.restore(p));
+                let practice = self.experiments.restore(location);
                 self.open_page(Page::Experiments(practice));
             }
         }
@@ -224,6 +230,7 @@ impl Nursery {
             self.help.open(help::Topic::Start);
         }
         if self.lines.fullscreen_aquarium_open() {
+            appearance::aquarium_controls(ui);
             self.lines.show_fullscreen_aquarium(ui, time, &mut self.history);
             return;
         }
@@ -241,22 +248,28 @@ impl Nursery {
             return;
         }
         self.toolbar(ui);
+        if let Some(error) = &self.display_notice {
+            ui.colored_label(ui.visuals().error_fg_color, guppy_garden::localized_format!(
+                "Настройку вида не удалось сохранить. {error}",
+                "Could not save the display setting. {error}"
+            ));
+        }
         if !self.storage_notice.is_empty() {
-            ui.colored_label(Color32::LIGHT_RED, tr(&self.storage_notice));
+            ui.colored_label(ui.visuals().error_fg_color, tr(&self.storage_notice));
         }
         match &self.reset_status {
             Some(ResetStatus::Complete) => {
-                ui.colored_label(ACCENT, tr("Открыт новый питомник."));
+                ui.colored_label(appearance::accent(ui), tr("Открыт новый питомник."));
             }
             Some(ResetStatus::Pending(error)) => {
-                ui.colored_label(Color32::LIGHT_RED, guppy_garden::localized_format!(
+                ui.colored_label(ui.visuals().error_fg_color, guppy_garden::localized_format!(
                     "Не удалось проверить или завершить сброс. Новые изменения доступны на один сеанс. {error}",
                     "Could not check or finish the reset. New changes last for this session. {error}",
                 ));
             }
             Some(ResetStatus::Failed(error)) => {
                 ui.colored_label(
-                    Color32::LIGHT_RED,
+                    ui.visuals().error_fg_color,
                     guppy_garden::localized_format!(
                         "Не удалось начать сброс сохранений. {error}",
                         "Could not start clearing the saved progress. {error}",
@@ -272,124 +285,185 @@ impl Nursery {
     }
 
     fn toolbar(&mut self, ui: &mut Ui) {
-        use ToolbarAction::*;
-        enum ToolbarAction {
-            ShowTab(Tab),
-            ShowExperiments,
-            ShowHelp,
-        }
+        let previous = self.display;
+        use appearance::{HEADER_GROUP_GAP, HEADER_GROUP_HEIGHT};
+        use egui::{Align, Layout, vec2};
 
-        let lines = self.page == Page::Lines;
-        self.history.header(ui, |ui| {
-            ui.label(RichText::new(tr("Питомник гуппи")).size(30.).strong());
-            if lines {
-                ui.label(RichText::new(tr("Селекция линий")).size(19.).color(ACCENT));
-            }
-        });
-        ui.horizontal_wrapped(|ui| {
-            const GROUP_GAP: f32 = 20.;
-            let groups: [&[_]; 3] = [
-                &[
-                    (ShowTab(Tab::Tank), "Скрещивание", "Подберите самку и самца и получите их потомство."),
-                    (ShowTab(Tab::Selection), "Отбор", "Найдите рыбу по внешности или скрытому гену и сравните двух производителей."),
-                    (ShowTab(Tab::Mendel), "Таблица Менделя", "Узнайте шансы до скрещивания или сравните прогноз с записанным выводком."),
-                    (ShowExperiments, "Опыты", "Выберите учебный опыт или начните работу с одной из готовых семей."),
-                ],
-                &[
-                    (ShowTab(Tab::Families), "Семьи", "Создайте ветвь, чтобы испытать другую пару и продолжить обе линии."),
-                    (ShowTab(Tab::Journal), "Журнал", "Вернитесь к конкретному выводку, его родителям и результатам."),
-                ],
-                &[
-                    (ShowTab(Tab::Guide), "Атлас", "Сравните внешний вид и названия гуппи, найдите стандарт хвоста или возьмите рыбу в пару."),
-                    (ShowHelp, "Помощь", "Справка по открытому разделу (F1)"),
-                ],
-            ];
-            let font = egui::TextStyle::Button.resolve(ui.style());
-            let button_padding = 2. * ui.spacing().button_padding.x;
-            let item_gap = ui.spacing().item_spacing.x;
-            for (index, group) in groups.into_iter().enumerate() {
-                if index != 0 {
-                    let group_width = group.iter().map(|&(_, title, _)| {
-                        let text = ui.painter().layout_no_wrap(tr(title).into(), font.clone(), Color32::WHITE);
-                        text.size().x.ceil() + button_padding
-                    }).sum::<f32>() + item_gap * (group.len() - 1) as f32;
-                    if ui.available_size_before_wrap().x < group_width + GROUP_GAP {
-                        ui.end_row();
-                    } else {
-                        ui.add_space(GROUP_GAP);
-                    }
-                }
-                for (action, title, hint) in group {
-                    let title = tr(title);
-                    let hint = tr(hint);
-                    let button = match *action {
-                        ShowTab(tab) => ui
-                            .add(
-                                egui::Button::selectable(
-                                    lines && self.lines.tab_selected(tab),
-                                    title,
-                                )
-                                .frame(true)
-                                .frame_when_inactive(true),
-                            )
-                            .on_hover_text(hint),
-                        ShowExperiments => ui
-                            .add(
-                                egui::Button::selectable(!lines, title)
-                                    .frame(true)
-                                    .frame_when_inactive(true),
-                            )
-                            .on_hover_text(hint),
-                        ShowHelp => ui.button(title).on_hover_text(hint),
-                    };
-                    if !button.clicked() {
-                        continue;
-                    }
-                    match *action {
-                        ShowTab(tab) => {
-                            self.open_page(Page::Lines);
-                            self.lines.open_tab(tab);
-                        }
-                        ShowExperiments => self.open_page(Page::Experiments(None)),
-                        ShowHelp => self.open_help(),
-                    }
-                }
-            }
-            let reset_width = ui
-                .painter()
-                .layout_no_wrap(
-                    tr("Начать заново").into(),
-                    font,
-                    Color32::WHITE,
-                )
-                .size()
-                .x
-                .ceil()
-                + button_padding;
-            let available = ui.available_size_before_wrap().x;
-            if available < reset_width + GROUP_GAP + item_gap {
-                ui.end_row();
-                ui.add_space(
-                    (ui.available_size_before_wrap().x - reset_width - item_gap).max(0.),
-                );
+        const DISPLAY_WIDTH: f32 = 34. + 128. + HEADER_GROUP_GAP;
+        const HISTORY_WIDTH: f32 = 96. + 120. + HEADER_GROUP_GAP;
+        const SETTINGS_WIDTH: f32 = DISPLAY_WIDTH + HEADER_GROUP_GAP + HISTORY_WIDTH;
+        let width = ui.available_width();
+        ui.scope(|ui| {
+            appearance::studio_type(ui);
+            ui.spacing_mut().item_spacing = vec2(HEADER_GROUP_GAP, 4.);
+            ui.spacing_mut().button_padding = vec2(9., 4.);
+            if width >= 1080. {
+                ui.horizontal_top(|ui| {
+                    let main_width = width - SETTINGS_WIDTH - HEADER_GROUP_GAP;
+                    ui.allocate_ui_with_layout(
+                        vec2(main_width, HEADER_GROUP_HEIGHT),
+                        Layout::left_to_right(Align::Center),
+                        |ui| {
+                            ui.set_min_size(vec2(main_width, HEADER_GROUP_HEIGHT));
+                            self.studio_navigation(ui);
+                        },
+                    );
+                    self.studio_settings(ui);
+                    self.history.compact_languages(ui);
+                    self.history.compact_arrows(ui);
+                });
             } else {
-                ui.add_space(available - reset_width - item_gap);
+                ui.horizontal_wrapped(|ui| self.studio_navigation(ui));
+                ui.add_space(2.);
+                if width >= SETTINGS_WIDTH {
+                    Self::settings_row(ui, SETTINGS_WIDTH, |ui| {
+                        self.studio_settings(ui);
+                        self.history.compact_languages(ui);
+                        self.history.compact_arrows(ui);
+                    });
+                } else {
+                    Self::settings_row(ui, DISPLAY_WIDTH, |ui| self.studio_settings(ui));
+                    Self::settings_row(ui, HISTORY_WIDTH, |ui| {
+                        self.history.compact_languages(ui);
+                        self.history.compact_arrows(ui);
+                    });
+                }
             }
-            if ui.add_enabled(self.writer.is_some(), egui::Button::new(tr("Начать заново")))
-                .on_disabled_hover_text(tr("Сброс доступен в окне или вкладке с правом записи."))
-                .clicked()
-            {
-                self.reset_confirmation = true;
+            let caption = ui.painter().layout_no_wrap(
+                navigation::build_label(),
+                egui::TextStyle::Small.resolve(ui.style()),
+                ui.visuals().weak_text_color(),
+            );
+            let (divider, _) = ui.allocate_exact_size(vec2(width, caption.size().y), egui::Sense::hover());
+            let caption_left = divider.right() - caption.size().x;
+            let line_end = caption_left - HEADER_GROUP_GAP;
+            if line_end > divider.left() {
+                ui.painter().line_segment(
+                    [divider.left_center(), egui::pos2(line_end, divider.center().y)],
+                    ui.visuals().window_stroke,
+                );
             }
+            ui.painter().galley(
+                egui::pos2(caption_left, divider.top()),
+                caption,
+                ui.visuals().weak_text_color(),
+            );
         });
-        ui.separator();
+        if self.display != previous {
+            self.display_notice = self.saves.as_ref().and_then(|slots| {
+                // Native writes use the nursery's directory lock. Browser preferences
+                // have a separate key and are safe to change even in a read-only game tab.
+                if cfg!(target_arch = "wasm32") || self.writer.is_some() {
+                    slots.save_display(self.display).err().map(|error| error.to_string())
+                } else {
+                    None
+                }
+            });
+            ui.ctx().request_repaint();
+        }
+    }
+
+    fn studio_navigation(&mut self, ui: &mut Ui) {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(32., 32.), egui::Sense::hover());
+        let turquoise = egui::Color32::from_rgb(56, 190, 169);
+        ui.painter().circle_filled(rect.center(), 16., turquoise);
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            "G",
+            egui::FontId::proportional(22.),
+            egui::Color32::from_rgb(8, 48, 49),
+        );
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.;
+            let brand = egui::Label::new(appearance::title("Guppy Garden", 19.));
+            #[cfg(not(target_arch = "wasm32"))]
+            ui.add(brand);
+            #[cfg(target_arch = "wasm32")]
+            {
+                let hint = pick("Перезагрузить страничку", "Reload page");
+                let reload = ui
+                    .add(brand.sense(egui::Sense::click()))
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(hint);
+                reload.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, hint));
+                if reload.clicked() {
+                    crate::reload_browser_page();
+                }
+            }
+            ui.weak(RichText::new(pick("Селекционная студия", "Breeding studio")).size(12.));
+        });
+        ui.add_space(if ui.available_width() > 650. { 65. } else { 8. });
+        for (tab, label) in [
+            (Some(Tab::Tank), pick("Селекция", "Breeding")),
+            (Some(Tab::Guide), tr("Атлас")), (None, tr("Опыты")),
+            (Some(Tab::Families), tr("Семьи")), (Some(Tab::Journal), tr("Журнал")),
+        ] {
+            let selected = match tab {
+                None => self.page != Page::Lines,
+                Some(Tab::Tank) => self.page == Page::Lines && self.lines.on_workbench(),
+                Some(tab) => self.page == Page::Lines && self.lines.tab_selected(tab),
+            };
+            if ui.selectable_label(selected, label).clicked() {
+                if let Some(tab) = tab {
+                    self.open_page(Page::Lines);
+                    self.lines.open_tab(tab);
+                } else {
+                    self.open_page(Page::Experiments(self.experiments.preferred_practice()));
+                }
+            }
+        }
+    }
+
+    fn settings_row(ui: &mut Ui, width: f32, controls: impl FnOnce(&mut Ui)) {
+        use appearance::HEADER_GROUP_HEIGHT;
+        use egui::{Align, Layout, vec2};
+        if ui.available_width() < width {
+            ui.horizontal_wrapped(controls);
+        } else {
+            ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                ui.allocate_ui_with_layout(
+                    vec2(width, HEADER_GROUP_HEIGHT),
+                    Layout::left_to_right(Align::Min),
+                    controls,
+                );
+            });
+        }
+    }
+
+    fn studio_settings(&mut self, ui: &mut Ui) {
+        appearance::control_group(ui, |ui| {
+            let menu = ui
+                .add(appearance::header_button("···", 28.))
+                .on_hover_text(pick("Меню питомника", "Nursery menu"));
+            egui::Popup::menu(&menu).show(|ui| {
+                self.display.theme_menu(ui);
+                ui.separator();
+                if ui.button(tr("Помощь")).clicked() {
+                    self.open_help();
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(self.writer.is_some(), egui::Button::new(tr("Начать заново")))
+                    .on_disabled_hover_text(tr("Сброс доступен в окне или вкладке с правом записи."))
+                    .clicked()
+                {
+                    self.reset_confirmation = true;
+                    ui.close();
+                }
+            });
+        });
+        self.display.zoom_controls(ui, self.zoom_percent);
     }
 
     fn show_experiments(&mut self, ui: &mut Ui, practice: Option<Practice>, time: f32) {
         use experiments::Action;
-        match self.experiments.show(ui, practice, time) {
-            Some(Action::Catalogue) => self.open_page(Page::Experiments(None)),
-            Some(Action::Practice(practice)) => self.open_page(Page::Experiments(Some(practice))),
+        match self.experiments.show(ui, practice, &self.lines.book, time) {
+            Some(Action::Selection(practice)) => self.open_page(Page::Experiments(practice)),
+            Some(Action::Journal { family, brood }) => {
+                self.lines.open_family_journal(family, brood);
+                self.open_page(Page::Lines);
+            }
             Some(Action::Study(study)) => {
                 self.lines.open_study(study);
                 self.page = Page::Lines;

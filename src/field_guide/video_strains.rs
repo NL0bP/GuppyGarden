@@ -105,16 +105,17 @@ const POPULAR: [VideoStrain; 7] = [
     ),
 ];
 
-pub(super) fn show(ui: &mut egui::Ui, selected: &mut usize) -> Option<Strain> {
-    gallery(ui, selected, &STRAINS, SOURCE)
+pub(super) fn show(ui: &mut egui::Ui, controls: &mut egui::Ui, selected: &mut usize) -> Option<Strain> {
+    gallery(ui, controls, selected, &STRAINS, SOURCE)
 }
 
-pub(super) fn show_popular(ui: &mut egui::Ui, selected: &mut usize) -> Option<Strain> {
-    gallery(ui, selected, &POPULAR, POPULAR_SOURCE)
+pub(super) fn show_popular(ui: &mut egui::Ui, controls: &mut egui::Ui, selected: &mut usize) -> Option<Strain> {
+    gallery(ui, controls, selected, &POPULAR, POPULAR_SOURCE)
 }
 
 pub(super) fn show_short(
     ui: &mut egui::Ui,
+    controls: &mut egui::Ui,
     selected: &mut usize,
     aquarium: &mut crate::fish_art::ParentAquarium,
     replay_started: &mut Option<f64>,
@@ -186,6 +187,7 @@ pub(super) fn show_short(
     }
     gallery(
         ui,
+        controls,
         selected,
         &FOUR,
         "tzCiwyTJ4H0",
@@ -194,11 +196,12 @@ pub(super) fn show_short(
 
 fn gallery(
     ui: &mut egui::Ui,
+    controls: &mut egui::Ui,
     selected: &mut usize,
     strains: &[VideoStrain],
     source: &str,
 ) -> Option<Strain> {
-    crate::navigation::picker(ui, source, selected, strains.len(), |i| strains[i].0.label());
+    super::panels::picker(controls, source, selected, strains.len(), |i| strains[i].0.label());
     entry(ui, strains[*selected], source)
 }
 

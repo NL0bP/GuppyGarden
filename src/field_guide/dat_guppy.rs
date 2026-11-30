@@ -38,13 +38,14 @@ pub(super) struct Page {
 }
 
 impl Page {
-    pub(super) fn show(&mut self, ui: &mut egui::Ui) -> Option<Strain> {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<Strain> {
         let selected = &mut self.selected;
         let previous = *selected;
-        crate::navigation::pager(ui, selected, FISH.len(), |ui, selected| {
+        super::panels::pager(controls, selected, FISH.len(), |ui, selected| {
             egui::ComboBox::from_id_salt("dat-guppy-catalogue")
                 .selected_text(FISH[*selected].label())
-                .width(ui.available_width().clamp(140., 315.))
+                .width(ui.available_width())
+                .truncate()
                 .height(360.)
                 .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .show_ui(ui, |ui| {
@@ -109,7 +110,7 @@ impl Page {
             _ => None,
         };
         if let Some((other, first, second)) = alternative {
-            ui.horizontal_wrapped(|ui| {
+            controls.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut self.alternate, false, first);
                 ui.selectable_value(&mut self.alternate, true, second);
             });

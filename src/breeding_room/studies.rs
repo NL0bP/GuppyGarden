@@ -244,6 +244,13 @@ impl Study {
         }
     }
 
+    pub fn starting_pair(self) -> Option<[Origin; 2]> {
+        if self == Self::BlondArchive {
+            return None;
+        }
+        self.setups().first().map(|&(dam, sire, _)| [dam, sire])
+    }
+
     pub(super) fn setups(self) -> Vec<(Origin, Origin, &'static str)> {
         use Origin::{Form, Stock};
         if self == Self::Standards {

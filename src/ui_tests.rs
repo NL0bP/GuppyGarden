@@ -100,8 +100,10 @@ fn photo_can_supply_either_parent_and_delta_branches_keep_the_same_chosen_son() 
     let mut nursery = Nursery::open_in(Some(dir.path()));
     let action = |nursery: &mut Nursery, label: &str| click_with(&ctx, nursery, label, render_app);
     action(&mut nursery, "Атлас");
+    open_test_panel(&ctx, &mut nursery, "РАЗДЕЛЫ АТЛАСА");
     action(&mut nursery, "Фотоатлас");
-    action(&mut nursery, "Далее");
+    open_test_panel(&ctx, &mut nursery, "ВАРИАНТЫ");
+    click_pager(&ctx, &mut nursery, "→");
     action(&mut nursery, "Взять линию · Перламутровая жёлтая");
     action(&mut nursery, "Взять самку");
     let room = &nursery.lines.book;
@@ -196,8 +198,11 @@ fn app_frame(
     events: Vec<Event>,
     render: fn(&mut egui::Ui, &mut Nursery, f32),
 ) -> FullOutput {
+    if ctx.cumulative_pass_nr() == 0 {
+        ctx.set_fonts(game_fonts());
+    }
     let input = RawInput {
-        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1080., 820.))),
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1080., 820.))),
         events,
         ..Default::default()
     };
@@ -213,7 +218,30 @@ fn click_label(ctx: &egui::Context, nursery: &mut Nursery, label: &str) {
 fn choose_experiment(ctx: &egui::Context, nursery: &mut Nursery, name: &str) {
     let catalogue = with_language(nursery.language, || tr("Опыты"));
     click_label(ctx, nursery, catalogue);
+    open_test_panel(ctx, nursery, &catalogue.to_uppercase());
+    if !labels(ctx, nursery).iter().any(|label| label == name) {
+        frame(ctx, nursery, vec![
+            Event::PointerMoved(Pos2::new(100., 240.)),
+            Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Page,
+                delta: egui::vec2(0., 2.),
+                modifiers: Default::default(),
+            },
+        ]);
+    }
     click_label(ctx, nursery, name);
+}
+
+fn open_test_panel(ctx: &egui::Context, nursery: &mut Nursery, label: &str) {
+    if panel_handle(&frame(ctx, nursery, Vec::new()), label) {
+        click_label(ctx, nursery, label);
+    }
+}
+
+fn panel_handle(frame: &FullOutput, label: &str) -> bool {
+    frame.shapes.iter().any(|item| {
+        matches!(&item.shape, egui::Shape::Text(text) if text.angle != 0. && text.galley.text() == label)
+    })
 }
 
 fn click_with(
@@ -237,11 +265,38 @@ fn click_occurrence(
         .shapes
         .iter()
         .filter_map(|entry| match &entry.shape {
-            egui::Shape::Text(t) if t.galley.text() == label => Some(t.pos + t.galley.size() * 0.5),
+            egui::Shape::Text(t) if t.galley.text() == label => {
+                Some(t.pos + egui::emath::Rot2::from_angle(t.angle) * (t.galley.size() * 0.5))
+            }
+            egui::Shape::LineSegment { points: [start, end], stroke }
+                if stroke.width == 1.75 && start.y == end.y && start.y < 100.
+                    && ((label == "←" && end.x - start.x == -28.)
+                        || (label == "→" && end.x - start.x == 28.)) =>
+            {
+                Some(*start + (*end - *start) * 0.5)
+            }
             _ => None,
         })
         .nth(occurrence)
         .unwrap_or_else(|| panic!("action label is drawn: {label}"));
+    click_at(ctx, nursery, point, render);
+}
+
+fn click_pager(ctx: &egui::Context, nursery: &mut Nursery, arrow: &str) {
+    let output = frame(ctx, nursery, Vec::new());
+    let point = output.shapes.iter().find_map(|item| match &item.shape {
+        egui::Shape::Text(text) if text.galley.text() == arrow => Some(text.pos + text.galley.size() * 0.5),
+        _ => None,
+    }).expect("page arrow is visible");
+    click_at(ctx, nursery, point, render_app);
+}
+
+fn click_at(
+    ctx: &egui::Context,
+    nursery: &mut Nursery,
+    point: Pos2,
+    render: fn(&mut egui::Ui, &mut Nursery, f32),
+) {
     for pressed in [true, false] {
         app_frame(
             ctx,
@@ -575,7 +630,7 @@ fn journal_reopens_an_earlier_litter_and_uses_its_fry_for_a_new_cross() {
     click_label(&ctx, &mut nursery, "Риф  ·  пок. 0");
     click_label(&ctx, &mut nursery, "Скрестить пару");
     assert_eq!(nursery.experiments.blond.garden.brood[0].parents, Some([1, 4]));
-    click_label(&ctx, &mut nursery, "Назад");
+    click_pager(&ctx, &mut nursery, "←");
     assert!(
         labels(&ctx, &mut nursery)
             .iter()
@@ -595,8 +650,8 @@ fn journal_reopens_an_earlier_litter_and_uses_its_fry_for_a_new_cross() {
             .iter()
             .all(|f| f.parents.unwrap().contains(&first[0].id))
     );
-    click_label(&ctx, &mut restored, "Назад");
-    click_label(&ctx, &mut restored, "Далее");
+    click_pager(&ctx, &mut restored, "←");
+    click_pager(&ctx, &mut restored, "→");
     assert!(
         labels(&ctx, &mut restored)
             .iter()

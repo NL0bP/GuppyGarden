@@ -59,6 +59,7 @@ def main():
     dist.mkdir(exist_ok=True)
     subprocess.run([binary, '--target', 'web', '--no-typescript', '--remove-name-section',
                     '--out-dir', dist, TARGET / PLATFORM / 'release' / 'guppy-garden.wasm'], check=True)
+    shutil.copyfile(ROOT / 'assets/fonts/open-sans-license.txt', dist / 'open-sans-license.txt')
     shutil.copyfile(SOURCE / 'save-lock.mjs', dist / 'save-lock.mjs')
     if not args.pages:
         shutil.copyfile(SOURCE / 'range_handler.py', dist / 'range_handler.py')

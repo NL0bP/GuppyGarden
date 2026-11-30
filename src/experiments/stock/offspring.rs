@@ -1,5 +1,5 @@
 use super::{Session, features};
-use crate::{ACCENT, INK, MUTED, SURFACE, fish_art};
+use crate::fish_art;
 use bevy_egui::egui::{self, Align2, FontId, RichText, Stroke, vec2};
 use guppy_garden::localization::text as tr;
 use guppy_garden::{BROOD_SIZE, ColorModel, Fish, Garden};
@@ -124,14 +124,14 @@ fn card(ui: &mut egui::Ui, garden: &Garden, fish: Fish, brood: usize, time: f32)
         if response.hovered() {
             ui.visuals().widgets.hovered.weak_bg_fill
         } else {
-            SURFACE
+            ui.visuals().window_fill()
         },
     );
     if garden.pair.contains(&fish.id) {
         painter.rect_stroke(
             rect,
             5.,
-            Stroke::new(1.5_f32, ACCENT),
+            Stroke::new(1.5_f32, crate::appearance::accent(ui)),
             egui::StrokeKind::Inside,
         );
     }
@@ -140,7 +140,7 @@ fn card(ui: &mut egui::Ui, garden: &Garden, fish: Fish, brood: usize, time: f32)
         Align2::LEFT_TOP,
         fish.name(),
         FontId::proportional(14.),
-        INK,
+        ui.visuals().text_color(),
     );
     fish_art::portrait(
         &painter,
@@ -161,7 +161,7 @@ fn card(ui: &mut egui::Ui, garden: &Garden, fish: Fish, brood: usize, time: f32)
             brood + 1
         ),
         FontId::proportional(12.),
-        MUTED,
+        ui.visuals().weak_text_color(),
     );
     response
         .on_hover_cursor(egui::CursorIcon::PointingHand)

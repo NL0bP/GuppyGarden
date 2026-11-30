@@ -11,8 +11,12 @@ if (pages.length > 1) {
   const previous = document.createElement('button');
   const next = document.createElement('button');
   const counter = document.createElement('span');
-  previous.textContent = english ? 'Previous' : 'Назад';
-  next.textContent = english ? 'Next' : 'Далее';
+  previous.textContent = '←';
+  next.textContent = '→';
+  previous.title = english ? 'Previous page' : 'Предыдущая страница';
+  next.title = english ? 'Next page' : 'Следующая страница';
+  previous.setAttribute('aria-label', previous.title);
+  next.setAttribute('aria-label', next.title);
   counter.setAttribute('aria-live', 'polite');
   navigation.append(previous, ' ', next, ' ', counter);
   document.querySelector('header').after(navigation);

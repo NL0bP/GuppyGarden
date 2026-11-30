@@ -14,6 +14,7 @@ mod show_library;
 mod moscow_collection;
 mod pedigrees;
 mod photos;
+mod panels;
 mod regional_names;
 mod standards;
 #[cfg(test)]
@@ -202,6 +203,7 @@ impl Topic {
 
 #[derive(Default)]
 pub(super) struct GuidePage {
+    panels: crate::panels::Panels,
     pub(super) topic: Topic,
     case: usize,
     gallery: photos::Gallery,
@@ -224,9 +226,9 @@ pub(super) struct GuidePage {
     archive: usize,
 }
 
-pub(super) fn show(ui: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
-    ui.horizontal_wrapped(|ui| {
-        for (topic, title) in [
+fn topics(ui: &mut egui::Ui, selection: &mut Topic) -> bool {
+    let mut picked = false;
+    for (topic, title) in [
             (Topic::Photos, tr("Фотоатлас")),
             (Topic::VideoStrains, tr("8 линий гуппи")),
             (Topic::Popular, tr("Популярные гуппи")),
@@ -243,34 +245,67 @@ pub(super) fn show(ui: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
             (Topic::Standards, tr("Выставочные формы")),
             (Topic::Sources, tr("Архив")),
         ] {
-            ui.selectable_value(&mut page.topic, topic, title);
+        let button = egui::Button::selectable(*selection == topic, title)
+            .wrap()
+            .min_size(vec2(ui.available_width(), 30.));
+        if ui.add(button).clicked() {
+            *selection = topic;
+            picked = true;
         }
-    });
-    ui.separator();
+        }
+    picked
+}
+
+pub(super) fn show(
+    ui: &mut egui::Ui,
+    page: &mut GuidePage,
+    book: &guppy_garden::breeding_room::BreedingRoom,
+) -> Option<Strain> {
+    use guppy_garden::localization::pick;
+    let mut panels = std::mem::take(&mut page.panels);
+    let result = ui.push_id("atlas-panels", |ui| panels.show(
+        ui,
+        [pick("Разделы атласа", "Atlas sections"), pick("Варианты", "Variants")],
+        page,
+        |ui, page| topics(ui, &mut page.topic),
+        |ui, controls, page| {
+            let result = show_topic(ui, controls, page);
+            if result.is_none() {
+                page.show_exhibit_pair(ui, book);
+            }
+            result
+        },
+    )).inner;
+    page.panels = panels;
+    result
+}
+
+fn show_topic(ui: &mut egui::Ui, controls: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
     page.topic.tip().show(ui);
     match page.topic {
-        Topic::Photos => return page.gallery.show(ui),
-        Topic::VideoStrains => return video_strains::show(ui, &mut page.video_strain),
-        Topic::Popular => return video_strains::show_popular(ui, &mut page.popular),
-        Topic::AquaParadise => return video_strains::show_short(ui, &mut page.aqua_paradise, &mut page.short_aquarium, &mut page.replay_started),
-        Topic::ShortsCharts => return page.shorts_charts.show(ui),
-        Topic::DatGuppy => return page.dat_guppy.show(ui),
-        Topic::Zeke => return page.zeke.show(ui),
-        Topic::FishUa => return page.fish_ua.show(ui),
+        Topic::Photos => return page.gallery.show(ui, controls),
+        Topic::VideoStrains => return video_strains::show(ui, controls, &mut page.video_strain),
+        Topic::Popular => return video_strains::show_popular(ui, controls, &mut page.popular),
+        Topic::AquaParadise => return video_strains::show_short(ui, controls, &mut page.aqua_paradise, &mut page.short_aquarium, &mut page.replay_started),
+        Topic::ShortsCharts => return page.shorts_charts.show(ui, controls),
+        Topic::DatGuppy => return page.dat_guppy.show(ui, controls),
+        Topic::Zeke => return page.zeke.show(ui, controls),
+        Topic::FishUa => return page.fish_ua.show(ui, controls),
         Topic::Workshop => {
-            return workshop::show(ui, &mut page.workshop_entry, &mut page.workshop_report10_entry);
+            return workshop::show(ui, controls, &mut page.workshop_entry, &mut page.workshop_report10_entry);
         }
-        Topic::ShowLibrary => return show_library::show(ui, page),
-        Topic::MoscowCollection => return page.moscow_collection.show(ui),
-        Topic::RegionalNames => return page.regional_names.show(ui),
-        Topic::Pedigrees => return pedigrees(ui, page),
+        Topic::ShowLibrary => return show_library::show(ui, controls, page),
+        Topic::MoscowCollection => return page.moscow_collection.show(ui, controls),
+        Topic::RegionalNames => return page.regional_names.show(ui, controls),
+        Topic::Pedigrees => return pedigrees(ui, controls, page),
         Topic::Standards => {
-            standard_picker(ui, "catalogue-standard", &mut page.standard);
+            controls.label(tr("Выставочный класс"));
+            panels::picker(controls, "catalogue-standard", &mut page.standard, STANDARDS.len(), |i| format!("{}. {}", i + 1, tr(STANDARDS[i].name)));
             ui.add_space(6.);
             outline_and_reference(ui, page.standard);
         }
         Topic::Sources => {
-            if let Some(album) = archive::show(ui, &mut page.archive) {
+            if let Some(album) = archive::show(ui, controls, &mut page.archive) {
                 page.gallery.open(album, 0);
                 page.topic = Topic::Photos;
             }
@@ -334,10 +369,10 @@ fn take_line(ui: &mut egui::Ui, strain: Strain) -> Option<Strain> {
     .then_some(strain)
 }
 
-fn pedigrees(ui: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
+fn pedigrees(ui: &mut egui::Ui, controls: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
     use pedigrees::CASES;
-    ui.label(tr("История"));
-    crate::navigation::picker(ui, "pedigree", &mut page.case, CASES.len(), |i| tr(CASES[i].study.label()));
+    controls.label(tr("История"));
+    panels::picker(controls, "pedigree", &mut page.case, CASES.len(), |i| tr(CASES[i].study.label()));
     let case = &CASES[page.case];
     ui.heading(tr(case.study.label()));
     for &observation in case.observations {

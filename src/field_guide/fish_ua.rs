@@ -110,9 +110,9 @@ pub(super) struct Page {
 }
 
 impl Page {
-    pub(super) fn show(&mut self, ui: &mut egui::Ui) -> Option<Strain> {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<Strain> {
         let previous = (self.tank, self.slide, self.specimen, self.scene);
-        ui.horizontal_wrapped(|ui| {
+        controls.vertical(|ui| {
             ui.selectable_value(
                 &mut self.tank,
                 false,
@@ -125,15 +125,15 @@ impl Page {
             );
         });
         let (stock, seconds, note, default_sex) = if self.tank {
-            crate::navigation::picker(ui, "fish-ua-scene", &mut self.scene, SCENES.len(), |i| local(SCENES[i].label));
+            super::panels::picker(controls, "fish-ua-scene", &mut self.scene, SCENES.len(), |i| local(SCENES[i].label));
             let scene = &SCENES[self.scene];
             (scene.stock, scene.seconds, scene.note, scene.sex)
         } else {
             let old_slide = self.slide;
-            crate::navigation::picker(ui, "fish-ua-group", &mut self.slide, SLIDES.len(), |i| local(SLIDES[i].name));
+            super::panels::picker(controls, "fish-ua-group", &mut self.slide, SLIDES.len(), |i| local(SLIDES[i].name));
             if old_slide != self.slide { self.specimen = 0; }
             let slide = &SLIDES[self.slide];
-            crate::navigation::picker(ui, "fish-ua-specimen", &mut self.specimen, slide.fish.len(), |i| slide.fish[i].0);
+            super::panels::picker(controls, "fish-ua-specimen", &mut self.specimen, slide.fish.len(), |i| slide.fish[i].0);
             (
                 slide.fish[self.specimen].1,
                 slide.seconds,
@@ -148,7 +148,7 @@ impl Page {
         ui.label(local(note));
         crate::media::clip(ui, SOURCE, seconds, &format!("Fish UA 2022 · {}:{:02}", seconds / 60, seconds % 60), stock.label());
         let sex = self.portrait_sex.get_or_insert(default_sex);
-        ui.horizontal(|ui| {
+        controls.horizontal_wrapped(|ui| {
             ui.selectable_value(sex, Sex::Dam, pick("Самка", "Female"));
             ui.selectable_value(sex, Sex::Sire, pick("Самец", "Male"));
         });

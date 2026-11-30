@@ -112,7 +112,7 @@ impl SelectionTable {
 
     fn filters(&mut self, ui: &mut Ui) {
         let panel = egui::Frame::new()
-            .fill(SURFACE)
+            .fill(ui.visuals().window_fill())
             .corner_radius(7)
             .inner_margin(9);
         panel.show(ui, |ui| {
@@ -165,7 +165,7 @@ impl SelectionTable {
                     .hint_text("MM ?? Ee xx").desired_width(127.).char_limit(28);
                 ui.add(query).on_hover_text(tr("Четыре пары M, G, E, X. Регистр различает аллели. В поиске ? подходит к любой копии."));
                 if matches!(filters::Formula::parse(&self.filter.formula), filters::Formula::Invalid) {
-                    ui.colored_label(Color32::LIGHT_RED, tr("Введите четыре пары в порядке M, G, E, X, например MM ?? Ee xx."));
+                    ui.colored_label(ui.visuals().error_fg_color, tr("Введите четыре пары в порядке M, G, E, X, например MM ?? Ee xx."));
                 }
             });
             ui.collapsing(tr("Промеры корпуса и плавника"), |ui| {
@@ -238,7 +238,7 @@ impl SelectionTable {
                     let look = fish.look();
                     ui.push_id(id, |ui| {
                         egui::Frame::new()
-                            .fill(SURFACE)
+                            .fill(ui.visuals().window_fill())
                             .corner_radius(6)
                             .inner_margin(7)
                             .show(ui, |ui| {
@@ -281,7 +281,7 @@ impl SelectionTable {
                                         self.compare(id);
                                     }
                                     if book.family().pair.contains(&id) {
-                                        ui.colored_label(ACCENT, tr("В паре"));
+                                        ui.colored_label(crate::appearance::accent(ui), tr("В паре"));
                                     } else if ui.small_button(tr("Выбрать в пару")).clicked()
                                     {
                                         action = Some(Action::Select(id));

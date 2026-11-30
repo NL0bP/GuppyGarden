@@ -14,7 +14,7 @@ pub(super) fn title() -> &'static str {
     pick("Еженедельный отчёт №10", "Weekly Update #10")
 }
 
-pub(super) fn show(ui: &mut Ui, selected: &mut usize) {
+pub(super) fn show(ui: &mut Ui, controls: &mut Ui, selected: &mut usize) {
     let chapters = [
         pick("Аквариумы на 3 галлона · 0:15", "3-gallon tanks · 0:15"),
         pick("C15 · 7 недель · 5:11", "C15 · Week 7 · 5:11"),
@@ -22,7 +22,7 @@ pub(super) fn show(ui: &mut Ui, selected: &mut usize) {
         pick("C10 · разброс признаков · 19:20", "C10 · Variation · 19:20"),
         pick("Подготовка большого аквариума · 26:52", "Setting up the grow-out tank · 26:52"),
     ];
-    crate::navigation::picker(ui, SOURCE, selected, chapters.len(), |i| chapters[i]);
+    super::panels::picker(controls, SOURCE, selected, chapters.len(), |i| chapters[i]);
 
     match *selected {
         0 => small_tanks(ui),

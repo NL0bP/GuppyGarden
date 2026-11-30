@@ -11,6 +11,39 @@ const TEXT: Color32 = Color32::from_rgb(234, 245, 241);
 const MUTED: Color32 = Color32::from_rgb(180, 202, 203);
 const PAD: f32 = 10.;
 
+#[derive(Clone, Copy)]
+struct MatrixStyle {
+    compact: bool,
+    header: Color32,
+    cell: Color32,
+    border: Color32,
+    text: Color32,
+    muted: Color32,
+    accent: Color32,
+}
+
+impl MatrixStyle {
+    fn new(ui: &Ui, compact: bool) -> Self {
+        let visuals = ui.visuals();
+        if visuals.dark_mode {
+            Self { compact, header: HEADER, cell: CELL, border: BORDER, text: TEXT, muted: MUTED, accent: ACCENT }
+        } else {
+            Self {
+                compact,
+                header: visuals.faint_bg_color,
+                cell: visuals.selection.bg_fill,
+                border: visuals.window_stroke.color,
+                text: visuals.text_color(),
+                muted: visuals.weak_text_color(),
+                accent: crate::appearance::accent(ui),
+            }
+        }
+    }
+    fn padding(self) -> f32 {
+        if self.compact { 7. } else { PAD }
+    }
+}
+
 struct Tile {
     width: f32,
     header: bool,
@@ -26,8 +59,9 @@ impl Tile {
         title: &str,
         note: &str,
         probability: Option<String>,
+        style: MatrixStyle,
     ) -> Self {
-        let usable = width - 2. * PAD - 3.;
+        let usable = width - 2. * style.padding() - 3.;
         let line = |s: &str, size, color| {
             p.layout(s.to_owned(), FontId::proportional(size), color, usable)
         };
@@ -37,43 +71,58 @@ impl Tile {
             header,
             title: line(
                 title,
-                if header { 17. } else { 21. },
-                if header { ACCENT } else { TEXT },
+                if header || style.compact { 17. } else { 21. },
+                if header { style.accent } else { style.text },
             ),
-            note: line(note, 13., MUTED),
-            probability: probability.map(|s| line(&s, 15., ACCENT)),
+            note: line(note, 13., style.muted),
+            probability: probability.map(|s| line(&s, 15., style.accent)),
         }
     }
 
-    fn height(&self) -> f32 {
+    fn height(&self, style: MatrixStyle) -> f32 {
+        if style.compact && let Some(odds) = &self.probability {
+            return 2. * style.padding() + self.title.size().y + odds.size().y + 5.;
+        }
         let third = self.probability.as_ref().map_or(0., |g| g.size().y + 4.);
-        (2. * PAD + self.title.size().y + self.note.size().y + 4. + third + 2.)
-            .max(if self.header { 62. } else { 86. })
+        let content = 2. * style.padding() + self.title.size().y + self.note.size().y + 6. + third;
+        if style.compact { content } else { content.max(if self.header { 62. } else { 86. }) }
     }
 
-    fn paint(&self, p: &Painter, body: Rect) {
+    fn paint(&self, p: &Painter, body: Rect, style: MatrixStyle) {
         p.rect(
             body,
             3.,
-            if self.header { HEADER } else { CELL },
-            Stroke::new(1_f32, BORDER),
+            if self.header { style.header } else { style.cell },
+            Stroke::new(1_f32, style.border),
             StrokeKind::Inside,
         );
-        let mut start = body.min + vec2(PAD, PAD);
-        p.galley(start, self.title.clone(), TEXT);
+        let padding = style.padding();
+        let mut start = body.min + vec2(padding, padding);
+        p.galley(start, self.title.clone(), style.text);
         start.y += self.title.size().y + 3.;
-        p.galley(start, self.note.clone(), MUTED);
+        if !style.compact || self.header {
+            p.galley(start, self.note.clone(), style.muted);
+        }
         if let Some(odds) = &self.probability {
             p.galley(
-                egui::pos2(start.x, body.bottom() - PAD - odds.size().y),
+                egui::pos2(start.x, body.bottom() - padding - odds.size().y),
                 odds.clone(),
-                ACCENT,
+                style.accent,
             );
         }
     }
 }
 
 pub(super) fn matrix(ui: &mut Ui, square: &Square, marker: Marker) -> Option<usize> {
+    show_matrix(ui, square, marker, false)
+}
+
+pub(super) fn compact_matrix(ui: &mut Ui, square: &Square, marker: Marker) -> Option<usize> {
+    show_matrix(ui, square, marker, true)
+}
+
+fn show_matrix(ui: &mut Ui, square: &Square, marker: Marker, compact: bool) -> Option<usize> {
+    let style = MatrixStyle::new(ui, compact);
     let columns = square.paternal.len();
     let available = ui.available_width();
     let width = if columns <= 2 {
@@ -92,6 +141,7 @@ pub(super) fn matrix(ui: &mut Ui, square: &Square, marker: Marker) -> Option<usi
         tr("Гаметы"),
         tr("родителей"),
         None,
+        style,
     )];
     for gamete in &square.paternal {
         top.push(Tile::layout(
@@ -104,6 +154,7 @@ pub(super) fn matrix(ui: &mut Ui, square: &Square, marker: Marker) -> Option<usi
                 percent(gamete.weight, paternal_sum)
             ),
             None,
+            style,
         ));
     }
     let mut rows = vec![top];
@@ -118,6 +169,7 @@ pub(super) fn matrix(ui: &mut Ui, square: &Square, marker: Marker) -> Option<usi
                 percent(a.weight, maternal_sum)
             ),
             None,
+            style,
         )];
         for (j, b) in square.paternal.iter().enumerate() {
             let cell = &square.cells[i * columns + j];
@@ -125,20 +177,23 @@ pub(super) fn matrix(ui: &mut Ui, square: &Square, marker: Marker) -> Option<usi
                 p,
                 cell_width,
                 &cell.genotype,
-                &cell.phenotype,
+                if compact { "" } else { &cell.phenotype },
                 Some(percent(a.weight * b.weight, square.total)),
+                style,
             ));
         }
         rows.push(row);
     }
     let heights = rows
         .iter()
-        .map(|row| row.iter().map(Tile::height).fold(0., f32::max))
+        .map(|row| row.iter().map(|tile| tile.height(style)).fold(0., f32::max))
         .collect::<Vec<_>>();
-    ui.label(guppy_garden::localized_format!(
-        "Нажмите на клетку с генотипом малька, чтобы увидеть, что передал каждый родитель и как рассчитан шанс.",
-        "Select a fry's genotype cell to see what each parent passed on and how the chance was calculated."
-    ));
+    if !compact {
+        ui.label(guppy_garden::localization::pick(
+            "Нажмите на клетку с генотипом малька, чтобы увидеть, что передал каждый родитель и как рассчитан шанс.",
+            "Select a fry's genotype cell to see what each parent passed on and how the chance was calculated."
+        ));
+    }
     if width > available + 2. {
         ui.weak(tr(
             "Прокрутите решётку вбок, чтобы увидеть остальные гаметы.",
@@ -156,12 +211,17 @@ pub(super) fn matrix(ui: &mut Ui, square: &Square, marker: Marker) -> Option<usi
                 let mut x = canvas.left();
                 for (j, tile) in row.iter().enumerate() {
                     let body = Rect::from_min_size(egui::pos2(x, y), vec2(tile.width - 2., h - 2.));
-                    tile.paint(&p, body);
+                    tile.paint(&p, body, style);
                     if !tile.header {
                         let index = (i - 1) * columns + j - 1;
                         let response = ui
                             .interact(body, ui.id().with(("cell", index)), egui::Sense::click())
                             .on_hover_cursor(egui::CursorIcon::PointingHand);
+                        let response = if compact {
+                            response.on_hover_text(&square.cells[index].phenotype)
+                        } else {
+                            response
+                        };
                         response.widget_info(|| {
                             egui::WidgetInfo::labeled(
                                 egui::WidgetType::Button,
@@ -170,7 +230,7 @@ pub(super) fn matrix(ui: &mut Ui, square: &Square, marker: Marker) -> Option<usi
                             )
                         });
                         if response.hovered() || response.has_focus() {
-                            p.rect_stroke(body, 3., Stroke::new(2_f32, ACCENT), StrokeKind::Inside);
+                            p.rect_stroke(body, 3., Stroke::new(2_f32, style.accent), StrokeKind::Inside);
                         }
                         if response.clicked() {
                             clicked = Some(index);

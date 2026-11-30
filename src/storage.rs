@@ -15,6 +15,7 @@ pub use native::*;
 pub(super) struct SaveSlots {
     pub(super) lines: Slot,
     pub(super) blond: Slot,
+    display: Slot,
     classic: Slot,
     reset_marker: Slot,
 }
@@ -27,6 +28,7 @@ impl SaveSlots {
         Self {
             lines: dir.join("lines.json"),
             blond: file_in(dir, ColorModel::Blond),
+            display: dir.join("display.json"),
             classic: file_in(dir, ColorModel::Classic),
             reset_marker: dir.join("reset.pending"),
         }
@@ -37,6 +39,7 @@ impl SaveSlots {
         Self {
             lines: "guppy-garden/lines.json",
             blond: "guppy-garden/blond.json",
+            display: "guppy-garden/display.json",
             classic: "guppy-garden/garden.json",
             reset_marker: "guppy-garden/reset.pending",
         }
@@ -46,6 +49,18 @@ impl SaveSlots {
         Some(&self.classic)
             .filter(|slot| slot_exists(slot))
             .cloned()
+    }
+
+    pub(super) fn load_display(&self) -> crate::appearance::DisplaySettings {
+        read_bytes(&self.display)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .map(crate::appearance::DisplaySettings::normalized)
+            .unwrap_or_default()
+    }
+
+    pub(super) fn save_display(&self, display: crate::appearance::DisplaySettings) -> io::Result<()> {
+        write_json(&self.display, &display)
     }
 
     pub(super) fn begin_reset(&self) -> io::Result<()> {

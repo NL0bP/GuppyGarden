@@ -2,6 +2,50 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 62
+
+- Atlas, Experiments, Families and Journal use the same collapsed handles as Breeding, with a panel name and an opening arrow.
+- Click Guppy Garden in the header to reload the browser page.
+- Side panels start collapsed in every section.
+- Paging through entries, document pages and slides uses arrow buttons.
+- Family portraits fit the available height while leaving room for recent broods below.
+- Fry cards in the Journal are balanced across rows and use the full available width.
+
+## Build 61
+
+- Experiments now lists searchable entries on the left and opens the selected experiment in the centre. Preview the starting pair and source, or resume a study with its current pair and recent broods.
+- Families shows the selected family’s breeding pair and recent broods. Branching, pedigree and adding breeders are on the right.
+- In the Journal, select a family and brood on the left. Fry appear in the centre, with parents, statistics and the Punnett square on the right. All three sections have collapsible panels.
+- The Workbench button is now called Breeding.
+- The Atlas starts with both panels collapsed. Their edge handles read Atlas sections and Variants.
+- The Berlin guppy tank fills the available Atlas viewport. Scroll down for the strain details and footage comparison.
+
+## Build 60
+
+- Hover over either edge handle to slide out the collapsed Atlas panel. Move away to close it. Click the handle to dock the panel on a wide screen.
+
+## Build 59
+
+- The Atlas has two collapsible panels. The left lists sections and the right holds variant selectors, search and paging. On narrow screens, the panels open over the content. The header divider shows the build number.
+
+## Build 58
+
+- The header controls now share a common height and sit along the right edge with even spacing. The build number and history count sit at the right end of the divider. Light and dark themes are available in the ··· menu. The navigation arrows are larger.
+
+## Build 57
+
+- The workbench offers two layouts. Hide both panels for four quick forecast cards. With the panels open, the Punnett square, brood traits and breeding controls sit beneath the parent portraits.
+
+## Build 56
+
+- The workbench opens with its side panels tucked away. Large portraits show the selected parents side by side. Switch to free swimming below the aquarium.
+
+## Build 55
+
+- The breeding workbench brings together the pair aquarium, a forecast calculated from the current genotypes, and a parent card. Select a forecast cell to explain its inheritance.
+- The breeding stages and fish card can be hidden independently. On narrow screens they open over the workbench.
+- Use the top bar to switch between light and dark themes and set the interface scale from 80 to 200%. Display preferences are saved separately from your fish and broods.
+
 ## Build 54
 
 - The new tissue material applies to all lines with a translucent body and offspring that express the trait. Seven profiles received the trait after comparison with atlas footage.

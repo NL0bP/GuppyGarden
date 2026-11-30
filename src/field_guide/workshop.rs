@@ -15,7 +15,7 @@ pub(super) fn title() -> &'static str {
     "Guppy Workshop"
 }
 
-pub(super) fn show(ui: &mut Ui, selected: &mut usize, report10: &mut usize) -> Option<Strain> {
+pub(super) fn show(ui: &mut Ui, controls: &mut Ui, selected: &mut usize, report10: &mut usize) -> Option<Strain> {
     let entries = [
         pick("Фиолетовый дракон", "Purple Dragon"),
         pick("Скрещивание №12", "Cross 12"),
@@ -32,7 +32,7 @@ pub(super) fn show(ui: &mut Ui, selected: &mut usize, report10: &mut usize) -> O
         super::workshop_update10::title(),
         tr(Study::WorkshopCross1.label()),
     ];
-    crate::navigation::picker(ui, SERIES, selected, entries.len(), |i| entries[i]);
+    super::panels::picker(controls, SERIES, selected, entries.len(), |i| entries[i]);
     ui.heading(entries[*selected]);
     match *selected {
         0 => {
@@ -106,7 +106,7 @@ pub(super) fn show(ui: &mut Ui, selected: &mut usize, report10: &mut usize) -> O
             None
         }
         12 => {
-            super::workshop_update10::show(ui, report10);
+            super::workshop_update10::show(ui, controls, report10);
             None
         }
         _ => super::workshop_cross1::show(ui),

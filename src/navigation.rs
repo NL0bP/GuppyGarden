@@ -13,16 +13,25 @@ pub(crate) fn pager(
     if count == 0 { return; }
     *index = (*index).min(count - 1);
     ui.horizontal_wrapped(|ui| {
-        use guppy_garden::localization::pick;
-        if ui.add_enabled(*index > 0, Button::new(pick("Назад", "Previous"))).clicked() {
+        if page_arrow(ui, "←", pick("Назад", "Previous"), *index > 0) {
             *index -= 1;
         }
         middle(ui, index);
-        if ui.add_enabled(*index + 1 < count, Button::new(pick("Далее", "Next"))).clicked() {
+        if page_arrow(ui, "→", pick("Далее", "Next"), *index + 1 < count) {
             *index += 1;
         }
         ui.weak(format!("{} / {count}", *index + 1));
     });
+}
+
+fn page_arrow(ui: &mut Ui, arrow: &str, label: &str, enabled: bool) -> bool {
+    let button = Button::new(RichText::new(arrow).size(18.)).min_size(vec2(38., 0.));
+    let response = ui
+        .add_enabled(enabled, button)
+        .on_hover_text(label)
+        .on_disabled_hover_text(label);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
+    response.clicked()
 }
 
 pub(crate) fn picker<T: Into<egui::WidgetText>>(
@@ -54,7 +63,7 @@ pub(super) struct History {
     pub(super) requested_language: Option<Language>,
 }
 
-fn build_label() -> String {
+pub(super) fn build_label() -> String {
     match option_env!("GUPPY_GARDEN_BUILD") {
         Some(number) => format!("{} {number}", pick("Сборка", "Build")),
         None => format!("{} {}", pick("Версия", "Version"), env!("CARGO_PKG_VERSION")),
@@ -87,7 +96,7 @@ impl History {
         let controls_width = 2. * 68. + 2. * 42. + 68. + 4. * gap;
         let width = ui.available_width() - controls_width - gap;
         if width < 240. {
-            ui.horizontal_top(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.add_space((ui.available_width() - controls_width - gap).max(0.));
                 self.controls(ui);
             });
@@ -106,6 +115,58 @@ impl History {
             body.inner
         })
         .inner
+    }
+
+    pub(super) fn compact_languages(&mut self, ui: &mut Ui) {
+        use crate::appearance::{control_group, header_button};
+        control_group(ui, |ui| {
+            for (choice, label) in [(Language::Russian, "RU"), (Language::English, "EN")] {
+                let active = language() == choice;
+                let button = header_button(label, 44.)
+                    .selected(active)
+                    .frame_when_inactive(active);
+                if ui.add(button).clicked() && !active {
+                    self.requested_language = Some(choice);
+                    ui.ctx().request_repaint();
+                }
+            }
+        });
+    }
+
+    pub(super) fn compact_arrows(&mut self, ui: &mut Ui) {
+        use crate::appearance::{HEADER_BUTTON_HEIGHT, control_group};
+        control_group(ui, |ui| {
+            let back = self.index.checked_sub(1);
+            let forward = (self.index + 1 < self.screens.len()).then_some(self.index + 1);
+            for (direction, target, hint) in [
+                (-1., back, "Назад к предыдущему открытому экрану"),
+                (1., forward, "Вперёд к следующему экрану в истории"),
+            ] {
+                let button = Button::new(())
+                    .frame_when_inactive(false)
+                    .min_size(vec2(56., HEADER_BUTTON_HEIGHT));
+                let response = ui
+                    .add_enabled(target.is_some(), button)
+                    .on_hover_text(tr(hint));
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::Button, response.enabled(), tr(hint))
+                });
+                let color = if response.enabled() {
+                    ui.style().interact(&response).text_color()
+                } else {
+                    ui.visuals().weak_text_color().gamma_multiply(0.65)
+                };
+                let shaft = vec2(direction * 28., 0.);
+                ui.painter().arrow(
+                    response.rect.center() - shaft * 0.5,
+                    shaft,
+                    egui::Stroke::new(1.75_f32, color),
+                );
+                if response.clicked() {
+                    self.requested = target;
+                }
+            }
+        });
     }
 
     fn controls(&mut self, ui: &mut Ui) {

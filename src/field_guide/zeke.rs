@@ -47,10 +47,11 @@ pub(super) struct Page {
 }
 
 impl Page {
-    pub(super) fn show(&mut self, ui: &mut egui::Ui) -> Option<Strain> {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<Strain> {
         let all = pick("Все группы", "All groups");
-        ui.horizontal_wrapped(|ui| {
+        controls.vertical(|ui| {
             egui::ComboBox::from_id_salt("zeke-group")
+                .width(ui.available_width()).truncate()
                 .selected_text(self.group.map_or(all, Group::label))
                 .show_ui(ui, |ui| {
                     ui.selectable_value(&mut self.group, None, all);
@@ -60,7 +61,7 @@ impl Page {
                 });
             ui.add(
                 egui::TextEdit::singleline(&mut self.query)
-                    .desired_width(210.)
+                    .desired_width(ui.available_width())
                     .hint_text(pick("Найти по названию", "Search by name")),
             );
         });
@@ -76,7 +77,7 @@ impl Page {
             return None;
         }
         let mut position = matches.binary_search(&self.selected).unwrap_or(0);
-        crate::navigation::picker(ui, "zeke-fish", &mut position, matches.len(), |i| FISH[matches[i]].label());
+        super::panels::picker(controls, "zeke-fish", &mut position, matches.len(), |i| FISH[matches[i]].label());
         self.selected = matches[position];
         let fish = &FISH[self.selected];
         let t = fish.seconds;

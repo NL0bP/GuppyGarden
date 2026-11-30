@@ -31,6 +31,7 @@ WEB_FILES = (
     "help.en.html",
     "presentation.html",
     "save-lock.mjs",
+    "open-sans-license.txt",
     "aquarium-ambient.wav",
 )
 LAUNCH_FILES = ("INSTALL.txt", "README.txt", "serve_local.py", "start-local.cmd")

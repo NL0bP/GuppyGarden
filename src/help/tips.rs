@@ -102,7 +102,7 @@ impl Tip {
             state.show_toggle_button(ui, paint_default_icon);
             if ui
                 .add(
-                    Button::new(RichText::new(title).color(crate::ACCENT))
+                    Button::new(RichText::new(title).color(crate::appearance::accent(ui)))
                         .frame(false)
                         .wrap(),
                 )

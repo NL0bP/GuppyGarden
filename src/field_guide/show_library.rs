@@ -130,8 +130,8 @@ pub(super) fn title() -> &'static str {
     pick("Журналы и выставки", "Magazines and shows")
 }
 
-pub(super) fn show(ui: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
-    ui.horizontal_wrapped(|ui| {
+pub(super) fn show(ui: &mut egui::Ui, controls: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
+    controls.vertical(|ui| {
         ui.selectable_value(&mut page.show_reports, false, pick("Журналы", "Magazines"));
         ui.selectable_value(
             &mut page.show_reports,
@@ -144,7 +144,7 @@ pub(super) fn show(ui: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
     } else {
         (MAGAZINES, &mut page.readings[0])
     };
-    crate::navigation::picker(ui, "publication", index, list.len(), |i| read(list[i].title));
+    super::panels::picker(controls, "publication", index, list.len(), |i| read(list[i].title));
     let item = &list[*index];
     ui.separator();
     ui.label(read(item.detail));

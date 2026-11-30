@@ -251,7 +251,7 @@ impl Default for Page {
 }
 
 impl Page {
-    pub(super) fn show(&mut self, ui: &mut egui::Ui) -> Option<Strain> {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<Strain> {
         let time = ui.input(|i| i.time) as f32;
         ui.horizontal_wrapped(|ui| {
             ui.strong(pick("Аквариум берлинцев", "Berlin guppy tank"));
@@ -263,9 +263,11 @@ impl Page {
             }
             crate::media::clip(ui, SOURCE, 140, pick("Общий план в ролике · 2:20", "Wide shot in the video · 2:20"), title());
         });
-        let width = ui.available_width();
+        // The scroll area's available height follows its viewport, even after scrolling.
+        // Keep the strain reference below the aquarium.
+        let size = vec2(ui.available_width(), ui.available_height().max(140.));
         let (rect, response) = ui.allocate_exact_size(
-            vec2(width, (width * 0.42).clamp(210., 360.)),
+            size,
             egui::Sense::click(),
         );
         if ui.is_rect_visible(rect) {
@@ -308,8 +310,8 @@ impl Page {
             );
         }
         ui.separator();
-        ui.label(pick("Линия из ролика", "Strain from the video"));
-        crate::navigation::picker(ui, "moscow-lines", &mut self.selected, LINES.len(), |i| LINES[i].name());
+        controls.label(pick("Линия из ролика", "Strain from the video"));
+        super::panels::picker(controls, "moscow-lines", &mut self.selected, LINES.len(), |i| LINES[i].name());
         let e = &LINES[self.selected];
         video_strains::entry(
             ui,

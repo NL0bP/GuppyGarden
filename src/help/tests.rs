@@ -123,9 +123,9 @@ fn narrow_contents_followed_by_next_previous_and_close_work_without_losing_the_p
         .title;
     click(&ctx, &mut manual, 390., heading);
     assert_eq!(manual.topic, Topic::Breeding);
-    click(&ctx, &mut manual, 390., "Далее");
+    click(&ctx, &mut manual, 390., "→");
     assert_eq!(manual.topic, Topic::Genotype);
-    click(&ctx, &mut manual, 390., "Назад");
+    click(&ctx, &mut manual, 390., "←");
     assert_eq!(manual.topic, Topic::Breeding);
     click(&ctx, &mut manual, 390., "Закрыть справку");
     assert!(!manual.is_open());

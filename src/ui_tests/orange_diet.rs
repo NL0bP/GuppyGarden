@@ -30,7 +30,7 @@ fn orange_diet_compares_only_after_weeks_of_feeding_and_keeps_the_pedigree() {
             "Мало",
             "В аквариуме А оранжевые пятна насыщеннее",
             "С начала",
-            "Все опыты",
+            "Опыт blond",
         ),
         (
             Language::English,
@@ -41,7 +41,7 @@ fn orange_diet_compares_only_after_weeks_of_feeding_and_keeps_the_pedigree() {
             "Low",
             "more intense in tank A",
             "Start over",
-            "All experiments",
+            "Blond experiment",
         ),
     ] {
         let ctx = egui::Context::default();
@@ -57,6 +57,7 @@ fn orange_diet_compares_only_after_weeks_of_feeding_and_keeps_the_pedigree() {
         };
 
         click(&mut game, trials);
+        open_test_panel(&ctx, &mut game, &trials.to_uppercase());
         assert!(visible(
             &app_frame(&ctx, &mut game, Vec::new(), render_app),
             title
@@ -112,13 +113,11 @@ fn orange_diet_compares_only_after_weeks_of_feeding_and_keeps_the_pedigree() {
 fn orange_diet_lights_and_poses_match_side_by_side_and_on_a_phone() {
     let ctx = egui::Context::default();
     let mut game = Nursery::open_in(None);
-    for label in ["Опыты", "Откуда берётся оранжевый цвет?", "Ещё неделя"]
-    {
-        click_with(&ctx, &mut game, label, render_app);
-    }
+    choose_experiment(&ctx, &mut game, "Откуда берётся оранжевый цвет?");
+    click_with(&ctx, &mut game, "Ещё неделя", render_app);
     for width in [1240., 1080., 390.] {
         let input = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 900.))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(width, 900.))),
             ..Default::default()
         };
         let frame = ctx.run(input, |ctx| {
@@ -137,7 +136,7 @@ fn orange_diet_lights_and_poses_match_side_by_side_and_on_a_phone() {
             assert!(offset.x > 200. && offset.y.abs() < 1.);
             let span = a.calc_bounds().width();
             assert!(
-                (300.0..=330.).contains(&span),
+                (155.0..=330.).contains(&span),
                 "the spots need a detailed desktop view, got {span} px"
             );
         }

@@ -3,7 +3,15 @@
 <!-- help:start -->
 ## Your first brood and the next generation
 
-Choose Русский or English in the top bar, just to the left of the ← and → arrows. The current screen stays open, and the browser remembers your choice.
+Choose RU or EN in the top bar, just to the left of the ← and → arrows. The current screen stays open, and the browser remembers your choice.
+
+Breeding opens the breeding pair aquarium with both side panels tucked away. Select a portrait to inspect the fish. Open Parent selection and aquarium mode to change the pair or switch to Free swimming. The left panel links to the pair, Punnett square, brood and selection. Use the right panel to switch between parent cards. To hide a panel, select the arrow at the top. Hover over its edge handle to peek or select the handle to bring the panel back. On narrow screens the panel opens over the aquarium.
+
+With both panels hidden, select a quick forecast card to open the Punnett square for its trait. Pin a panel to see the forecast alongside the breeding controls. Choose Light theme or Dark theme from the ··· menu. A− and A+ scale text and controls. To restore automatic scaling, choose Auto from the percentage menu.
+
+The Atlas opens with both panels collapsed. Use the Atlas sections handle on the left and the Variants handle on the right. Use the right panel to select a strain, filter entries or page through results. Hover over an edge arrow to peek at the panel. Click to dock it on a wide screen or leave it open over the Atlas on a narrow screen.
+
+In Experiments, hover over the Experiments handle on the left, then select an entry. Interactive lessons open in the centre, and breeding studies show their starting or current pair. Start experiment opens the workbench for the selected pair. In Families, select a recent brood to open it in the Journal. Its parents, statistics and Punnett square are on the right.
 
 All the young a female gives birth to at one time make up a brood. The Gulf Stream experiment lets you follow two broods from a grandmother to her grandchild. Each fish keeps the same number throughout its life.
 
@@ -270,7 +278,7 @@ Stored sperm from an earlier mating gives the repeat brood its earlier paternity
 <!-- tip:journal -->
 ### How do I compare what actually happened in my broods?
 
-Choose a family in Journal and use Previous or Next to find the brood. Check the mother and the father entry. Open Brood table to compare the predicted proportions with the number born in each group. With an unknown father, the observed counts are still available.
+Choose a family in Journal and use the ← or → arrow to find the brood. Check the mother and the father entry. Open Brood table to compare the predicted proportions with the number born in each group. With an unknown father, the observed counts are still available.
 
 Combined offspring of these parents pools broods in this family with the same mother and the same father entry. For raspberry, compare the number of spotted males with the total number of males.
 
@@ -377,7 +385,7 @@ In **Atlas → Main strains · Fish UA**, choose a strain chart and a caption ab
 
 In **Atlas → 150 Strains · Zeke’s Guppy**, choose a group or search by name. For example, search for “crowntail” to see the four strains with extended tail rays. The timestamp above each pair opens its scene. Click **Use strain** and choose a female or male. Blue Leopard in the Dumbo Ear and Leopard groups uses the same breeding stock. Founder appearances are based on video frames, and inheritance follows the game model.
 
-In **Atlas → Top 60 · Dat Guppy**, MS numbers match the on-screen catalogue. Search the list by MS number, on-screen caption or stock name. Use Previous and Next to browse in order. The timestamp opens that shot. Select **Use strain** to add a female or male to your family. For example, MS47 lets you choose a standard or short body first. MS65 shows a mixed group feeding. The video uses MS60–MS64 for mollies and swordtails.
+In **Atlas → Top 60 · Dat Guppy**, MS numbers match the on-screen catalogue. Search the list by MS number, on-screen caption or stock name. Use the ← and → arrows to browse in order. The timestamp opens that shot. Select **Use strain** to add a female or male to your family. For example, MS47 lets you choose a standard or short body first. MS65 shows a mixed group feeding. The video uses MS60–MS64 for mollies and swordtails.
 
 In **Magazines and shows**, choose **Magazines** for reading notes or **Competitions** for event reports and results. Expand **Inspect your pair before a show** to compare tail lengths and spread. Select different breeders on the Crossing screen to inspect another pair. Original publications open online.
 

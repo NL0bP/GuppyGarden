@@ -1,6 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 use guppy_garden::localization::text as tr;
+mod appearance;
 mod app;
 mod aquarium;
 mod birth_scene;
@@ -10,6 +11,7 @@ mod fish_art;
 mod help;
 mod lines_ui;
 mod navigation;
+mod panels;
 mod media;
 mod storage;
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -17,10 +19,14 @@ mod ui_tests;
 
 use app::{Nursery, render_app};
 #[cfg(not(target_arch = "wasm32"))]
-use bevy::window::{MonitorSelection, PrimaryWindow, WindowMode};
+use bevy::window::{MonitorSelection, WindowMode};
+use bevy::window::PrimaryWindow;
 use bevy::{prelude::*, window::WindowResolution};
-use bevy_egui::{EguiContexts, EguiPlugin, EguiPrimaryContextPass, egui};
-use egui::{Color32, RichText, vec2};
+use bevy_egui::{
+    EguiContextSettings, EguiContexts, EguiPlugin, EguiPrimaryContextPass, PrimaryEguiContext,
+    egui, update_ui_size_and_scale_system,
+};
+use egui::{Color32, RichText};
 #[cfg(target_arch = "wasm32")]
 use guppy_garden::localization::Language;
 use guppy_garden::localization::with_language;
@@ -52,6 +58,8 @@ extern "C" {
     fn set_browser_fullscreen(active: bool);
     #[wasm_bindgen(js_namespace = window, js_name = setGuppyLanguage)]
     fn set_browser_language(language: &str);
+    #[wasm_bindgen(js_namespace = window, js_name = reloadGuppyPage)]
+    fn reload_browser_page();
     #[wasm_bindgen(js_namespace = window, js_name = showGuppyPresentation)]
     fn show_browser_presentation(language: &str);
     #[wasm_bindgen(js_namespace = window, js_name = setGuppyAquariumSound)]
@@ -98,8 +106,26 @@ fn run(nursery: Nursery) {
         .add_systems(Startup, |mut commands: Commands| {
             commands.spawn(Camera2d);
         })
+        .add_systems(PreUpdate, interface_scale.before(update_ui_size_and_scale_system))
         .add_systems(EguiPrimaryContextPass, screen)
         .run();
+}
+
+fn interface_scale(
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut settings: Query<&mut EguiContextSettings, With<PrimaryEguiContext>>,
+    mut nursery: ResMut<Nursery>,
+) {
+    if let (Ok(window), Ok(mut settings)) = (windows.single(), settings.single_mut()) {
+        let percent = nursery.display.effective_zoom(window.width());
+        let scale = f32::from(percent) / 100.;
+        if settings.scale_factor != scale {
+            settings.scale_factor = scale;
+        }
+        if nursery.zoom_percent != percent {
+            nursery.zoom_percent = percent;
+        }
+    }
 }
 
 fn screen(
@@ -115,24 +141,20 @@ fn screen(
     let ctx = contexts.ctx_mut()?;
     if !*styled {
         ctx.set_fonts(game_fonts());
-        ctx.style_mut(|s| {
-            s.visuals = egui::Visuals::dark();
-            s.visuals.override_text_color = Some(INK);
-            s.visuals.panel_fill = BG;
-            s.visuals.widgets.inactive.bg_fill = SURFACE;
-            s.visuals.widgets.hovered.bg_fill = Color32::from_rgb(39, 76, 78);
-            s.spacing.item_spacing = vec2(10., 7.);
-            s.spacing.button_padding = vec2(12., 7.);
-        });
+        appearance::configure(ctx);
         *styled = true;
+        // egui installs new font families at the beginning of its next pass.
+        ctx.request_repaint();
+        return Ok(());
     }
+    nursery.display.apply_theme(ctx);
     let margin = if nursery.lines.fullscreen_aquarium_open() {
         0
     } else {
         18
     };
     egui::CentralPanel::default()
-        .frame(egui::Frame::new().fill(BG).inner_margin(margin))
+        .frame(egui::Frame::new().fill(ctx.style().visuals.panel_fill).inner_margin(margin))
         .show(ctx, |ui| render_app(ui, &mut nursery, time.elapsed_secs()));
     let fullscreen = nursery.lines.fullscreen_aquarium_open();
     #[cfg(target_arch = "wasm32")]
@@ -172,11 +194,20 @@ fn game_fonts() -> egui::FontDefinitions {
         .entry(egui::FontFamily::Proportional)
         .or_default()
         .push("Hack".into());
+    for (name, bytes) in [
+        ("studio", include_bytes!("../assets/fonts/open-sans-regular.ttf").as_slice()),
+        ("studio-bold", include_bytes!("../assets/fonts/open-sans-bold.ttf").as_slice()),
+    ] {
+        fonts.font_data.insert(name.into(), egui::FontData::from_static(bytes).into());
+        let mut fallback = fonts.families[&egui::FontFamily::Proportional].clone();
+        fallback.insert(0, name.to_owned());
+        fonts.families.insert(egui::FontFamily::Name(name.into()), fallback);
+    }
     fonts
 }
 
 fn small(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(text).size(13.).color(MUTED));
+    ui.label(RichText::new(text).size(13.).weak());
 }
 
 fn tank_click(response: &egui::Response) -> Option<egui::Pos2> {

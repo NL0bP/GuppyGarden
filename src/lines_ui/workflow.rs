@@ -110,7 +110,7 @@ impl LineSession {
                             .family_broods(self.book.active)
                             .any(|(_, b)| b.dam == pair[0] && b.father == Parentage::Known(pair[1]))
                     {
-                        ui.colored_label(ACCENT, tr("Получено потомство от дочери F1"));
+                        ui.colored_label(crate::appearance::accent(ui), tr("Получено потомство от дочери F1"));
                     }
                 });
             }

@@ -21,7 +21,7 @@
     const text = {
       ".brand strong": "Guppy Garden", ".brand span": "Game walkthrough",
       "#contents": "Contents", "#fullscreen": "Fullscreen",
-      "#previous": "Previous", "#next": "Next", "#outline-title": "Contents",
+      "#outline-title": "Contents",
       "#zoom-title": "Game screenshot",
     };
     for (const [selector, label] of Object.entries(text)) document.querySelector(selector).textContent = label;
@@ -31,6 +31,8 @@
       "#chapters": "Slide contents",
     };
     for (const [selector, label] of Object.entries(accessibility)) document.querySelector(selector).setAttribute("aria-label", label);
+    byId("previous").title = accessibility["#previous"];
+    byId("next").title = accessibility["#next"];
     document.querySelectorAll("[data-close]").forEach(button => { button.textContent = "Close"; });
     const localized = englishSlides.content.cloneNode(true);
     for (const name of ["src", "poster"]) {

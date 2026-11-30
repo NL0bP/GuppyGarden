@@ -58,6 +58,13 @@ pub struct Appearance {
 }
 
 impl Appearance {
+    pub fn body_colour_label(self) -> &'static str { colour_word(self.body) }
+
+    pub fn tail_colour_label(self) -> &'static str {
+        self.grass.filter(|_| self.ornaments & ALBINO == 0)
+            .map_or_else(|| colour_word(self.fin), GrassColour::fin_label)
+    }
+
     pub fn description(self) -> String {
         let markings: Vec<_> = [
             (PEARL, tr("перламутр")),
@@ -105,8 +112,8 @@ impl Appearance {
         let mut description = guppy_garden::localized_format!(
             "{} корпус, {} хвост. {} · {}% длины корпуса · {}° · {} кромка · прочность {}/100",
             "{} body, {} tail. {} · {}% of body length · {}° · {} edge · strength {}/100",
-            colour_word(self.body),
-            grass.map_or_else(|| colour_word(self.fin), GrassColour::fin_label),
+            self.body_colour_label(),
+            self.tail_colour_label(),
             self.tail_form.label(),
             self.tail_length,
             self.tail_angle,

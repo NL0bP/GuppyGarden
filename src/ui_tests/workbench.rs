@@ -62,7 +62,8 @@ fn birth_scene_plays_after_cross_and_replays_the_selected_record_without_breedin
     assert!(!visible(&mut game, "Пропустить показ"));
     click(&mut game, "Скрестить пару");
     click(&mut game, "Журнал");
-    click(&mut game, "Назад");
+    open_test_panel(&ctx, &mut game, "ВЫВОДКИ");
+    click_pager(&ctx, &mut game, "←");
     let saved = serde_json::to_value(&game.lines.book).unwrap();
     click(&mut game, "Повторить рождение");
     assert!(visible(&mut game, "Рождение мальков · выводок №1"));
@@ -109,7 +110,8 @@ fn full_screen_keeps_the_journal_brood_and_returns_to_the_same_record() {
     }
     let click = |game: &mut Nursery, label| click_with(&ctx, game, label, render_app);
     click(&mut game, "Журнал");
-    click(&mut game, "Назад");
+    open_test_panel(&ctx, &mut game, "ВЫВОДКИ");
+    click_pager(&ctx, &mut game, "←");
     click(&mut game, "Аквариум на весь экран");
     let output = app_frame(&ctx, &mut game, Vec::new(), render_app);
     assert!(output.shapes.iter().any(
@@ -340,9 +342,12 @@ fn brood_overview_reaches_the_last_of_48_fish_and_opens_that_litters_mendel_tabl
         .unwrap();
     let final_fish = game.lines.book.broods[i].ids().next_back().unwrap();
     let render = |ctx: &egui::Context, game: &mut Nursery, events| {
+        if ctx.cumulative_pass_nr() == 0 {
+            ctx.set_fonts(game_fonts());
+        }
         ctx.run(
             RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1600., 1900.))),
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1600., 1900.))),
                 events,
                 ..Default::default()
             },
@@ -459,6 +464,7 @@ fn screen_history_restores_atlas_tabs_and_replaces_the_forward_path_after_a_new_
         )
     };
     press(&mut game, "Атлас");
+    open_test_panel(&ctx, &mut game, "РАЗДЕЛЫ АТЛАСА");
     press(&mut game, "Популярные гуппи");
     press(&mut game, "Названия пород");
     press(&mut game, "←");
@@ -485,12 +491,39 @@ fn blond_is_listed_with_the_other_experiments_and_uses_the_shared_navigation() {
     assert!(!shows(&mut game, "Опыт blond"));
     press(&mut game, "Опыты");
     assert!(shows(&mut game, "Опыт blond"));
+    assert!(panel_handle(&frame(&ctx, &mut game, Vec::new()), "ОПЫТЫ"));
+    open_test_panel(&ctx, &mut game, "ОПЫТЫ");
     assert!(shows(&mut game, "Откуда берётся оранжевый цвет?"));
-    press(&mut game, "Опыт blond");
     assert!(shows(&mut game, "Скрестить пару"));
     assert!(shows(&mut game, "Атлас"));
-    press(&mut game, "Все опыты");
-    assert!(shows(&mut game, "Гольфстрим"));
+    let families = game.lines.book.families.len();
+    press(&mut game, "Селекция Голубой травы");
+    assert!(shows(&mut game, "Исходная пара"));
+    assert_eq!(game.lines.book.families.len(), families);
+    press(&mut game, "Атлас");
+    press(&mut game, "Опыты");
+    assert!(shows(&mut game, "Начать опыт"));
+    press(&mut game, "Начать опыт");
+    assert!(game.page == Page::Lines);
+    assert_eq!(game.lines.book.families.len(), families + 1);
+}
+
+#[test]
+fn each_main_screen_starts_with_named_collapsed_panels() {
+    let ctx = egui::Context::default();
+    let mut game = Nursery::open_in(None);
+    for (section, left, right) in [
+        ("Атлас", "РАЗДЕЛЫ АТЛАСА", "ВАРИАНТЫ"),
+        ("Селекция", "НАВИГАЦИЯ", "ПРИЗНАКИ"),
+        ("Опыты", "ОПЫТЫ", "МАТЕРИАЛЫ ОПЫТА"),
+        ("Семьи", "СЕМЬИ И ВЕТВИ", "ДЕЙСТВИЯ С СЕМЬЁЙ"),
+        ("Журнал", "ВЫВОДКИ", "О ВЫВОДКЕ"),
+    ] {
+        click_label(&ctx, &mut game, section);
+        let output = frame(&ctx, &mut game, Vec::new());
+        assert!(panel_handle(&output, left), "{section}: {left}");
+        assert!(panel_handle(&output, right), "{section}: {right}");
+    }
 }
 
 #[test]
@@ -505,10 +538,7 @@ fn screen_history_returns_to_blond_offspring_without_repeating_the_cross() {
     press(&mut game, "←");
     assert!(!game.experiments.blond.location.all_offspring);
     press(&mut game, "←");
-    assert!(game.page == Page::Experiments(None));
-    press(&mut game, "←");
     assert!(game.page == Page::Lines);
-    press(&mut game, "→");
     press(&mut game, "→");
     press(&mut game, "→");
     assert!(game.experiments.blond.location.all_offspring);

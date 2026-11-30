@@ -125,11 +125,13 @@ impl Gallery {
         texture
     }
 
-    pub(super) fn show(&mut self, ui: &mut egui::Ui) -> Option<Strain> {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<Strain> {
         let old_album = self.album;
-        ui.horizontal_wrapped(|ui| {
+        controls.vertical(|ui| {
             ui.label(tr("Раздел"));
             egui::ComboBox::from_id_salt("photo-album")
+                .width(ui.available_width())
+                .truncate()
                 .selected_text(tr(&ALBUMS[self.album].nav))
                 .show_ui(ui, |ui| {
                     for (i, album) in ALBUMS.iter().enumerate() {
@@ -144,9 +146,9 @@ impl Gallery {
         let total = ALBUMS.iter().map(|album| album.photos.len()).sum();
         let current = offset + self.photo;
         let mut position = current;
-        crate::navigation::pager(ui, &mut position, total, |_, _| {});
+        super::panels::pager(controls, &mut position, total, |_, _| {});
         if position != current { self.step(position > current); }
-        ui.toggle_value(&mut self.enlarged, tr("Увеличить"));
+        controls.toggle_value(&mut self.enlarged, tr("Увеличить"));
         let album = &ALBUMS[self.album];
         let photo = &album.photos[self.photo];
         ui.add_space(6.);

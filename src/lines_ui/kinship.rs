@@ -1,4 +1,4 @@
-use super::{ACCENT, BreedingRoom, FishId, Ui, small};
+use super::{BreedingRoom, FishId, Ui, small};
 use guppy_garden::{
     breeding_room::{AncestryCertainty, PairAncestry},
     localization::pick,
@@ -63,7 +63,7 @@ fn show_details(ui: &mut Ui, book: &BreedingRoom, ancestry: &PairAncestry) {
             pick("Возможный общий предок", "Possible shared ancestor")
         };
         ui.horizontal_wrapped(|ui| {
-            ui.colored_label(ACCENT, certainty);
+            ui.colored_label(crate::appearance::accent(ui), certainty);
             small(ui, &book.name(ancestor.fish));
             small(
                 ui,

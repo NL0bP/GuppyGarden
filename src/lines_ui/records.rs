@@ -82,14 +82,12 @@ impl LineSession {
             if self.tab != Tab::Tank {
                 self.brood_aquarium_button(ui, index, t);
             }
-            if ui
+            if self.tab != Tab::Journal && ui
                 .button(tr("Таблица для выводка"))
                 .on_hover_text(tr("Решётка Пеннета и фактическое потомство этих родителей"))
                 .clicked()
             {
-                self.punnett_view.prefer_study(self.book.families[brood.family].study);
-                self.punnett_view.select_litter(index);
-                self.tab = Tab::Mendel;
+                self.open_brood_prediction(index);
             }
             ui.checkbox(&mut self.compact, tr("Компактно"));
         });
@@ -97,7 +95,9 @@ impl LineSession {
             let width = ui.available_width();
             self.birth_player.show(ui, vec2(width, (width * 0.225).clamp(152., 265.)), t);
         }
-        ui.label(self.parent_record(&brood));
+        if self.tab != Tab::Journal {
+            ui.label(self.parent_record(&brood));
+        }
         let age = self.growth_controls(ui, index);
         if age.is_adult() {
             crate::help::Tip::Brood.show_with(ui, |ui| {
@@ -124,14 +124,24 @@ impl LineSession {
         let width = ui.available_width();
         let card_width = if self.compact { 142. } else { 235. };
         let columns = ((width / card_width) as usize).clamp(1, usize::from(brood.count));
-        for row in ids.chunks(columns) {
-            ui.columns(columns, |cols| {
+        let fill_rows = self.tab == Tab::Journal;
+        let row_count = ids.len().div_ceil(columns);
+        let mut start = 0;
+        for row_index in 0..row_count {
+            let count = if fill_rows {
+                ids.len() / row_count + usize::from(row_index < ids.len() % row_count)
+            } else {
+                (ids.len() - start).min(columns)
+            };
+            let row = &ids[start..start + count];
+            start += count;
+            ui.columns(if fill_rows { count } else { columns }, |cols| {
                 for (ui, &id) in cols.iter_mut().zip(row) {
                     let fish = self.book.fish(id).unwrap();
                     let look = fish.look();
                     egui::Frame::new()
-                        .fill(SURFACE)
-                        .stroke(if fish.marked { egui::Stroke::new(1_f32, ACCENT) } else { egui::Stroke::NONE })
+                        .fill(ui.visuals().window_fill())
+                        .stroke(if fish.marked { egui::Stroke::new(1_f32, crate::appearance::accent(ui)) } else { egui::Stroke::NONE })
                         .corner_radius(7)
                         .inner_margin(7)
                         .show(ui, |ui| {
@@ -186,7 +196,7 @@ impl LineSession {
                             );
                             self.growth_mark(ui, id, fish.marked);
                             if self.book.family().pair.contains(&id) {
-                                ui.colored_label(ACCENT, tr("В родительской паре"));
+                                ui.colored_label(crate::appearance::accent(ui), tr("В родительской паре"));
                             } else if age.is_adult() && ui
                                 .small_button(if fish.kept {
                                     tr("Вернуть в пару")
@@ -368,46 +378,147 @@ impl LineSession {
         }
     }
 
-    pub(super) fn families(&mut self, ui: &mut Ui) {
-        ui.heading(tr("Семьи и ветви"));
-        crate::help::Tip::Families.show(ui);
-        let mut position = self.book.active;
-        crate::navigation::pager(ui, &mut position, self.book.families.len(), |_, _| {});
-        let mut chosen = (position != self.book.active).then_some(position);
-        for (i, f) in self.book.families.iter().enumerate() {
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .selectable_label(self.book.active == i, f.display_name())
-                    .clicked()
-                {
-                    chosen = Some(i);
-                }
-                if let Some(p) = f.branch_of {
-                    small(
-                        ui,
-                        &guppy_garden::localized_format!(
-                            "от «{}»",
-                            "from “{}”",
-                            self.book.families[p].display_name()
-                        ),
-                    );
-                }
-                small(
-                    ui,
-                    &format!(
-                        "{} × {}",
-                        self.book.name(f.pair[0]),
-                        self.book.name(f.pair[1])
-                    ),
-                );
-            });
+    pub(super) fn show_records(&mut self, ui: &mut Ui, time: f32) {
+        if !self.notice.is_empty() {
+            ui.colored_label(ui.visuals().error_fg_color, &self.notice);
         }
-        if let Some(i) = chosen {
-            let _ = self.book.activate(i);
-            self.change_family();
-            return;
+        if !self.feedback.is_empty() {
+            ui.colored_label(crate::appearance::accent(ui), tr(&self.feedback));
         }
+        let journal = self.tab == Tab::Journal;
+        let mut panels = if journal {
+            std::mem::take(&mut self.journal_panels)
+        } else {
+            std::mem::take(&mut self.family_panels)
+        };
+        if journal {
+            ui.push_id("journal-panels", |ui| panels.show(
+                ui,
+                [pick("Выводки", "Broods"), pick("О выводке", "Brood details")],
+                self,
+                Self::choose_journal_brood,
+                |ui, details, session| session.journal_record(ui, details, time),
+            ));
+            self.journal_panels = panels;
+        } else {
+            ui.push_id("family-panels", |ui| panels.show(
+                ui,
+                [pick("Семьи и ветви", "Families and branches"), pick("Действия с семьёй", "Family actions")],
+                self,
+                Self::choose_family,
+                |ui, actions, session| session.family_record(ui, actions, time),
+            ));
+            self.family_panels = panels;
+        }
+    }
+
+    fn choose_family(ui: &mut Ui, session: &mut Self) -> bool {
+        let active = session.book.active;
+        let mut selected = active;
+        for (index, family) in session.book.families.iter().enumerate() {
+            let indent = if family.branch_of.is_some() { "↳ " } else { "" };
+            let button = egui::Button::selectable(index == active, format!("{indent}{}", family.display_name()))
+                .wrap().min_size(vec2(ui.available_width(), 31.));
+            if ui.add(button).clicked() {
+                selected = index;
+            }
+        }
+        if selected == active {
+            return false;
+        }
+        session.activate_record_family(selected, Tab::Families)
+    }
+
+    fn activate_record_family(&mut self, family: usize, tab: Tab) -> bool {
+        if self.book.activate(family).is_err() {
+            return false;
+        }
+        self.change_family();
+        self.tab = tab;
+        true
+    }
+
+    pub(crate) fn open_family_journal(&mut self, family: usize, brood: usize) {
+        if self.book.broods.get(brood).is_some_and(|record| record.family == family)
+            && self.activate_record_family(family, Tab::Journal)
+        {
+            self.shown_brood = Some(brood);
+        }
+    }
+
+    fn family_record(&mut self, ui: &mut Ui, actions: &mut Ui, time: f32) {
+        let family = self.book.family();
+        ui.label(crate::appearance::title(family.display_name(), 25.));
+        if let Some(parent) = family.branch_of {
+            ui.weak(guppy_garden::localized_format!(
+                "Ветвь семьи «{}»",
+                "Branch of “{}”",
+                self.book.families[parent].display_name()
+            ));
+        }
+        let pair = family.pair;
+        let recent: Vec<_> = self
+            .book
+            .family_broods(self.book.active)
+            .rev()
+            .take(5)
+            .map(|(index, record)| (index, record.count, self.parent_record(record)))
+            .collect();
+        ui.horizontal_wrapped(|ui| {
+            ui.heading(pick("Текущая пара", "Current pair"));
+            if ui
+                .add(crate::appearance::primary(ui, pick("Открыть пару", "Open pair")))
+                .clicked()
+            {
+                self.open_tab(Tab::Tank);
+            }
+        });
+        let names = pair.map(|id| self.book.name(id));
+        if let [Some(dam), Some(sire)] = pair.map(|id| self.book.fish(id)) {
+            let recent_height = if recent.is_empty() {
+                76.
+            } else {
+                110. + recent.len().min(2) as f32 * 54.
+            };
+            let available = ui.available_height() - recent_height;
+            let height = if ui.available_width() >= 410. {
+                (available - 80.).max(155.)
+            } else {
+                (available * 0.38).clamp(120., 235.)
+            };
+            fish_art::pair_cards(ui, [(&names[0], dam.look()), (&names[1], sire.look())], height, time);
+        }
+
         ui.separator();
+        ui.heading(pick("Последние выводки", "Recent broods"));
+        if recent.is_empty() {
+            ui.weak(tr("У этой семьи пока нет выводков."));
+        }
+        for (index, count, parents) in recent {
+            let title = guppy_garden::localized_format!("Выводок №{} · {count} мальков", "Brood #{} · {count} fry", index + 1);
+            if ui.button(title).clicked() {
+                self.open_family_journal(self.book.active, index);
+            }
+            ui.weak(parents);
+        }
+        if self.displayed().is_some() && ui.link(pick("Журнал семьи", "Family journal")).clicked() {
+            self.open_tab(Tab::Journal);
+        }
+
+        crate::help::Tip::Families.show(actions);
+        actions.collapsing(pick("Родословная пары", "Pair pedigree"), |ui| {
+            kinship::show(ui, &self.book, pair);
+            for (id, name) in pair.into_iter().zip(names) {
+                if ui.link(name).clicked() {
+                    self.focus = Some(id);
+                }
+            }
+        });
+        actions.separator();
+        self.family_actions(actions);
+    }
+
+    fn family_actions(&mut self, ui: &mut Ui) {
         ui.label(guppy_garden::localized_format!(
             "Новая ветвь от семьи «{}»",
             "New branch of “{}”",
@@ -425,13 +536,16 @@ impl LineSession {
                 if self.update(result) {
                     self.branch_name.clear();
                     self.change_family();
+                    self.tab = Tab::Families;
                 }
             }
         });
         ui.separator();
-        ui.heading(tr("Добавить производителя"));
+        ui.strong(tr("Добавить производителя"));
         ui.horizontal_wrapped(|ui| {
             egui::ComboBox::from_id_salt("founder-strain")
+                .width(ui.available_width())
+                .truncate()
                 .selected_text(self.strain.label())
                 .show_ui(ui, |ui| {
                     strain_options(ui, &mut self.strain);
@@ -448,6 +562,8 @@ impl LineSession {
         ui.label(tr("Производитель с выставочной формой хвоста"));
         ui.horizontal_wrapped(|ui| {
             egui::ComboBox::from_id_salt("founder-form")
+                .width(ui.available_width())
+                .truncate()
                 .selected_text(self.form.label())
                 .show_ui(ui, |ui| {
                     for &form in TailForm::ALL {
@@ -482,39 +598,88 @@ impl LineSession {
         index
     }
 
-    pub(super) fn journal(&mut self, ui: &mut Ui, t: f32) {
-        ui.heading(guppy_garden::localized_format!(
+    fn open_brood_prediction(&mut self, index: usize) {
+        let family = self.book.broods[index].family;
+        self.punnett_view.prefer_study(self.book.families[family].study);
+        self.punnett_view.select_litter(index);
+        self.tab = Tab::Mendel;
+    }
+
+    fn choose_journal_brood(ui: &mut Ui, session: &mut Self) -> bool {
+        let active = session.book.active;
+        let mut family = active;
+        egui::ComboBox::from_id_salt("journal-family")
+            .width(ui.available_width())
+            .truncate()
+            .selected_text(session.book.family().display_name())
+            .show_ui(ui, |ui| {
+                for (index, item) in session.book.families.iter().enumerate() {
+                    ui.selectable_value(&mut family, index, item.display_name());
+                }
+            });
+        let family_changed = family != active && session.activate_record_family(family, Tab::Journal);
+        let Some(current) = session.displayed() else {
+            ui.weak(tr("У этой семьи пока нет выводков."));
+            return family_changed;
+        };
+        let offset = session.browse_family_broods(ui, current);
+        let mut selected = offset;
+        for (index, brood) in session.book.family_broods(session.book.active).rev() {
+            let caption = guppy_garden::localized_format!(
+                "№{} · {} мальков", "#{} · {} fry", index + 1, brood.count
+            );
+            let button = egui::Button::selectable(index == offset, caption)
+                .min_size(vec2(ui.available_width(), 31.));
+            if ui.add(button).clicked() {
+                selected = index;
+            }
+        }
+        if selected != offset {
+            session.birth_player.stop();
+            session.shown_brood = Some(selected);
+        }
+        family_changed || selected != current
+    }
+
+    fn journal_record(&mut self, ui: &mut Ui, details: &mut Ui, time: f32) {
+        ui.label(crate::appearance::title(guppy_garden::localized_format!(
             "Журнал · {}",
             "Journal · {}",
             self.book.family().display_name()
-        ));
-        crate::help::Tip::Journal.show(ui);
-        if !self.book.broods.is_empty() {
-            let mut change = None;
-            egui::ComboBox::from_id_salt("journal-family")
-                .selected_text(self.book.family().display_name())
-                .show_ui(ui, |ui| {
-                    for (i, f) in self.book.families.iter().enumerate() {
-                        if ui
-                            .selectable_label(i == self.book.active, f.display_name())
-                            .clicked()
-                        {
-                            change = Some(i);
-                        }
-                    }
-                });
-            if let Some(i) = change {
-                let _ = self.book.activate(i);
-                self.birth_player.stop();
-                self.shown_brood = None;
-                self.store();
-            }
-        }
+        ), 25.));
+        crate::help::Tip::Journal.show(details);
         let Some(index) = self.displayed() else {
-            small(ui, tr("У этой семьи пока нет выводков."));
+            ui.weak(tr("У этой семьи пока нет выводков."));
+            if ui.button(pick("Открыть пару", "Open pair")).clicked() {
+                self.open_tab(Tab::Tank);
+            }
             return;
         };
-        let index = self.browse_family_broods(ui, index);
+        let brood = &self.book.broods[index];
+        details.strong(pick("Родители", "Parents"));
+        details.label(self.parent_record(brood));
+        details.label(guppy_garden::localized_format!(
+            "Всего мальков · {}", "Total fry · {}", brood.count
+        ));
+        if self.growth_views.age(index).sex_visible() {
+            let females = brood.ids().filter(|&id| {
+                self.book.fish(id).is_some_and(|fish| fish.sex == Sex::Dam)
+            }).count();
+            let males = usize::from(brood.count) - females;
+            details.weak(guppy_garden::localized_format!(
+                "Самок {females} · Самцов {males}",
+                "Females {females} · Males {males}"
+            ));
+        }
+        if details.button(tr("Таблица для выводка")).clicked() {
+            self.open_brood_prediction(index);
+            return;
+        }
+        self.journal_statistics(details, index);
+        self.litter(ui, index, time);
+    }
+
+    fn journal_statistics(&self, ui: &mut Ui, index: usize) {
         ui.collapsing(tr("Итоги потомства этих родителей"),|ui|{
             let selected=&self.book.broods[index];
             let mut tally=[[0usize;7];2];
@@ -533,6 +698,5 @@ impl LineSession {
                 ui.label(guppy_garden::localized_format!("{} · {n} особей. Светлый фон {b}, пятно maculatus {m}, малинка {r}, Var {v}, ковровые {c}, перламутр {p}.", "{} · {n} fish. Blond {b}, maculatus spot {m}, raspberry {r}, Var {v}, snakeskin {c}, pearl {p}.",sex.label()));
             }
         });
-        self.litter(ui, index, t);
     }
 }

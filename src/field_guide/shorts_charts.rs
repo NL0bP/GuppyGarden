@@ -270,8 +270,8 @@ pub(super) fn title() -> &'static str {
 }
 
 impl Page {
-    pub(super) fn show(&mut self, ui: &mut egui::Ui) -> Option<Strain> {
-        ui.horizontal_wrapped(|ui| {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<Strain> {
+        controls.vertical(|ui| {
             ui.selectable_value(
                 &mut self.chart,
                 0,
@@ -287,7 +287,7 @@ impl Page {
         });
         if self.chart == 2 {
             let selected = &mut self.selected[2];
-            crate::navigation::picker(ui, "top-five", selected, TOP_FIVE.len(), |i| TOP_FIVE[i].0.caption);
+            super::panels::picker(controls, "top-five", selected, TOP_FIVE.len(), |i| TOP_FIVE[i].0.caption);
             let (e, seconds) = &TOP_FIVE[*selected];
             ui.heading(e.stock.label());
             return super::video_strains::entry(
@@ -303,7 +303,7 @@ impl Page {
             _ => unreachable!(),
         };
         let selected = &mut self.selected[self.chart];
-        crate::navigation::picker(ui, "shorts-strain", selected, entries.len(), |i| entries[i].caption);
+        super::panels::picker(controls, "shorts-strain", selected, entries.len(), |i| entries[i].caption);
         let e = &entries[*selected];
         ui.heading(e.stock.label());
         ui.label(pick(e.ru, e.en));

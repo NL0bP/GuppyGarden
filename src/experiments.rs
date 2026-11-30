@@ -1,6 +1,10 @@
-use crate::{egui, help, small, storage, tr};
-use egui::{Color32, RichText, Ui};
-use guppy_garden::{ColorModel, Garden, breeding_room::Study};
+use crate::{egui, help, storage, tr};
+use egui::Ui;
+use guppy_garden::{
+    ColorModel, Garden, Sex,
+    breeding_room::{BreedingRoom, Study},
+    localization::pick,
+};
 
 mod orange_diet;
 pub(super) mod stock;
@@ -44,7 +48,7 @@ impl Practice {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Entry {
     Practice(Practice),
     Study(Study),
@@ -60,14 +64,15 @@ impl Entry {
 }
 
 pub(super) enum Action {
-    Catalogue,
-    Practice(Practice),
+    Selection(Option<Practice>),
     Study(Study),
+    Journal { family: usize, brood: usize },
     ImportBlond,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(super) enum Location {
+    Study(Study),
     Blond(stock::Location),
     OrangeDiet,
     Classic(stock::Location),
@@ -80,6 +85,9 @@ pub(super) struct Sessions {
     writable: bool,
     notice: String,
     diet: orange_diet::Trial,
+    selected: Entry,
+    search: String,
+    panels: crate::panels::Panels,
 }
 
 impl Sessions {
@@ -99,6 +107,9 @@ impl Sessions {
             writable,
             notice: String::new(),
             diet: Default::default(),
+            selected: Entry::Practice(Practice::Blond),
+            search: String::new(),
+            panels: Default::default(),
         }
     }
 
@@ -109,14 +120,17 @@ impl Sessions {
     fn open(&mut self, practice: Practice) -> bool {
         self.notice.clear();
         match practice {
-            Practice::OrangeDiet => self.diet = Default::default(),
             Practice::Classic if self.classic.is_none() => {
                 let Some(slot) = &self.classic_slot else {
                     return false;
                 };
                 match storage::load(slot, ColorModel::Classic) {
                     Ok(garden) => {
-                        let file = self.classic_slot.as_ref().filter(|_| self.writable).cloned();
+                        let file = self
+                            .classic_slot
+                            .as_ref()
+                            .filter(|_| self.writable)
+                            .cloned();
                         self.classic = Some(stock::Session::new(garden, file));
                     }
                     Err(e) => {
@@ -134,11 +148,19 @@ impl Sessions {
         true
     }
 
-    pub(super) fn location(&self, practice: Practice) -> Location {
-        match practice {
-            Practice::Blond => Location::Blond(self.blond.location),
-            Practice::OrangeDiet => Location::OrangeDiet,
-            Practice::Classic => Location::Classic(
+    pub(super) fn preferred_practice(&self) -> Option<Practice> {
+        match self.selected {
+            Entry::Practice(practice) => Some(practice),
+            Entry::Study(_) => None,
+        }
+    }
+
+    pub(super) fn location(&self, practice: Option<Practice>) -> Location {
+        match practice.map(Entry::Practice).unwrap_or(self.selected) {
+            Entry::Study(study) => Location::Study(study),
+            Entry::Practice(Practice::Blond) => Location::Blond(self.blond.location),
+            Entry::Practice(Practice::OrangeDiet) => Location::OrangeDiet,
+            Entry::Practice(Practice::Classic) => Location::Classic(
                 self.classic
                     .as_ref()
                     .expect("opened classic aquarium")
@@ -147,93 +169,194 @@ impl Sessions {
         }
     }
 
-    pub(super) fn restore(&mut self, location: Location) -> Practice {
-        match location {
+    pub(super) fn restore(&mut self, location: Location) -> Option<Practice> {
+        self.selected = match location {
+            Location::Study(study) => Entry::Study(study),
             Location::Blond(location) => {
                 self.blond.location = location;
-                Practice::Blond
+                Entry::Practice(Practice::Blond)
             }
-            Location::OrangeDiet => Practice::OrangeDiet,
+            Location::OrangeDiet => Entry::Practice(Practice::OrangeDiet),
             Location::Classic(location) => {
                 self.classic
                     .as_mut()
                     .expect("visited classic aquarium")
                     .location = location;
-                Practice::Classic
+                Entry::Practice(Practice::Classic)
             }
-        }
+        };
+        self.preferred_practice()
     }
 
     pub(super) fn show(
         &mut self,
         ui: &mut Ui,
         practice: Option<Practice>,
+        book: &BreedingRoom,
         time: f32,
     ) -> Option<Action> {
-        egui::ScrollArea::vertical()
-            .id_salt(("experiments", practice))
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                if let Some(practice) = practice {
-                    return self.show_practice(ui, practice, time);
-                }
-                match self.show_catalogue(ui)? {
-                    Entry::Practice(practice) => {
-                        self.open(practice).then_some(Action::Practice(practice))
-                    }
-                    Entry::Study(study) => Some(Action::Study(study)),
-                }
-            })
-            .inner
-    }
-
-    fn show_catalogue(&self, ui: &mut Ui) -> Option<Entry> {
-        ui.heading(tr("Опыты с гуппи"));
-        if !self.notice.is_empty() {
-            ui.colored_label(Color32::LIGHT_RED, &self.notice);
+        if let Some(practice) = practice {
+            self.selected = Entry::Practice(practice);
         }
-        help::Tip::Trials.show(ui);
-        let entries = Practice::ALL
-            .into_iter()
-            .filter(|&practice| practice != Practice::Classic || self.has_classic())
-            .map(Entry::Practice)
-            .chain(Study::ALL.iter().copied().map(Entry::Study));
-        let mut selected = None;
-        for entry in entries {
-            let (title, description) = entry.description();
-            let clicked = ui
-                .group(|ui| {
-                    let clicked = ui.button(RichText::new(title).strong()).clicked();
-                    small(ui, description);
-                    clicked
-                })
-                .inner;
-            if clicked {
-                selected = Some(entry);
-            }
-        }
-        selected
-    }
-
-    fn show_practice(&mut self, ui: &mut Ui, practice: Practice, time: f32) -> Option<Action> {
-        let catalogue = ui
-            .horizontal_wrapped(|ui| {
-                let clicked = ui.button(tr("Все опыты")).clicked();
-                ui.heading(practice.title());
-                clicked
+        let previous_entry = self.selected;
+        let mut panels = std::mem::take(&mut self.panels);
+        let action = ui
+            .push_id("experiment-panels", |ui| {
+                panels.show(
+                    ui,
+                    [
+                        pick("Опыты", "Experiments"),
+                        pick("Материалы опыта", "Experiment resources"),
+                    ],
+                    self,
+                    Self::choose,
+                    |ui, details, session| session.content(ui, details, book, time),
+                )
             })
             .inner;
-        if catalogue {
-            return Some(Action::Catalogue);
+        self.panels = panels;
+        action.or_else(|| {
+            (self.selected != previous_entry).then(|| Action::Selection(self.preferred_practice()))
+        })
+    }
+
+    fn choose(ui: &mut Ui, session: &mut Self) -> bool {
+        ui.add(
+            egui::TextEdit::singleline(&mut session.search)
+                .desired_width(ui.available_width())
+                .hint_text(pick("Найти опыт", "Find an experiment")),
+        );
+        let query = session.search.trim().to_lowercase();
+        let entries = Practice::ALL
+            .into_iter()
+            .filter(|&practice| practice != Practice::Classic || session.has_classic())
+            .map(Entry::Practice)
+            .chain(Study::ALL.iter().copied().map(Entry::Study));
+        let mut matches = false;
+        let mut selection = None;
+        for entry in entries.filter(|entry| entry.description().0.to_lowercase().contains(&query)) {
+            matches = true;
+            let button = egui::Button::selectable(session.selected == entry, entry.description().0)
+                .wrap()
+                .min_size(egui::vec2(ui.available_width(), 31.));
+            if ui.add(button).clicked() && session.selected != entry {
+                selection = Some(entry);
+            }
         }
-        match practice {
-            Practice::Blond => return self.blond.show(ui, time).then_some(Action::ImportBlond),
-            Practice::OrangeDiet => self.diet.show(ui, time),
-            Practice::Classic => {
-                self.classic
-                    .as_mut()
-                    .expect("opened classic aquarium")
-                    .show(ui, time);
+        if !matches {
+            ui.weak(pick("Совпадений нет", "No matches"));
+        }
+        let Some(entry) = selection else {
+            return false;
+        };
+        if let Entry::Practice(practice) = entry
+            && !session.open(practice)
+        {
+            return false;
+        }
+        session.notice.clear();
+        session.selected = entry;
+        true
+    }
+
+    fn content(
+        &mut self,
+        ui: &mut Ui,
+        details: &mut Ui,
+        book: &BreedingRoom,
+        time: f32,
+    ) -> Option<Action> {
+        let (title, description) = self.selected.description();
+        ui.label(crate::appearance::title(title, 25.));
+        ui.weak(description);
+        if !self.notice.is_empty() {
+            ui.colored_label(ui.visuals().error_fg_color, &self.notice);
+        }
+        help::Tip::Trials.show(details);
+        match self.selected {
+            Entry::Study(study) => Self::show_study(ui, details, book, study, time),
+            Entry::Practice(Practice::Blond) => {
+                help::Tip::Parents.show(details);
+                self.blond.show(ui, time).then_some(Action::ImportBlond)
+            }
+            Entry::Practice(Practice::OrangeDiet) => {
+                self.diet.show(ui, time);
+                None
+            }
+            Entry::Practice(Practice::Classic) => {
+                if let Some(classic) = &mut self.classic {
+                    classic.show(ui, time);
+                }
+                None
+            }
+        }
+    }
+
+    fn show_study(
+        ui: &mut Ui,
+        details: &mut Ui,
+        book: &BreedingRoom,
+        study: Study,
+        time: f32,
+    ) -> Option<Action> {
+        let saved = if book.family().study == study {
+            Some(book.active)
+        } else {
+            book.families
+                .iter()
+                .position(|family| family.study == study)
+        };
+        if let Some(index) = saved {
+            let family = &book.families[index];
+            ui.heading(pick("Текущая пара", "Current pair"));
+            let names = family.pair.map(|id| book.name(id));
+            if let [Some(dam), Some(sire)] = family.pair.map(|id| book.fish(id)) {
+                crate::fish_art::pair_cards(
+                    ui,
+                    [(&names[0], dam.look()), (&names[1], sire.look())],
+                    104.,
+                    time,
+                );
+            }
+        } else if let Some([dam, sire]) = study.starting_pair() {
+            ui.heading(pick("Исходная пара", "Starting pair"));
+            crate::fish_art::pair_cards(
+                ui,
+                [
+                    (dam.label(), dam.appearance(Sex::Dam)),
+                    (sire.label(), sire.appearance(Sex::Sire)),
+                ],
+                104.,
+                time,
+            );
+        }
+        let action = if saved.is_some() {
+            pick("Продолжить опыт", "Continue experiment")
+        } else {
+            pick("Начать опыт", "Start experiment")
+        };
+        if ui.add(crate::appearance::primary(ui, action)).clicked() {
+            return Some(Action::Study(study));
+        }
+        details.heading(pick("Источник", "Source"));
+        details.label(tr(study.evidence()));
+        if let Some(family) = saved {
+            details.separator();
+            details.strong(pick("Последние выводки", "Recent broods"));
+            let mut broods = book.family_broods(family).rev().take(3).peekable();
+            if broods.peek().is_none() {
+                details.weak(pick("Выводков пока нет", "No broods yet"));
+            }
+            for (brood, record) in broods {
+                let title = guppy_garden::localized_format!(
+                    "Выводок №{} · {} мальков",
+                    "Brood #{} · {} fry",
+                    brood + 1,
+                    record.count
+                );
+                if details.link(title).clicked() {
+                    return Some(Action::Journal { family, brood });
+                }
             }
         }
         None

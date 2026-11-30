@@ -10,6 +10,9 @@ fn frame(
     events: Vec<Event>,
     mut draw: impl FnMut(&mut egui::Ui),
 ) -> FullOutput {
+    if ctx.cumulative_pass_nr() == 0 {
+        ctx.set_fonts(crate::game_fonts());
+    }
     ctx.run(
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1080., 1150.))),
@@ -80,8 +83,9 @@ fn atlas_tip_follows_the_active_tab_in_both_languages() {
     ] {
         with_language(language, || {
             let ctx = egui::Context::default();
-            let mut page = GuidePage { topic: Topic::MoscowCollection, ..Default::default() };
-            let mut draw = |ui: &mut egui::Ui| { show(ui, &mut page); };
+            let book = guppy_garden::breeding_room::BreedingRoom::default();
+            let mut page = GuidePage { topic: Topic::MoscowCollection, panels: crate::panels::Panels::expanded_for_tests(), ..Default::default() };
+            let mut draw = |ui: &mut egui::Ui| { show(ui, &mut page, &book); };
             let aquarium = frame(&ctx, Vec::new(), &mut draw);
             assert!(has_text(&aquarium, aquarium_tip));
             assert!(!has_text(&aquarium, photo_tip));
@@ -135,13 +139,13 @@ fn numbered_picker_stops_at_each_end_and_counts_only_listed_items() {
     let mut draw = |ui: &mut egui::Ui| {
         crate::navigation::picker(ui, "matching-fish", &mut index, entries.len(), |i| entries[i]);
     };
-    click(&ctx, "Назад", &mut draw);
+    click(&ctx, "←", &mut draw);
     assert!(has_text(&frame(&ctx, vec![], &mut draw), "1 / 2"));
-    click(&ctx, "Далее", &mut draw);
-    click(&ctx, "Далее", &mut draw);
+    click(&ctx, "→", &mut draw);
+    click(&ctx, "→", &mut draw);
     let last = frame(&ctx, vec![], &mut draw);
     assert!(has_text(&last, "2 / 2") && has_text(&last, "Blue"));
-    click(&ctx, "Назад", &mut draw);
+    click(&ctx, "←", &mut draw);
     assert_eq!(index, 0);
     index = 1;
     let only = frame(&ctx, vec![], |ui| {
@@ -151,39 +155,40 @@ fn numbered_picker_stops_at_each_end_and_counts_only_listed_items() {
     let empty = frame(&ctx, vec![], |ui| {
         crate::navigation::pager(ui, &mut index, 0, |_, _| panic!("empty picker"));
     });
-    assert!(!has_text(&empty, "Далее"));
+    assert!(!has_text(&empty, "→"));
 }
 
 #[test]
 fn gulfstream_photo_actions_select_the_correct_founders_and_skip_the_daughter() {
     let ctx = egui::Context::default();
-    let mut page = GuidePage::default();
+    let book = guppy_garden::breeding_room::BreedingRoom::default();
+    let mut page = GuidePage { panels: crate::panels::Panels::expanded_for_tests(), ..Default::default() };
     let mut received = None;
     let mut draw = |ui: &mut egui::Ui| {
-        if let Some(stock) = show(ui, &mut page) {
+        if let Some(stock) = show(ui, &mut page, &book) {
             received = Some(stock);
         }
     };
     click(&ctx, "Взять линию · Московская синяя", &mut draw);
     assert_eq!(received.take(), Some(Strain::MoscowBlue));
-    click(&ctx, "Далее", |ui| {
-        show(ui, &mut page);
+    click(&ctx, "→", |ui| {
+        show(ui, &mut page, &book);
     });
     click(
         &ctx,
         "Взять линию · Перламутровая жёлтая",
         |ui| {
-            if let Some(stock) = show(ui, &mut page) {
+            if let Some(stock) = show(ui, &mut page, &book) {
                 received = Some(stock);
             }
         },
     );
     assert_eq!(received.take(), Some(Strain::YellowPearl));
-    click(&ctx, "Далее", |ui| {
-        show(ui, &mut page);
+    click(&ctx, "→", |ui| {
+        show(ui, &mut page, &book);
     });
     let daughter = frame(&ctx, Vec::new(), |ui| {
-        show(ui, &mut page);
+        show(ui, &mut page, &book);
     });
     assert!(has_text(&daughter, "Самка первого поколения"));
     assert!(!has_text(&daughter, "Взять линию"));
@@ -193,6 +198,7 @@ fn gulfstream_photo_actions_select_the_correct_founders_and_skip_the_daughter() 
 fn each_pedigree_import_button_returns_the_identified_stock() {
     use Strain::*;
     let ctx = egui::Context::default();
+    let book = guppy_garden::breeding_room::BreedingRoom::default();
     let mut page = GuidePage {
         topic: Topic::Pedigrees,
         ..Default::default()
@@ -223,7 +229,7 @@ fn each_pedigree_import_button_returns_the_identified_stock() {
                 &ctx,
                 &format!("Взять линию · {}", strain.label()),
                 |ui| {
-                    if let Some(stock) = show(ui, &mut page) {
+                    if let Some(stock) = show(ui, &mut page, &book) {
                         received = Some(stock);
                     }
                 },
@@ -373,6 +379,7 @@ fn the_workbench_displays_the_comparison_for_its_requested_target() {
 #[test]
 fn an_archive_photo_identifies_the_book_and_the_page_without_opening_an_external_file() {
     let ctx = egui::Context::default();
+    let book = guppy_garden::breeding_room::BreedingRoom::default();
     let mut page = GuidePage {
         topic: Topic::Sources,
         ..Default::default()
@@ -381,11 +388,11 @@ fn an_archive_photo_identifies_the_book_and_the_page_without_opening_an_external
         &ctx,
         "Посмотреть вилочную гуппи и гвоздику",
         |ui| {
-            show(ui, &mut page);
+            show(ui, &mut page, &book);
         },
     );
     let photo = frame(&ctx, Vec::new(), |ui| {
-        show(ui, &mut page);
+        show(ui, &mut page, &book);
     });
     assert!(has_text(&photo, "Вилочная гуппи"));
     assert!(has_text(&photo, "с. 7, верхний кадр"));

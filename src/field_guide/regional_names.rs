@@ -193,12 +193,12 @@ pub(super) struct Page {
 }
 
 impl Page {
-    pub(super) fn show(&mut self, ui: &mut egui::Ui) -> Option<Strain> {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<Strain> {
         ui.label(tr("Названия сопоставлены по ролику «Лаборатории ГУППИ». Прочерк означает, что отдельное название для региона в ролике не приведено."));
-        ui.add(
+        controls.add(
             egui::TextEdit::singleline(&mut self.search)
                 .hint_text(tr("Поиск породы или названия"))
-                .desired_width(ui.available_width().min(330.)),
+                .desired_width(controls.available_width()),
         );
         let query = search_text(self.search.trim());
         let visible: Vec<_> = EXAMPLES
@@ -211,7 +211,7 @@ impl Page {
             return None;
         }
         let mut position = visible.iter().position(|(i, _)| *i == self.selected).unwrap_or(0);
-        crate::navigation::picker(ui, "regional-example", &mut position, visible.len(), |i| visible[i].1.strain.label());
+        super::panels::picker(controls, "regional-example", &mut position, visible.len(), |i| visible[i].1.strain.label());
         self.selected = visible[position].0;
         if ui.available_width() >= 1060. {
             return ui

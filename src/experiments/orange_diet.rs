@@ -73,7 +73,7 @@ impl Trial {
             }
             ui.strong(localized_format!("Неделя {}", "Week {}", self.week));
         });
-        if ui.available_width() >= 560. {
+        if ui.available_width() >= 520. {
             ui.columns(2, |columns| {
                 self.tank(&mut columns[0], 0, time);
                 self.tank(&mut columns[1], 1, time);
