@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 74
+
+- The collapse arrow stays inside the expanded header. On narrower screens it moves next to the game title.
+
 ## Build 73
 
 - The local edition plays eight Fish Keeping Tips excerpts from the `media` folder in the built-in player.

@@ -539,6 +539,32 @@ fn desktop_toolbar_starts_open_and_keeps_its_manual_state_during_navigation() {
 }
 
 #[test]
+fn compact_toolbar_keeps_its_collapse_button_on_the_brand_row() {
+    for width in [390., 1300.] {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(game_fonts());
+        appearance::configure(&ctx);
+        let mut game = Nursery::open_in(None);
+        let render = || RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(width, 900.))),
+            ..Default::default()
+        };
+        let draw = |ctx: &egui::Context, game: &mut Nursery| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new().inner_margin(18))
+                .show(ctx, |ui| render_app(ui, game, 0.));
+        };
+        let _ = ctx.run(render(), |ctx| draw(ctx, &mut game));
+        let output = ctx.run(render(), |ctx| draw(ctx, &mut game));
+        let brand = action_point(&output, "Guppy Garden", 0).unwrap();
+        let collapse = action_point(&output, "^", 0).unwrap();
+        assert!(brand.y < 60., "{width}: header starts too far down at {brand:?}");
+        assert!(collapse.x > brand.x && (collapse.y - brand.y).abs() < 16.,
+            "{width}: the arrow must be on the brand row, {collapse:?} vs {brand:?}");
+    }
+}
+
+#[test]
 fn wide_toolbar_stays_above_the_atlas_tip_when_pinned_or_hovered() {
     let ctx = egui::Context::default();
     ctx.set_fonts(game_fonts());

@@ -300,6 +300,16 @@ impl Nursery {
         self.toolbar_hover_open = false;
     }
 
+    fn toolbar_toggle_clicked(response: egui::Response, expanded: bool) -> bool {
+        let hint = if expanded {
+            pick("Свернуть меню", "Hide menu")
+        } else {
+            pick("Открыть меню", "Open menu")
+        };
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, hint));
+        response.clicked()
+    }
+
     fn sliding_toolbar(&mut self, ui: &mut Ui) {
         use egui::{Area, Button, Id, Modifiers, Order, ScrollArea, vec2};
         let ctx = ui.ctx().clone();
@@ -319,47 +329,36 @@ impl Nursery {
         {
             self.hide_toolbar();
         }
-        let expanded = self.toolbar_pinned || self.toolbar_hover_open;
         let wide = ui.available_width() >= 1360.;
-        let toggle_clicked = |response: egui::Response, expanded| {
-            let hint = if expanded {
-                pick("Свернуть меню", "Hide menu")
-            } else {
-                pick("Открыть меню", "Open menu")
-            };
-            response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, hint));
-            response.clicked()
-        };
-        if !wide {
-            ui.horizontal(|ui| {
-                ui.add_space(((ui.available_width() - 44.) * 0.5).max(0.));
-                let label = if expanded { "^" } else { "∨" };
-                let button = ui.add(Button::new(label).min_size(vec2(44., 42.)));
-                if toggle_clicked(button, expanded) {
-                    self.toolbar_pinned = !expanded;
-                    self.toolbar_hover_open = false;
-                }
-            });
-        }
-
         let viewport = ui.available_rect_before_wrap();
         if !popup_open && !pointer.is_some_and(|point| {
             screen.contains(point) && point.y <= viewport.top() + self.toolbar_height
         }) {
             self.toolbar_hover_open = false;
         }
-        if wide && !(self.toolbar_pinned || self.toolbar_hover_open) {
-            let toggle = Area::new(Id::new("show-toolbar"))
-                .order(Order::Foreground)
-                .fixed_pos(viewport.center_top() + vec2(-22., -6.))
-                .default_size(vec2(44., 32.))
-                .show(&ctx, |ui| ui.add_sized(vec2(44., 32.), Button::new("∨")))
-                .inner;
-            self.toolbar_pinned = toggle_clicked(toggle, false);
-        }
         let open = self.toolbar_pinned || self.toolbar_hover_open;
         let progress = ctx.animate_bool_with_time(Id::new("toolbar-slide"), open, 0.18);
-        if progress <= 0. || viewport.height() < 1. {
+        if viewport.height() < 1. {
+            return;
+        }
+        if !open && progress <= 0. {
+            let toggle = if wide {
+                Area::new(Id::new("show-toolbar"))
+                    .order(Order::Foreground)
+                    .fixed_pos(viewport.center_top() + vec2(-22., -6.))
+                    .default_size(vec2(44., 32.))
+                    .show(&ctx, |ui| ui.add_sized(vec2(44., 32.), Button::new("∨")))
+                    .inner
+            } else {
+                ui.horizontal(|ui| {
+                    ui.add_space(((ui.available_width() - 44.) * 0.5).max(0.));
+                    ui.add_sized(vec2(44., 42.), Button::new("∨"))
+                }).inner
+            };
+            if Self::toolbar_toggle_clicked(toggle, false) {
+                self.toolbar_pinned = true;
+                ctx.request_repaint();
+            }
             return;
         }
 
@@ -381,9 +380,9 @@ impl Nursery {
                     ScrollArea::vertical()
                         .max_height((viewport.height() - 50.).max(1.))
                         .auto_shrink([false, true])
-                        .show(ui, |ui| self.toolbar(ui));
+                        .show(ui, |ui| self.toolbar(ui, !wide));
                     Self::toolbar_build_line(ui);
-                    if wide && toggle_clicked(ui.place(collapse_rect, Button::new("^")), true) {
+                    if wide && Self::toolbar_toggle_clicked(ui.place(collapse_rect, Button::new("^")), true) {
                         self.hide_toolbar();
                     }
                 });
@@ -392,7 +391,7 @@ impl Nursery {
         ui.add_space((self.toolbar_height + ui.spacing().item_spacing.y) * progress);
     }
 
-    fn toolbar(&mut self, ui: &mut Ui) {
+    fn toolbar(&mut self, ui: &mut Ui, collapse_by_brand: bool) {
         let previous = self.display;
         use appearance::{HEADER_GROUP_GAP, HEADER_GROUP_HEIGHT};
         use egui::{Align, Layout, vec2};
@@ -413,7 +412,7 @@ impl Nursery {
                         Layout::left_to_right(Align::Center),
                         |ui| {
                             ui.set_min_size(vec2(main_width, HEADER_GROUP_HEIGHT));
-                            self.studio_navigation(ui);
+                            self.studio_navigation(ui, collapse_by_brand);
                         },
                     );
                     self.studio_settings(ui);
@@ -421,7 +420,7 @@ impl Nursery {
                     self.history.compact_arrows(ui);
                 });
             } else {
-                ui.horizontal_wrapped(|ui| self.studio_navigation(ui));
+                ui.horizontal_wrapped(|ui| self.studio_navigation(ui, collapse_by_brand));
                 ui.add_space(2.);
                 if width >= SETTINGS_WIDTH {
                     Self::settings_row(ui, SETTINGS_WIDTH, |ui| {
@@ -475,7 +474,7 @@ impl Nursery {
         );
     }
 
-    fn studio_navigation(&mut self, ui: &mut Ui) {
+    fn studio_navigation(&mut self, ui: &mut Ui, collapse_by_brand: bool) {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(32., 32.), egui::Sense::hover());
         let turquoise = egui::Color32::from_rgb(56, 190, 169);
         ui.painter().circle_filled(rect.center(), 16., turquoise);
@@ -505,6 +504,12 @@ impl Nursery {
             }
             ui.weak(RichText::new(pick("Селекционная студия", "Breeding studio")).size(12.));
         });
+        if collapse_by_brand {
+            let collapse = ui.add_sized(egui::vec2(44., 32.), egui::Button::new("^"));
+            if Self::toolbar_toggle_clicked(collapse, true) {
+                self.hide_toolbar();
+            }
+        }
         ui.add_space(if ui.available_width() > 650. { 65. } else { 8. });
         for (tab, label) in [
             (Some(Tab::Tank), pick("Селекция", "Breeding")),
