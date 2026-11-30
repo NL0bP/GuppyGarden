@@ -16,14 +16,22 @@ def media_files(root: Path, *, include_clips: bool = True) -> list[str]:
 
 
 def clip_files(root: Path) -> list[str]:
-    manifest = "media/clips.json"
+    paths = ["media/clips.json", "media/local-clips.json"]
+    paths.extend(clips_from_manifest(root, paths[0], optional=False))
+    paths.extend(clips_from_manifest(root, paths[1], optional=True))
+    return paths
+
+
+def clips_from_manifest(root: Path, manifest: str, *, optional: bool) -> list[str]:
     clips = json.loads((root / manifest).read_text(encoding="utf-8"))
-    paths = [manifest]
+    paths = []
     for series, seconds in clips.items():
         if not re.fullmatch(r"[A-Za-z0-9_-]{11}", series) or not seconds:
             raise ValueError(f"Invalid video entry: {series}")
         for second in seconds:
             if type(second) is not int or second < 0:
                 raise ValueError(f"Invalid timestamp: {series}/{second}")
-            paths.append(f"media/{series}/{second}.mp4")
+            name = f"media/{series}/{second}.mp4"
+            if not optional or (root / name).is_file():
+                paths.append(name)
     return paths

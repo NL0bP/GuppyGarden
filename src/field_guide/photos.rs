@@ -125,7 +125,7 @@ impl Gallery {
         texture
     }
 
-    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<Strain> {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<super::BreederChoice> {
         let old_album = self.album;
         controls.vertical(|ui| {
             ui.label(tr("Раздел"));

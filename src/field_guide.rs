@@ -1,9 +1,12 @@
 use bevy_egui::egui::{self, TextureHandle, Vec2, pos2, vec2};
 use guppy_garden::localization::text as tr;
 use guppy_garden::{
+    Sex,
     breeding_room::Study,
     lineage::{Appearance, Strain, TailForm},
 };
+
+pub(super) type BreederChoice = (Strain, Sex);
 
 mod archive;
 mod dat_guppy;
@@ -169,6 +172,7 @@ pub(super) enum Topic {
     DatGuppy,
     Zeke,
     FishUa,
+    FishKeepingTips,
     Workshop,
     ShowLibrary,
     Popular,
@@ -191,6 +195,7 @@ impl Topic {
             Self::DatGuppy => Tip::DatGuppy,
             Self::Zeke => Tip::Zeke,
             Self::FishUa => Tip::FishUa,
+            Self::FishKeepingTips => Tip::FishKeepingTips,
             Self::Workshop => Tip::Workshop,
             Self::ShowLibrary => Tip::ShowLibrary,
             Self::RegionalNames => Tip::StrainNames,
@@ -217,6 +222,7 @@ pub(super) struct GuidePage {
     dat_guppy: dat_guppy::Page,
     zeke: zeke::Page,
     fish_ua: fish_ua::Page,
+    fish_keeping_tips: usize,
     workshop_entry: usize,
     workshop_report10_entry: usize,
     show_reports: bool,
@@ -238,6 +244,7 @@ fn topics(ui: &mut egui::Ui, selection: &mut Topic) -> bool {
             (Topic::DatGuppy, dat_guppy::title()),
             (Topic::Zeke, zeke::title()),
             (Topic::FishUa, fish_ua::title()),
+            (Topic::FishKeepingTips, "Fish Keeping Tips"),
             (Topic::Workshop, workshop::title()),
             (Topic::ShowLibrary, show_library::title()),
             (Topic::RegionalNames, tr("Названия пород")),
@@ -260,7 +267,7 @@ pub(super) fn show(
     ui: &mut egui::Ui,
     page: &mut GuidePage,
     book: &guppy_garden::breeding_room::BreedingRoom,
-) -> Option<Strain> {
+) -> Option<BreederChoice> {
     use guppy_garden::localization::pick;
     let mut panels = std::mem::take(&mut page.panels);
     let result = ui.push_id("atlas-panels", |ui| panels.show(
@@ -280,7 +287,7 @@ pub(super) fn show(
     result
 }
 
-fn show_topic(ui: &mut egui::Ui, controls: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
+fn show_topic(ui: &mut egui::Ui, controls: &mut egui::Ui, page: &mut GuidePage) -> Option<BreederChoice> {
     page.topic.tip().show(ui);
     match page.topic {
         Topic::Photos => return page.gallery.show(ui, controls),
@@ -291,6 +298,7 @@ fn show_topic(ui: &mut egui::Ui, controls: &mut egui::Ui, page: &mut GuidePage) 
         Topic::DatGuppy => return page.dat_guppy.show(ui, controls),
         Topic::Zeke => return page.zeke.show(ui, controls),
         Topic::FishUa => return page.fish_ua.show(ui, controls),
+        Topic::FishKeepingTips => return fish_keeping_tips(ui, controls, &mut page.fish_keeping_tips),
         Topic::Workshop => {
             return workshop::show(ui, controls, &mut page.workshop_entry, &mut page.workshop_report10_entry);
         }
@@ -312,6 +320,26 @@ fn show_topic(ui: &mut egui::Ui, controls: &mut egui::Ui, page: &mut GuidePage) 
         }
     }
     None
+}
+
+fn fish_keeping_tips(ui: &mut egui::Ui, controls: &mut egui::Ui, selection: &mut usize) -> Option<BreederChoice> {
+    use crate::media::fish_keeping_tips::{ATLAS, growth_chapters, growth_title};
+    use guppy_garden::localization::pick;
+
+    panels::picker(controls, "fish-keeping-tips", selection, ATLAS.len() + 1, |index| {
+        ATLAS.get(index).map_or_else(growth_title, |entry| entry.stock.label())
+    });
+    if let Some(entry) = ATLAS.get(*selection) {
+        ui.heading(entry.stock.label());
+        entry.show(ui);
+        ui.label(pick("Игровая модель", "Game model"));
+        video_strains::preview_pair(ui, entry.stock);
+        take_line(ui, entry.stock)
+    } else {
+        ui.heading(growth_title());
+        growth_chapters(ui);
+        None
+    }
 }
 
 impl GuidePage {
@@ -359,17 +387,28 @@ impl GuidePage {
     }
 }
 
-fn take_line(ui: &mut egui::Ui, strain: Strain) -> Option<Strain> {
-    ui.button(guppy_garden::localized_format!(
-        "Взять линию · {}",
-        "Use strain · {}",
-        strain.label()
-    ))
-    .clicked()
-    .then_some(strain)
+fn take_line(ui: &mut egui::Ui, strain: Strain) -> Option<BreederChoice> {
+    breeder_buttons(ui, strain, false)
 }
 
-fn pedigrees(ui: &mut egui::Ui, controls: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
+fn breeder_buttons(ui: &mut egui::Ui, strain: Strain, show_name: bool) -> Option<BreederChoice> {
+    ui.horizontal_wrapped(|ui| {
+        let mut choice = None;
+        for (sex, action) in [(Sex::Dam, tr("Взять самку")), (Sex::Sire, tr("Взять самца"))] {
+            let label = if show_name {
+                format!("{action} · {}", strain.label()).into()
+            } else {
+                std::borrow::Cow::Borrowed(action)
+            };
+            if ui.button(label.as_ref()).clicked() {
+                choice = Some((strain, sex));
+            }
+        }
+        choice
+    }).inner
+}
+
+fn pedigrees(ui: &mut egui::Ui, controls: &mut egui::Ui, page: &mut GuidePage) -> Option<BreederChoice> {
     use pedigrees::CASES;
     controls.label(tr("История"));
     panels::picker(controls, "pedigree", &mut page.case, CASES.len(), |i| tr(CASES[i].study.label()));
@@ -398,24 +437,16 @@ fn pedigrees(ui: &mut egui::Ui, controls: &mut egui::Ui, page: &mut GuidePage) -
     if !case.stocks.is_empty() {
         ui.separator();
         ui.strong(tr("Производители для игрового скрещивания"));
-        ui.horizontal_wrapped(|ui| {
-            for &stock in case.stocks {
-                if let Some(strain) = take_line(ui, stock) {
-                    chosen = Some(strain);
-                }
-            }
-        });
+        for &stock in case.stocks {
+            chosen = breeder_buttons(ui, stock, true).or(chosen);
+        }
     }
     if case.study == Study::SilverCross {
         ui.add_space(4.);
         ui.label(tr("Ещё два фона из таблицы Сторожева"));
-        ui.horizontal_wrapped(|ui| {
-            for stock in [Strain::BackgroundGrey, Strain::BackgroundClear] {
-                if let Some(strain) = take_line(ui, stock) {
-                    chosen = Some(strain);
-                }
-            }
-        });
+        for stock in [Strain::BackgroundGrey, Strain::BackgroundClear] {
+            chosen = breeder_buttons(ui, stock, true).or(chosen);
+        }
         ui.collapsing(
             tr("Открыть таблицу 1 Сторожева"),
             |ui| {

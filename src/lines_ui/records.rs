@@ -72,7 +72,9 @@ impl LineSession {
                 guppy_garden::localized_format!("Всего мальков · {}", "Total fry · {}", brood.count)
             };
             small(ui, &count);
-            if self.tab != Tab::Brood && ui.button(tr("Весь выводок")).clicked() {
+            if !matches!(self.tab, Tab::Brood | Tab::PairBrood)
+                && ui.button(tr("Весь выводок")).clicked()
+            {
                 self.shown_brood = Some(index);
                 self.tab = Tab::Brood;
             }

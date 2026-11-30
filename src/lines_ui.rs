@@ -33,6 +33,7 @@ pub(super) enum Tab {
     Selection,
     Mendel,
     Brood,
+    PairBrood,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -41,7 +42,6 @@ pub(super) struct Location {
     family: usize,
     focus: Option<FishId>,
     guide: Option<field_guide::Topic>,
-    offer: Option<Strain>,
     editing: bool,
     shown_brood: Option<usize>,
     prediction_brood: Option<usize>,
@@ -68,7 +68,6 @@ pub(super) struct LineSession {
     maternal_week: u8,
     strain: Strain,
     form: TailForm,
-    offer: Option<Strain>,
     forecast_for: Option<(([FishId; 2], Language), Vec<String>)>,
     selection: selection::SelectionTable,
     editor: editor::Editor,
@@ -132,7 +131,6 @@ impl LineSession {
             maternal_week: 4,
             strain: Strain::MoscowBlue,
             form: TailForm::Triangle,
-            offer: None,
             forecast_for: None,
             selection: Default::default(),
             editor: Default::default(),
@@ -193,9 +191,19 @@ impl LineSession {
     }
 
     fn select(&mut self, id: FishId) {
+        // Keep the source record open when a fry becomes part of the next pair.
+        let source_brood = if self.tab == Tab::PairBrood && !self.book.family().pair.contains(&id) {
+            self.current_brood()
+        } else {
+            None
+        };
         let result = self.book.select(id);
         if self.update(result) {
             self.birth_player.stop();
+            if let Some(index) = source_brood {
+                self.shown_brood = Some(index);
+                self.tab = Tab::Brood;
+            }
             self.feedback = guppy_garden::localized_format!(
                 "В пару выбрана рыба «{}».",
                 "“{}” is now in the breeding pair.",
@@ -209,7 +217,6 @@ impl LineSession {
         self.select(id);
         self.tab = Tab::Tank;
         self.focus = None;
-        self.offer = None;
     }
 
     fn change_family(&mut self) {
@@ -229,7 +236,6 @@ impl LineSession {
             family: self.book.active,
             focus: self.focus,
             guide: (self.tab == Tab::Guide).then_some(self.guide.topic),
-            offer: if self.tab == Tab::Guide { self.offer } else { None },
             editing: self.tab == Tab::Selection && self.editing,
             shown_brood: if matches!(self.tab, Tab::Brood | Tab::Journal) {
                 self.displayed()
@@ -262,7 +268,6 @@ impl LineSession {
         self.feedback.clear();
         self.tab = page.tab;
         self.focus = page.focus;
-        self.offer = page.offer;
         if let Some(topic) = page.guide {
             self.guide.topic = topic;
         }
@@ -292,7 +297,7 @@ impl LineSession {
         match self.tab {
             Tab::Tank if self.book.family().study == Study::BlueGrass => Topic::BlueGrass,
             Tab::Tank if self.book.broods.is_empty() => Topic::Start,
-            Tab::Tank | Tab::Brood => Topic::Breeding,
+            Tab::Tank | Tab::Brood | Tab::PairBrood => Topic::Breeding,
             Tab::Mendel => Topic::Mendel,
             Tab::Selection if self.editing => Topic::Genotype,
             Tab::Selection => Topic::Selection,
@@ -309,21 +314,13 @@ impl LineSession {
         self.birth_player.stop();
         self.tab = tab;
         if tab == Tab::Mendel {
-            let dam = self.book.family().pair[0];
-            let sire = self.book.planned_father();
-            if let Some((i, _)) = self
-                .book
-                .family_broods(self.book.active)
-                .rev()
-                .find(|(_, b)| b.dam == dam && Some(b.father) == sire)
-            {
-                self.punnett_view.select_litter(i);
+            if let Some(index) = self.current_brood() {
+                self.punnett_view.select_litter(index);
             } else {
                 self.punnett_view.select_current();
             }
         }
         self.focus = None;
-        self.offer = None;
         self.feedback.clear();
     }
 
@@ -337,7 +334,7 @@ impl LineSession {
     pub(super) fn show(&mut self, ui: &mut Ui, t: f32) {
         if self.on_workbench() {
             self.show_workbench(ui, t);
-        } else if self.tab == Tab::Guide && self.offer.is_none() && self.focus.is_none() {
+        } else if self.tab == Tab::Guide && self.focus.is_none() {
             self.show_atlas(ui, t);
         } else if matches!(self.tab, Tab::Families | Tab::Journal) && self.focus.is_none() {
             self.show_records(ui, t);
@@ -351,7 +348,6 @@ impl LineSession {
             self.tab as u8,
             self.book.active,
             self.focus,
-            self.offer,
             self.editing,
         );
         egui::ScrollArea::vertical()
@@ -395,25 +391,17 @@ impl LineSession {
                     ui.label(tr("У этой семьи пока нет выводков."));
                 }
             }
-            Tab::Guide => {
-                if let Some(strain) = self.offer {
-                    ui.heading(strain.label());
-                    ui.label(tr("Выберите производителя для текущей семьи."));
-                    ui.horizontal_wrapped(|ui| {
-                        for (sex, label) in [
-                            (Sex::Dam, tr("Взять самку")),
-                            (Sex::Sire, tr("Взять самца")),
-                        ] {
-                            if ui.button(label).clicked() {
-                                self.add(Origin::Stock(strain), sex);
-                            }
-                        }
-                        if ui.button(tr("Назад в атлас")).clicked() {
-                            self.offer = None;
-                        }
-                    });
+            Tab::PairBrood => {
+                if let Some(index) = self.current_brood() {
+                    self.litter(ui, index, t);
+                } else {
+                    ui.label(guppy_garden::localization::pick(
+                        "У этой пары пока нет выводков.",
+                        "This pair has no broods yet.",
+                    ));
                 }
             }
+            Tab::Guide => {}
         }
     }
 
@@ -424,8 +412,8 @@ impl LineSession {
         if !self.feedback.is_empty() {
             ui.colored_label(crate::appearance::accent(ui), tr(&self.feedback));
         }
-        if let Some(strain) = field_guide::show(ui, &mut self.guide, &self.book) {
-            self.offer = Some(strain);
+        if let Some((strain, sex)) = field_guide::show(ui, &mut self.guide, &self.book) {
+            self.add(Origin::Stock(strain), sex);
         }
         if let Some((index, start_screensaver)) = self.guide.take_moscow_aquarium_request() {
             self.guide.open_moscow_aquarium(index, self.screensaver, start_screensaver, t);
@@ -565,7 +553,7 @@ impl LineSession {
                     ui.selectable_value(&mut self.workbench.swimming, false, pick("Сравнить родителей", "Compare parents"));
                     ui.selectable_value(&mut self.workbench.swimming, true, pick("Свободное плавание", "Free swimming"));
                 }
-                if let Some(index) = self.displayed() {
+                if let Some(index) = self.current_brood() {
                     self.brood_aquarium_button(ui, index, t);
                 }
             });
@@ -681,13 +669,14 @@ impl LineSession {
             },
         );
         ui.separator();
-        if let Some(index) = self.displayed() {
+        if let Some(index) = self.current_brood() {
             self.litter(ui, index, t);
         } else {
             small(
                 ui,
-                tr(
-                    "После скрещивания здесь появятся мальки. Любого из них можно рассмотреть и оставить на племя.",
+                guppy_garden::localization::pick(
+                    "У этой пары пока нет выводков. После скрещивания здесь появятся мальки.",
+                    "This pair has no broods yet. Its fry will appear here after crossing.",
                 ),
             );
         }
@@ -769,6 +758,16 @@ impl LineSession {
                 self.focus = Some(current);
             }
         });
+    }
+
+    fn current_brood(&self) -> Option<usize> {
+        let dam = self.book.family().pair[0];
+        let father = self.book.planned_father()?;
+        self.book
+            .family_broods(self.book.active)
+            .rev()
+            .find(|(_, brood)| brood.dam == dam && brood.father == father)
+            .map(|(index, _)| index)
     }
 
     fn displayed(&self) -> Option<usize> {

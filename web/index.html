@@ -102,22 +102,35 @@
       presentationFrame.src = './presentation.html?lang=' + (code === 'en' ? 'en' : 'ru');
       presentation.showModal();
     };
+    function youtubeUrl(id, second) {
+      const params = new URLSearchParams({ v: id, t: second + 's' });
+      return 'https://www.youtube.com/watch?' + params;
+    }
+    function showYouTubeLink(url, title) {
+      resourceTitle.textContent = title;
+      presentation.setAttribute('aria-label', title);
+      presentationFrame.hidden = true;
+      video.hidden = true;
+      resourceLink.href = url;
+      resourceLink.textContent = messages[language].watch;
+      resourceLink.hidden = false;
+      presentation.showModal();
+      resourceLink.focus();
+    }
     window.showGuppyResource = (path, title) => {
       if (presentation.open) return;
+      const clip = youtubeClips ? /^media\/([A-Za-z0-9_-]{11})\/(\d+)\.mp4$/.exec(path) : null;
+      if (clip) {
+        const [, id, second] = clip;
+        showYouTubeLink(youtubeUrl(id, second), title);
+        return;
+      }
       resourceTitle.textContent = title;
       presentation.setAttribute('aria-label', title);
       const isVideo = path.endsWith('.mp4');
-      const clip = youtubeClips ? /^media\/([A-Za-z0-9_-]{11})\/(\d+)\.mp4$/.exec(path) : null;
       presentationFrame.hidden = isVideo;
-      video.hidden = !isVideo || !!clip;
-      resourceLink.hidden = !clip;
-      if (clip) {
-        const [, id, second] = clip;
-        resourceLink.href = 'https://www.youtube.com/watch?v=' + id + '&t=' + second + 's';
-        resourceLink.textContent = messages[language].watch;
-        presentation.showModal();
-        return;
-      }
+      video.hidden = !isVideo;
+      resourceLink.hidden = true;
       presentation.showModal();
       if (isVideo) {
         video.setAttribute('aria-label', title);

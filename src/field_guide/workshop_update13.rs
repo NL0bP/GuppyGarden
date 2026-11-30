@@ -14,7 +14,7 @@ const TIGER: Strain = Strain::YellowTigerMosaicHalfmoon;
 const SADDLEBACK: Strain = Strain::WorkshopYellowSaddleback;
 const SILVERADO: Strain = Strain::WorkshopSilveradoBlue;
 
-pub(super) fn show(ui: &mut Ui, study: Study) -> Option<Strain> {
+pub(super) fn show(ui: &mut Ui, study: Study) -> Option<super::BreederChoice> {
     cross_notes(ui, study);
     let founders: &[(Strain, Sex)] = if study == Study::WorkshopCross7 {
         Reference::shot(SOURCE, 307).paint(ui, 232.);

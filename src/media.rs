@@ -1,5 +1,7 @@
 use crate::egui;
 
+pub(crate) mod fish_keeping_tips;
+
 pub(crate) fn clip(ui: &mut egui::Ui, series: &str, second: u16, label: &str, subject: &str) {
     if ui.link(label).clicked() {
         open(

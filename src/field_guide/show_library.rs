@@ -130,7 +130,7 @@ pub(super) fn title() -> &'static str {
     pick("Журналы и выставки", "Magazines and shows")
 }
 
-pub(super) fn show(ui: &mut egui::Ui, controls: &mut egui::Ui, page: &mut GuidePage) -> Option<Strain> {
+pub(super) fn show(ui: &mut egui::Ui, controls: &mut egui::Ui, page: &mut GuidePage) -> Option<super::BreederChoice> {
     controls.vertical(|ui| {
         ui.selectable_value(&mut page.show_reports, false, pick("Журналы", "Magazines"));
         ui.selectable_value(

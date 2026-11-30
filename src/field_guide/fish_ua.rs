@@ -110,7 +110,7 @@ pub(super) struct Page {
 }
 
 impl Page {
-    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<Strain> {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<super::BreederChoice> {
         let previous = (self.tank, self.slide, self.specimen, self.scene);
         controls.vertical(|ui| {
             ui.selectable_value(
@@ -147,6 +147,7 @@ impl Page {
         ui.heading(stock.label());
         ui.label(local(note));
         crate::media::clip(ui, SOURCE, seconds, &format!("Fish UA 2022 · {}:{:02}", seconds / 60, seconds % 60), stock.label());
+        crate::media::fish_keeping_tips::atlas_reference(ui, stock);
         let sex = self.portrait_sex.get_or_insert(default_sex);
         controls.horizontal_wrapped(|ui| {
             ui.selectable_value(sex, Sex::Dam, pick("Самка", "Female"));

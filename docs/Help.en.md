@@ -135,7 +135,9 @@ Choose Skip scene to return to the usual view. To watch a saved brood again, ope
 
 ### Brood size and cards
 
-A standard brood has 18–32 fry. Use the size selector for 6, 12, 24, 48, 80 or 120. Every offspring is entered in the journal. Entire brood shows the complete set, and Compact fits more cards on the screen. The default view shows adult colors. Click a fish's name to inspect it or Keep in pair to select a breeder.
+A standard brood has 18–32 fry. Use the size selector for 6, 12, 24, 48, 80 or 120. Every offspring is entered in the journal. Breeding shows the current pair's latest brood below the parents, when available. Open Journal to find broods from other pairs.
+
+Entire brood shows the complete set, and Compact fits more cards on the screen. The default view shows adult colors. Click a fish's name to inspect it or Keep in pair to select a breeder.
 
 In the inspection card, hold the left mouse button on the fish and drag horizontally in the direction you want it to turn around the vertical axis, or vertically to look from above or below. Turn 180° quickly reverses the horizontal direction while keeping the vertical tilt. Select Side view to reset the angle.
 
@@ -154,6 +156,8 @@ The toolbar hides when idle. Move the pointer to the top edge to reveal it. Open
 ### How did this fish look as a fry?
 
 Open Entire brood or the brood's Journal entry and move the age slider. At week zero the fry have large eyes and short, translucent fins. It is still difficult to tell their sex by sight. As they grow, their proportions change, the tail spreads and the inherited pattern appears. The final position shows the adult. Game weeks let you follow the development in a few seconds. The timing varies in live guppies.
+
+Open How guppies grow in a tank below the slider to compare the proportions of fry, young and adult fish in the Fish Keeping Tips video. The local edition plays excerpts offline in the built-in player. The game site links to the corresponding chapter on YouTube.
 
 Tick Mark on a few fry and choose Marked only. Your marks are saved between sessions. Open a fry's card to see a magnified side view of its anal fin. An adult female has a fan-shaped anal fin. In a young male it gradually lengthens to form the gonopodium. Choose Adults to compare your early observations with the markings you can now see.
 
@@ -371,45 +375,45 @@ In **Weekly Update #10**, use **Back** and **Next** or select a chapter from the
 
 The **C1** atlas card compares a photograph of nine F2 males with two game examples. The breeder classified all nine as Silverado and four as half-black. In the teaching model, all sons receive Sr on their father’s Y. For the standard F1 pair, half the sons receive Hb on their mother’s X. In the game, inherited body colour affects the strength of the darkening.
 
-Photo atlas contains curated photographs, sketches, tables, aquarium equipment and planted tanks. Select an album, browse the images and use Enlarge to see detail. Where a photo corresponds to a playable strain, Use strain lets you add a breeder.
+Photo atlas contains curated photographs, sketches, tables, aquarium equipment and planted tanks. Select an album, browse the images and use Enlarge to see detail. Where a photo corresponds to a playable strain, Use female and Use male add a breeder to your pair.
 
 Pedigrees shows the documented experiments, crosses and observations. Archive groups the supporting books and papers and links to selected illustrations. Show standards offers the reference tail outlines. Figures reproduce the wording and labels of their original source.
 
 The 8 guppy strains and Popular guppies sections use two videos from the DANIO YouTube channel as visual references. Select Video excerpt to play the original footage with sound inside the game. The timestamp marks its start in the source video. Use the player to pause or seek, then select Back to game to return to the same fish. The journals and shows section opens local bulletins, results and reading notes in the same viewer. These files are included in the extracted media folder. Strain names uses a comparison from the Guppy Laboratory channel. The game models how decorative traits are inherited.
 
-In **Guppies from Shorts**, choose a chart and its original English caption. The stock name, notes and portraits appear underneath. Click **Use strain** and select a female or male. Both charts lead to the same Purple Mosaic stock. Look beneath the body on Ribbon fish and along the free edge of the tail on Swallow fish.
+In **Guppies from Shorts**, choose a chart and its original English caption. The stock name, notes and portraits appear underneath. Click **Use female** or **Use male**. Both charts lead to the same Purple Mosaic stock. Look beneath the body on Ribbon fish and along the free edge of the tail on Swallow fish.
 
-In **Guppies from Shorts → Top 5 guppies**, choose a fish from the list or use **Back** and **Next**. The video link opens its shot in The Yagami’s clip. **Use strain** opens breeder selection. The Full Black entry uses Black Moscow as an example of a solid dark phenotype.
+In **Guppies from Shorts → Top 5 guppies**, choose a fish from the list or use **Back** and **Next**. The video link opens its shot in The Yagami’s clip. **Use female** and **Use male** add the selected breeder to your pair. The Full Black entry uses Black Moscow as an example of a solid dark phenotype.
 
-In **Guppies from Shorts → Ariyan Aquatic World**, choose one of the 23 French captions in chart order. The game shows the stock name, its description and a breeding pair. For example, *Double épée doré* opens Golden Double Sword. Select **Use strain** and choose a male or female for your family. The matches follow the males’ visible traits. The chart gives no pedigrees or crossing records.
+In **Guppies from Shorts → Ariyan Aquatic World**, choose one of the 23 French captions in chart order. The game shows the stock name, its description and a breeding pair. For example, *Double épée doré* opens Golden Double Sword. Select **Use female** or **Use male** to add a breeder to your family. The matches follow the males’ visible traits. The chart gives no pedigrees or crossing records.
 
-In **Atlas → Main strains · Fish UA**, choose a strain chart and a caption above the portrait. In Mosaic, compare the rounded fan of Red Mosaic HM with the triangular Red Mosaic Delta. Under **Fish in the planted tank**, the portrait initially shows the sex featured in the scene. Click the Fish UA 2022 timestamp to compare it with the video. Look at the male nicknamed Strawberry and the HB Red inset. Click **Use strain** to pick a breeder for your current family.
+In **Atlas → Main strains · Fish UA**, choose a strain chart and a caption above the portrait. In Mosaic, compare the rounded fan of Red Mosaic HM with the triangular Red Mosaic Delta. Under **Fish in the planted tank**, the portrait initially shows the sex featured in the scene. Click the Fish UA 2022 timestamp to compare it with the video. Look at the male nicknamed Strawberry and the HB Red inset. Click **Use female** or **Use male** to add a breeder to your current family.
 
-In **Atlas → 150 Strains · Zeke’s Guppy**, choose a group or search by name. For example, search for “crowntail” to see the four strains with extended tail rays. The timestamp above each pair opens its scene. Click **Use strain** and choose a female or male. Blue Leopard in the Dumbo Ear and Leopard groups uses the same breeding stock. Founder appearances are based on video frames, and inheritance follows the game model.
+In **Atlas → 150 Strains · Zeke’s Guppy**, choose a group or search by name. For example, search for “crowntail” to see the four strains with extended tail rays. The timestamp above each pair opens its scene. Click **Use female** or **Use male**. Blue Leopard in the Dumbo Ear and Leopard groups uses the same breeding stock. Founder appearances are based on video frames, and inheritance follows the game model.
 
-In **Atlas → Top 60 · Dat Guppy**, MS numbers match the on-screen catalogue. Search the list by MS number, on-screen caption or stock name. Use the ← and → arrows to browse in order. The timestamp opens that shot. Select **Use strain** to add a female or male to your family. For example, MS47 lets you choose a standard or short body first. MS65 shows a mixed group feeding. The video uses MS60–MS64 for mollies and swordtails.
+In **Atlas → Top 60 · Dat Guppy**, MS numbers match the on-screen catalogue. Search the list by MS number, on-screen caption or stock name. Use the ← and → arrows to browse in order. The timestamp opens that shot. Select **Use female** or **Use male** to add a breeder to your family. For example, MS47 lets you choose a standard or short body first. MS65 shows a mixed group feeding. The video uses MS60–MS64 for mollies and swordtails.
 
 In **Magazines and shows**, choose **Magazines** for reading notes or **Competitions** for event reports and results. Expand **Inspect your pair before a show** to compare tail lengths and spread. Select different breeders on the Crossing screen to inspect another pair. Original publications open online.
 
 In **WGCV-2024 · results**, choose **Open results and clips**. The page lists the overall placings and the classes shown in the report. Names and places follow the video captions, so this is not the complete official contest protocol. Select **Clip** beside an entry to see the fish with its original captions. The report does not name the class 28 winner, and labels both class 29 clips first place. The browser package includes the clips for offline viewing.
 
-In **Moscow Guppies · 2023**, the upper tank shows 24 Berlin guppies. Watch them swim or click the water to feed brine shrimp. Use **Strain from the video** below the tank to see the female and male of any of the 17 strains. The video link opens its close-up. **Use strain** brings that stock into breeding. The menu follows the breeder’s title cards, so HB White appears in the collection as Half Black White (Canada).
+In **Moscow Guppies · 2023**, the upper tank shows 24 Berlin guppies. Watch them swim or click the water to feed brine shrimp. Use **Strain from the video** below the tank to see the female and male of any of the 17 strains. The video link opens its close-up. **Use female** and **Use male** add the chosen fish to your pair and open Breeding. The menu follows the breeder’s title cards, so HB White appears in the collection as Half Black White (Canada).
 
 **Fullscreen aquarium** opens the line currently selected in the list. Change the line from the top panel; click the water to release brine shrimp. Choose **Screensaver** to cycle through all 17 lines. Its panel lets you set how often the fish and background change, enable compressor sound, and start or apply the settings. Choose **Return to atlas** or press Esc to leave. Move the pointer to the top edge to reveal the panel if it is hidden.
 
-In Aqua Paradise, four fish from the short swim together. Click the water to feed them brine shrimp. Choose a colour below the tank and click Use strain to bring the fish into your breeding collection. Snow White represents the platinum-white fish.
+In Aqua Paradise, four fish from the short swim together. Click the water to feed them brine shrimp. Choose a colour below the tank and click Use female or Use male to add the fish to your pair. Snow White represents the platinum-white fish.
 
 Click **Replay motion from the clip · 10 s** to see the game models follow the four filmed paths. Watch the gold guppy around the two-second mark. Its head has turned while the broad tail is still following the body around. Snout, tail base and trailing-edge positions were reconstructed from frames. The game animates fine strokes and fins hidden from the camera. Free swimming resumes after ten seconds. Click the water at any time to end the replay and feed the fish.
 
 <!-- tip:atlas -->
 ### How do I find and inspect a photo?
 
-Choose an album in Section. Browse with Back, Next or the thumbnails. Select Enlarge to see details and read the caption for the source and any known breeding stage. Use strain appears when the photo identifies a stock available in the game.
+Choose an album in Section. Browse with Back, Next or the thumbnails. Select Enlarge to see details and read the caption for the source and any known breeding stage. Use female and Use male appear when the photo identifies a stock available in the game.
 
 <!-- tip:video-strains -->
 ### How do I add one of the eight strains to my pair?
 
-Choose a strain, open Video excerpt and compare it with the female and male portraits. Select Use strain, then Use female or Use male. This replaces the breeder of that sex in your pair.
+Choose a strain, open Video excerpt and compare it with the female and male portraits. Select Use female or Use male on the card. This replaces the breeder of that sex in your pair.
 
 <!-- tip:popular-guppies -->
 ### How do I compare popular strains?
@@ -446,12 +450,17 @@ Open the list and type the number, original caption or strain name. Watch in the
 <!-- tip:zeke -->
 ### How do I filter the Zeke’s Guppy strains?
 
-Choose a group or search by name. Back and Next browse the matches. The time link opens the original chart, and Use strain lets you choose a game breeder.
+Choose a group or search by name. Back and Next browse the matches. The time link opens the original chart, and Use female and Use male add a breeder to the pair.
 
 <!-- tip:fish-ua -->
 ### How do I compare a strain chart with live fish?
 
 Under Strain charts, choose a group and a specimen. Under Fish in the planted tank, choose an episode. The time link plays the clip, and Female and Male switch the sex of the game portrait.
+
+<!-- tip:fish-keeping-tips -->
+### Where are the Fish Keeping Tips references?
+
+In Atlas, open Fish Keeping Tips in the Atlas sections panel. Choose a fish in Variants to see the game pair and open its video excerpt. Choose How guppies grow in a tank for chapters on fry, young and adult fish. The local edition stores the clips in the `media` folder.
 
 <!-- tip:workshop -->
 ### How do I follow a Guppy Workshop cross?

@@ -47,7 +47,7 @@ pub(super) struct Page {
 }
 
 impl Page {
-    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<Strain> {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<super::BreederChoice> {
         let all = pick("Все группы", "All groups");
         controls.vertical(|ui| {
             egui::ComboBox::from_id_salt("zeke-group")
@@ -83,6 +83,7 @@ impl Page {
         let t = fish.seconds;
         ui.heading(fish.stock.label());
         crate::media::clip(ui, "zW5DSPOut1g", t, &format!("Zeke’s Guppy · {:02}:{:02}", t / 60, t % 60), &fish.label());
+        crate::media::fish_keeping_tips::atlas_reference(ui, fish.stock);
         super::video_reference::pair(ui, super::video_reference::Reference::chart("zW5DSPOut1g", t, None), fish.stock);
         ui.weak(pick(
             "В списке сохранены подписи автора. Для скрещивания игра моделирует пару по внешним признакам показанных рыб. Родословные в ролике не приведены.",

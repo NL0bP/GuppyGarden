@@ -38,7 +38,7 @@ pub(super) struct Page {
 }
 
 impl Page {
-    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<Strain> {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<super::BreederChoice> {
         let selected = &mut self.selected;
         let previous = *selected;
         super::panels::pager(controls, selected, FISH.len(), |ui, selected| {
@@ -134,6 +134,7 @@ impl Page {
             }
             _ => {}
         }
+        crate::media::fish_keeping_tips::atlas_reference(ui, stock);
         super::video_reference::pair(ui, super::video_reference::Reference::shot("y4_nitoDnZw", t), stock);
         ui.collapsing(
             pick("Признаки игрового самца", "Traits of the male in the game"),

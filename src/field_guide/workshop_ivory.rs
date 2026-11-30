@@ -17,7 +17,7 @@ pub(super) fn title() -> &'static str {
     pick("Мозаика айвори × металлическая змеиная кожа", "Ivory Mosaic × Metal Snakeskin")
 }
 
-pub(super) fn show(ui: &mut Ui) -> Option<Strain> {
+pub(super) fn show(ui: &mut Ui) -> Option<super::BreederChoice> {
     cross_notes(ui);
     video_reference::compare(ui, Reference::shot(SOURCE, 546), |ui, height| {
         ui.strong(pick("Пример самца F1", "Example F1 male"));

@@ -193,7 +193,7 @@ pub(super) struct Page {
 }
 
 impl Page {
-    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<Strain> {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<super::BreederChoice> {
         ui.label(tr("Названия сопоставлены по ролику «Лаборатории ГУППИ». Прочерк означает, что отдельное название для региона в ролике не приведено."));
         controls.add(
             egui::TextEdit::singleline(&mut self.search)
@@ -271,7 +271,7 @@ impl Page {
             });
     }
 
-    fn details(&self, ui: &mut egui::Ui) -> Option<Strain> {
+    fn details(&self, ui: &mut egui::Ui) -> Option<super::BreederChoice> {
         let sample = &EXAMPLES[self.selected];
         ui.heading(sample.strain.label());
         ui.label(pick(sample.detail[0], sample.detail[1]));

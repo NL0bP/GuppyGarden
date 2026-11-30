@@ -15,7 +15,7 @@ pub(super) fn title() -> &'static str {
     "Guppy Workshop"
 }
 
-pub(super) fn show(ui: &mut Ui, controls: &mut Ui, selected: &mut usize, report10: &mut usize) -> Option<Strain> {
+pub(super) fn show(ui: &mut Ui, controls: &mut Ui, selected: &mut usize, report10: &mut usize) -> Option<super::BreederChoice> {
     let entries = [
         pick("Фиолетовый дракон", "Purple Dragon"),
         pick("Скрещивание №12", "Cross 12"),

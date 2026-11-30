@@ -169,21 +169,21 @@ fn gulfstream_photo_actions_select_the_correct_founders_and_skip_the_daughter() 
             received = Some(stock);
         }
     };
-    click(&ctx, "Взять линию · Московская синяя", &mut draw);
-    assert_eq!(received.take(), Some(Strain::MoscowBlue));
+    click(&ctx, "Взять самку", &mut draw);
+    assert_eq!(received.take(), Some((Strain::MoscowBlue, Sex::Dam)));
     click(&ctx, "→", |ui| {
         show(ui, &mut page, &book);
     });
     click(
         &ctx,
-        "Взять линию · Перламутровая жёлтая",
+        "Взять самца",
         |ui| {
             if let Some(stock) = show(ui, &mut page, &book) {
                 received = Some(stock);
             }
         },
     );
-    assert_eq!(received.take(), Some(Strain::YellowPearl));
+    assert_eq!(received.take(), Some((Strain::YellowPearl, Sex::Sire)));
     click(&ctx, "→", |ui| {
         show(ui, &mut page, &book);
     });
@@ -191,7 +191,31 @@ fn gulfstream_photo_actions_select_the_correct_founders_and_skip_the_daughter() 
         show(ui, &mut page, &book);
     });
     assert!(has_text(&daughter, "Самка первого поколения"));
-    assert!(!has_text(&daughter, "Взять линию"));
+    assert!(!has_text(&daughter, "Взять самку"));
+    assert!(!has_text(&daughter, "Взять самца"));
+}
+
+#[test]
+fn fish_keeping_tips_opens_stock_cards_and_keeps_growth_as_a_reference() {
+    let ctx = egui::Context::default();
+    let book = guppy_garden::breeding_room::BreedingRoom::default();
+    let mut page = GuidePage {
+        topic: Topic::FishKeepingTips,
+        panels: crate::panels::Panels::expanded_for_tests(),
+        ..Default::default()
+    };
+    let catalogue = frame(&ctx, Vec::new(), |ui| {
+        assert!(show(ui, &mut page, &book).is_none());
+    });
+    assert!(has_text(&catalogue, "Fish Keeping Tips · Blue Grass · 6:45"));
+    assert!(has_text(&catalogue, "Взять самку") && has_text(&catalogue, "Взять самца"));
+
+    page.fish_keeping_tips = crate::media::fish_keeping_tips::ATLAS.len();
+    let growth = frame(&ctx, Vec::new(), |ui| {
+        assert!(show(ui, &mut page, &book).is_none());
+    });
+    assert!(has_text(&growth, "Мальки · 1:02") && has_text(&growth, "Взрослые · 5:26"));
+    assert!(!has_text(&growth, "Взять самку") && !has_text(&growth, "Взять самца"));
 }
 
 #[test]
@@ -227,14 +251,14 @@ fn each_pedigree_import_button_returns_the_identified_stock() {
             let mut received = None;
             click(
                 &ctx,
-                &format!("Взять линию · {}", strain.label()),
+                &format!("Взять самца · {}", strain.label()),
                 |ui| {
                     if let Some(stock) = show(ui, &mut page, &book) {
                         received = Some(stock);
                     }
                 },
             );
-            assert_eq!(received, Some(strain));
+            assert_eq!(received, Some((strain, Sex::Sire)));
         }
     }
 }

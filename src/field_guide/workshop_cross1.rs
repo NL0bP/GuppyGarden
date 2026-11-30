@@ -18,7 +18,7 @@ const FOLLOW_UP: &str = "pn4UIA79d_8";
 const RED_ROSE: Strain = Strain::WorkshopHalfBlackRedRose;
 const SILVERADO: Strain = Strain::WorkshopSilveradoRed;
 
-pub(super) fn show(ui: &mut Ui) -> Option<Strain> {
+pub(super) fn show(ui: &mut Ui) -> Option<super::BreederChoice> {
     cross_notes(ui);
     video_reference::compare(ui, Reference::shot(F2_VIDEO, 185), |ui, height| {
         ui.columns(2, |columns| {

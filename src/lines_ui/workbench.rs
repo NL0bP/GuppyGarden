@@ -82,7 +82,7 @@ impl LineSession {
     pub(crate) fn on_workbench(&self) -> bool {
         matches!(
             self.tab,
-            Tab::Tank | Tab::Mendel | Tab::Selection | Tab::Brood
+            Tab::Tank | Tab::Mendel | Tab::Selection | Tab::Brood | Tab::PairBrood
         )
     }
 
@@ -285,9 +285,9 @@ impl LineSession {
             (Tab::Tank, pick("Родительская пара", "Breeding pair"), true),
             (Tab::Mendel, tr("Таблица Менделя"), true),
             (
-                Tab::Brood,
+                Tab::PairBrood,
                 pick("Выводок", "Brood"),
-                self.displayed().is_some(),
+                self.current_brood().is_some(),
             ),
             (Tab::Selection, tr("Отбор"), true),
         ]
@@ -300,7 +300,10 @@ impl LineSession {
                 .min_size(vec2(width, 46.));
             if ui
                 .add_enabled(enabled, button)
-                .on_disabled_hover_text(pick("Сначала получите выводок", "Produce a brood first"))
+                .on_disabled_hover_text(pick(
+                    "Сначала получите выводок от этой пары",
+                    "Produce a brood from this pair first",
+                ))
                 .clicked()
             {
                 self.open_tab(tab);

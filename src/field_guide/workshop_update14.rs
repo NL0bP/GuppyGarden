@@ -17,7 +17,7 @@ const SADDLEBACK: Strain = Strain::WorkshopYellowSaddleback;
 const SILVERADO: Strain = Strain::WorkshopSilveradoBlue;
 const EL_TIGRE: Strain = Strain::WorkshopElTigre;
 
-pub(super) fn show(ui: &mut Ui, study: Study) -> Option<Strain> {
+pub(super) fn show(ui: &mut Ui, study: Study) -> Option<super::BreederChoice> {
     cross_notes(ui, study);
     let (second, age, title, founders, second_sire): (_, _, _, &[(Strain, Sex)], _) = match study {
         Study::WorkshopCross11 => (

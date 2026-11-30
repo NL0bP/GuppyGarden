@@ -101,6 +101,7 @@ impl LineSession {
                 }
             }
         });
+        crate::media::fish_keeping_tips::growth_reference(ui);
         *age
     }
 

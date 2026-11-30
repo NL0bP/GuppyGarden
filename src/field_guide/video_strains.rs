@@ -105,11 +105,11 @@ const POPULAR: [VideoStrain; 7] = [
     ),
 ];
 
-pub(super) fn show(ui: &mut egui::Ui, controls: &mut egui::Ui, selected: &mut usize) -> Option<Strain> {
+pub(super) fn show(ui: &mut egui::Ui, controls: &mut egui::Ui, selected: &mut usize) -> Option<super::BreederChoice> {
     gallery(ui, controls, selected, &STRAINS, SOURCE)
 }
 
-pub(super) fn show_popular(ui: &mut egui::Ui, controls: &mut egui::Ui, selected: &mut usize) -> Option<Strain> {
+pub(super) fn show_popular(ui: &mut egui::Ui, controls: &mut egui::Ui, selected: &mut usize) -> Option<super::BreederChoice> {
     gallery(ui, controls, selected, &POPULAR, POPULAR_SOURCE)
 }
 
@@ -119,7 +119,7 @@ pub(super) fn show_short(
     selected: &mut usize,
     aquarium: &mut crate::fish_art::ParentAquarium,
     replay_started: &mut Option<f64>,
-) -> Option<Strain> {
+) -> Option<super::BreederChoice> {
     const FOUR: [VideoStrain; 4] = [
         (
             Strain::GoldenLace,
@@ -200,15 +200,16 @@ fn gallery(
     selected: &mut usize,
     strains: &[VideoStrain],
     source: &str,
-) -> Option<Strain> {
+) -> Option<super::BreederChoice> {
     super::panels::picker(controls, source, selected, strains.len(), |i| strains[i].0.label());
     entry(ui, strains[*selected], source)
 }
 
-pub(super) fn entry(ui: &mut egui::Ui, (strain, seconds, ru, en): VideoStrain, source: &str) -> Option<Strain> {
+pub(super) fn entry(ui: &mut egui::Ui, (strain, seconds, ru, en): VideoStrain, source: &str) -> Option<super::BreederChoice> {
     ui.label(pick(ru, en));
     let timestamp = format!("{:02}:{:02}", seconds / 60, seconds % 60);
     crate::media::clip(ui, source, seconds, &format!("{} · {timestamp}", tr("Фрагмент ролика")), strain.label());
+    crate::media::fish_keeping_tips::atlas_reference(ui, strain);
     if source == POPULAR_SOURCE && strain == Strain::RedCobra {
         ui.weak(pick("На кадре из общего эпизода показаны золотистые кобры.", "The still from this shared segment shows gold cobras."));
     }

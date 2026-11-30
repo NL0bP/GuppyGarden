@@ -2,6 +2,25 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 73
+
+- The local edition plays eight Fish Keeping Tips excerpts from the `media` folder in the built-in player.
+
+## Build 72
+
+- Fish Keeping Tips chapter links open from the local browser build. If the browser blocks the new tab, the game shows a link you can open manually.
+- Breeding shows the latest brood from the current pair. Broods from other pairs are still available in the Journal.
+
+## Build 71
+
+- Use female and Use male on Atlas cards add the selected fish directly to the current breeding pair and open Breeding.
+- The Atlas has a dedicated Fish Keeping Tips section with four fish cards and chapters on growth stages.
+
+## Build 70
+
+- Added Fish Keeping Tips video references to the Atlas for Blue Grass, Full Gold Ribbon, Platinum Swallow and Red Tail Dumbo. Each link points to a chapter and suggests a trait to compare.
+- The brood age controls now link to real footage of fry, young and adult guppies.
+
 ## Build 68
 
 - The header starts expanded. Select “^” to collapse it or “∨” to expand it again. Expanding the header moves the page content down and keeps its first line visible.

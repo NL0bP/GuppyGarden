@@ -270,7 +270,7 @@ pub(super) fn title() -> &'static str {
 }
 
 impl Page {
-    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<Strain> {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<super::BreederChoice> {
         controls.vertical(|ui| {
             ui.selectable_value(
                 &mut self.chart,

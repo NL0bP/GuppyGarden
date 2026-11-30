@@ -104,9 +104,13 @@ fn photo_can_supply_either_parent_and_delta_branches_keep_the_same_chosen_son() 
     action(&mut nursery, "Фотоатлас");
     open_test_panel(&ctx, &mut nursery, "ВАРИАНТЫ");
     click_pager(&ctx, &mut nursery, "→");
-    action(&mut nursery, "Взять линию · Перламутровая жёлтая");
+    let family_before = nursery.lines.book.active;
+    let sire_before = nursery.lines.book.family().pair[1];
     action(&mut nursery, "Взять самку");
     let room = &nursery.lines.book;
+    assert_eq!(room.active, family_before);
+    assert_eq!(room.family().pair[1], sire_before);
+    assert!(nursery.lines.tab_selected(crate::lines_ui::Tab::Tank));
     assert_eq!(
         Some(room.family().pair[0]),
         room.founders(Origin::Stock(Strain::YellowPearl), Sex::Dam)

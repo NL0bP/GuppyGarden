@@ -251,7 +251,7 @@ impl Default for Page {
 }
 
 impl Page {
-    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<Strain> {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<super::BreederChoice> {
         let time = ui.input(|i| i.time) as f32;
         ui.horizontal_wrapped(|ui| {
             ui.strong(pick("Аквариум берлинцев", "Berlin guppy tank"));

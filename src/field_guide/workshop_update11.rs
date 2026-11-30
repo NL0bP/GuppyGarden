@@ -1,5 +1,5 @@
 use super::{
-    take_line,
+    breeder_buttons,
     video_reference::{self, Reference},
     video_strains,
 };
@@ -60,7 +60,7 @@ pub(crate) fn parentage_notes(ui: &mut Ui) {
     ));
 }
 
-pub(super) fn show_parentage(ui: &mut Ui) -> Option<Strain> {
+pub(super) fn show_parentage(ui: &mut Ui) -> Option<super::BreederChoice> {
     parentage_notes(ui);
     video_reference::compare(ui, Reference::shot(SOURCE, 301), |ui, height| {
         ui.columns(2, |columns| {
@@ -76,11 +76,9 @@ pub(super) fn show_parentage(ui: &mut Ui) -> Option<Strain> {
         "В опыте «Кто отец? · Фиолетовый дракон» две самки записываются раздельно.",
         "In Who’s the sire? · Purple Dragon, the females have separate records.",
     ));
-    ui.horizontal_wrapped(|ui| {
-        let dam = take_line(ui, Strain::WorkshopDragonImport);
-        let sire = take_line(ui, Strain::WorkshopDragonTrioBlue);
-        dam.or(sire)
-    }).inner
+    let dam = breeder_buttons(ui, Strain::WorkshopDragonImport, true);
+    let sire = breeder_buttons(ui, Strain::WorkshopDragonTrioBlue, true);
+    dam.or(sire)
 }
 
 pub(super) fn show_planted(ui: &mut Ui) {
