@@ -1,10 +1,11 @@
 """Build the release WebAssembly bundle and copy the browser entry point."""
 
-import os
 import argparse
+import os
 import shutil
 import subprocess
 import tomllib
+from hashlib import sha256
 from pathlib import Path
 
 if __package__:
@@ -62,13 +63,22 @@ def main():
     if not args.pages:
         shutil.copyfile(SOURCE / 'range_handler.py', dist / 'range_handler.py')
     shutil.copyfile(ROOT / 'assets' / 'aquarium-ambient.wav', dist / 'aquarium-ambient.wav')
+    if args.pages:
+        digest = sha256()
+        for name in ('guppy-garden_bg.wasm', 'guppy-garden.js', 'save-lock.mjs'):
+            digest.update((dist / name).read_bytes())
+        bundle_version = digest.hexdigest()[:16]
     for name in ['index.html', *media_files(SOURCE, include_clips=not args.pages)]:
         destination = dist / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         source = SOURCE / name
         if args.pages and name in ('index.html', 'media/readings/wgcv-2024.html'):
             html = source.read_text(encoding='utf-8')
-            destination.write_text(html.replace('data-video-source="local"', 'data-video-source="youtube"', 1), encoding='utf-8')
+            html = html.replace('data-video-source="local"', 'data-video-source="youtube"', 1)
+            if name == 'index.html':
+                html = html.replace('data-video-source="youtube"',
+                    f'data-video-source="youtube" data-bundle-version="{bundle_version}"', 1)
+            destination.write_text(html, encoding='utf-8')
         else:
             shutil.copyfile(source, destination)
     guide = (ROOT / 'docs' / 'Help.ru.md').read_text(encoding='utf-8')

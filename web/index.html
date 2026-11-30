@@ -187,6 +187,12 @@
       status.hidden = false;
       status.textContent = `${messages[language].failure} ${error?.message || error}`;
     }
+    function bundleAsset(path) {
+      const url = new URL(path, import.meta.url);
+      const version = document.documentElement.dataset.bundleVersion;
+      if (version) url.searchParams.set('v', version);
+      return url;
+    }
     window.addEventListener('error', event => {
       if (event.error instanceof WebAssembly.RuntimeError) showError(event.error);
     });
@@ -196,7 +202,7 @@
 
     try {
       const [{ default: init, start_browser, open_help, close_brood_aquarium }, { withSaveLock }] = await Promise.all([
-        import('./guppy-garden.js'), import('./save-lock.mjs'),
+        import(bundleAsset('./guppy-garden.js')), import(bundleAsset('./save-lock.mjs')),
       ]);
       const tank = document.querySelector('main');
       let requestedFullscreen = false;
@@ -215,7 +221,7 @@
         if (!active && tankWasFullscreen && requestedFullscreen) close_brood_aquarium();
         tankWasFullscreen = active;
       });
-      await init();
+      await init({ module_or_path: bundleAsset('./guppy-garden_bg.wasm') });
       if (location.hash === '#help') open_help();
       window.addEventListener('hashchange', () => {
         if (location.hash === '#help') open_help();
