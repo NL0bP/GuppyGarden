@@ -69,7 +69,7 @@ def main():
         for name in ('guppy-garden_bg.wasm', 'guppy-garden.js', 'save-lock.mjs'):
             digest.update((dist / name).read_bytes())
         bundle_version = digest.hexdigest()[:16]
-    for name in ['index.html', *media_files(SOURCE, include_clips=not args.pages)]:
+    for name in ['index.html', 'favicon.svg', *media_files(SOURCE, include_clips=not args.pages)]:
         destination = dist / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         source = SOURCE / name

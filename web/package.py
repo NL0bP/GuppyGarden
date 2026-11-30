@@ -24,6 +24,7 @@ ARCHIVE_PREFIX = "guppy-garden-build-"
 
 WEB_FILES = (
     "index.html",
+    "favicon.svg",
     "range_handler.py",
     "guppy-garden.js",
     "guppy-garden_bg.wasm",

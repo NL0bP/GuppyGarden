@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 77
+
+- Added a Guppy Garden favicon to the local and GitHub Pages builds.
+
 ## Build 75
 
 - The collapsed-menu arrow aligns with the page content at every interface scale without reserving a blank row above it.
