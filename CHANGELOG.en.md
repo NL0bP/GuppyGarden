@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 78
+
+- Offline package instructions now show the build number of the archive.
+
 ## Build 77
 
 - Added a Guppy Garden favicon to the local and GitHub Pages builds.

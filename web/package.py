@@ -53,6 +53,18 @@ def main() -> None:
     build_number = next_build_number()
     destination = WORKSPACE / f"{ARCHIVE_PREFIX}{build_number}.zip"
     assert not destination.exists(), f"Archive already exists: {destination}"
+    for name in ("README.txt", "INSTALL.txt"):
+        path = PUBLISHED_FOLDER / name
+        content = path.read_text(encoding="utf-8")
+        content, replacements = re.subn(
+            r"(?m)^Guppy Garden · Build \d+$",
+            f"Guppy Garden · Build {build_number}",
+            content,
+            count=1,
+        )
+        if replacements != 1:
+            raise SystemExit(f"Expected one build label in {path}")
+        path.write_text(content, encoding="utf-8")
     subprocess.run(
         [sys.executable, PROJECT / "web" / "build.py"],
         cwd=PROJECT,
