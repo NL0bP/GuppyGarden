@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 75
+
+- The collapsed-menu arrow aligns with the page content at every interface scale without reserving a blank row above it.
+
 ## Build 74
 
 - The collapse arrow stays inside the expanded header. On narrower screens it moves next to the game title.

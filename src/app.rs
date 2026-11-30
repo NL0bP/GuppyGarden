@@ -342,19 +342,12 @@ impl Nursery {
             return;
         }
         if !open && progress <= 0. {
-            let toggle = if wide {
-                Area::new(Id::new("show-toolbar"))
-                    .order(Order::Foreground)
-                    .fixed_pos(viewport.center_top() + vec2(-22., -6.))
-                    .default_size(vec2(44., 32.))
-                    .show(&ctx, |ui| ui.add_sized(vec2(44., 32.), Button::new("∨")))
-                    .inner
-            } else {
-                ui.horizontal(|ui| {
-                    ui.add_space(((ui.available_width() - 44.) * 0.5).max(0.));
-                    ui.add_sized(vec2(44., 42.), Button::new("∨"))
-                }).inner
-            };
+            let toggle = Area::new(Id::new("show-toolbar"))
+                .order(Order::Foreground)
+                .fixed_pos(viewport.center_top() + vec2(-22., 20.))
+                .default_size(vec2(44., 32.))
+                .show(&ctx, |ui| ui.add_sized(vec2(44., 32.), Button::new("∨")))
+                .inner;
             if Self::toolbar_toggle_clicked(toggle, false) {
                 self.toolbar_pinned = true;
                 ctx.request_repaint();
