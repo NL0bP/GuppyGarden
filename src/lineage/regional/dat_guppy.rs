@@ -183,7 +183,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
         DragonSnakeskinRibbon => model(
             [[139, 166, 176], [219, 139, 92], [215, 150, 107]],
             Fan,
-            RIBBON | COBRA | MOSAIC,
+            RIBBON | COBRA | MOSAIC | SHEER_BODY,
             [61, 83],
             [28, 22, 22, 35],
         ),
@@ -218,7 +218,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
         AlbinoYellowMetalLace => model(
             [[216, 177, 178], [233, 185, 89], [231, 193, 124]],
             Triangle,
-            METAL_HEAD | COBRA,
+            METAL_HEAD | COBRA | SHEER_BODY,
             [69, 86],
             [28, 22, 23, 37],
         ),
@@ -351,7 +351,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
         WildShortKoiRibbon => model(
             [[217, 198, 191], [231, 119, 54], [175, 184, 201]],
             Round,
-            KOI_CAP | RIBBON,
+            KOI_CAP | RIBBON | SHEER_BODY,
             [48, 65],
             [23, 26, 18, 30],
         ),

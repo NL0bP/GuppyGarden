@@ -2,6 +2,11 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 54
+
+- The new tissue material applies to all lines with a translucent body and offspring that express the trait. Seven profiles received the trait after comparison with atlas footage.
+- Saves with the original founder genotypes remain compatible.
+
 ## Build 53
 
 - Reworked the translucent skin on Albino Koi Red and Red Endler. Thin tissue transmits more light, internal details show through softly, and the female Red Endler has a clear membrane between the tail rays.

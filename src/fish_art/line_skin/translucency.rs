@@ -45,16 +45,24 @@ impl Tissue {
 #[derive(Clone, Copy)]
 pub(super) enum Material {
     AlbinoKoi,
+    GlassKoi,
     RedEndler,
+    PaleLace,
+    Pigmented,
 }
 
 impl Material {
+    pub(super) fn clear_dorsal(self) -> bool {
+        matches!(self, Self::AlbinoKoi | Self::GlassKoi | Self::PaleLace)
+    }
+
     pub(super) fn body(
         self,
         sample: Tissue,
         pigment: [u8; 3],
         coverage: u8,
         protected: u8,
+        body_depth_pct: u8,
     ) -> ([u8; 3], u8) {
         let (base, back, belly, gill, spine) = match self {
             Self::AlbinoKoi => (
@@ -64,12 +72,33 @@ impl Material {
                 [239, 170, 198],
                 [255, 218, 178],
             ),
+            Self::GlassKoi => (
+                [213, 217, 241],
+                [235, 238, 255],
+                [182, 176, 229],
+                [212, 125, 164],
+                [254, 213, 167],
+            ),
             Self::RedEndler => (
                 [218, 228, 233],
                 [252, 245, 202],
                 [169, 178, 230],
                 [214, 141, 178],
                 [255, 229, 155],
+            ),
+            Self::PaleLace => (
+                [191, 192, 223],
+                [223, 216, 224],
+                [164, 167, 204],
+                [198, 148, 177],
+                [245, 218, 175],
+            ),
+            Self::Pigmented => (
+                mix(pigment, [225, 220, 229], 55),
+                mix(pigment, [244, 235, 209], 80),
+                mix(pigment, [198, 205, 226], 62),
+                mix(pigment, [205, 148, 177], 68),
+                mix(pigment, [246, 217, 168], 72),
             ),
         };
         // Broad colour fields approximate scattering in tissue. Keep the
@@ -78,7 +107,7 @@ impl Material {
         let scattered = mix(scattered, belly, sample.belly);
         let scattered = mix(scattered, gill, sample.gill / 2);
         let scattered = mix(scattered, spine, mix_channel(0, sample.spine, 153));
-        let scattered = if matches!(self, Self::AlbinoKoi) {
+        let scattered = if matches!(self, Self::AlbinoKoi | Self::GlassKoi) {
             mix(
                 scattered,
                 [246, 172, 116],
@@ -87,12 +116,22 @@ impl Material {
         } else {
             scattered
         };
-        let colour = mix(mix(scattered, pigment, 63), pigment, protected);
+        let surface = if matches!(self, Self::GlassKoi | Self::PaleLace) {
+            40
+        } else {
+            63
+        };
+        let colour = mix(mix(scattered, pigment, surface), pigment, protected);
 
         // Beer–Lambert transmission, using the sampled body section as the
         // optical path. Pigmented areas and the eye block more light.
-        let path = f32::from(sample.thickness) / 255.;
-        let depth = 0.24 + 1.48 * path + 0.36 * f32::from(sample.spine) / 255.;
+        let path = f32::from(sample.thickness) / 255. * f32::from(body_depth_pct) / 22.;
+        let density = match self {
+            Self::GlassKoi | Self::PaleLace => 1.02,
+            Self::Pigmented => 1.23,
+            Self::AlbinoKoi | Self::RedEndler => 1.48,
+        };
+        let depth = 0.24 + density * path + 0.36 * f32::from(sample.spine) / 255.;
         let opacity = mix_channel(byte(1. - (-depth).exp()), 255, protected);
         (colour, mix_channel(0, coverage, opacity))
     }

@@ -391,6 +391,35 @@ fn all_thirteen_reference_forms_breed_true_and_two_swords_segregate_in_f2() {
 }
 
 #[test]
+fn founders_saved_before_the_translucent_body_annotation_remain_valid() {
+    for strain in [
+        Strain::RedEndler,
+        Strain::RedKoiAlbino,
+        Strain::GoldenLace,
+        Strain::DragonSnakeskinRibbon,
+        Strain::AlbinoYellowMetalLace,
+        Strain::WildShortKoiRibbon,
+        Strain::SkyBlueAlbino,
+        Strain::PinkAlbino,
+        Strain::YellowCobraAlbino,
+    ] {
+        for sex in [Sex::Dam, Sex::Sire] {
+            let current = Genome::founder(strain, sex);
+            assert_ne!(current.appearance(sex).ornaments & SHEER_BODY, 0, "{strain:?}");
+            let mut saved = serde_json::to_value(current).unwrap();
+            saved["selection"]["surface_patterns"][0] = serde_json::json!([0, 0]);
+            let original: Genome = serde_json::from_value(saved.clone()).unwrap();
+            assert!(original.valid() && original.matches_founder_loci(current), "{strain:?}");
+            assert_eq!(original.appearance(sex).ornaments & SHEER_BODY, 0, "{strain:?}");
+
+            saved["selection"]["surface_patterns"][2] = serde_json::json!([1, 1]);
+            let unrelated: Genome = serde_json::from_value(saved).unwrap();
+            assert!(!unrelated.matches_founder_loci(current), "{strain:?}");
+        }
+    }
+}
+
+#[test]
 fn every_founder_can_cross_and_offspring_survive_serialization_and_parentage_validation() {
     let mut rng = StdRng::seed_from_u64(2026);
     for &dam_line in Strain::ALL {

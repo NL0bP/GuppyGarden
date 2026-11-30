@@ -453,7 +453,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
         SkyBlueAlbino => model(
             [[239, 222, 200], [119, 186, 242], [128, 194, 239]],
             Triangle,
-            0,
+            SHEER_BODY,
             [68, 85],
             [28, 22, 28, 41],
         ),
@@ -467,14 +467,14 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
         PinkAlbino => model(
             [[244, 213, 225], [168, 169, 232], [174, 183, 239]],
             Fan,
-            0,
+            SHEER_BODY,
             [72, 95],
             [23, 26, 36, 45],
         ),
         YellowCobraAlbino => model(
             [[244, 208, 143], [243, 194, 54], [222, 182, 87]],
             Triangle,
-            COBRA,
+            COBRA | SHEER_BODY,
             [62, 83],
             [28, 22, 18, 29],
         ),

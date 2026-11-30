@@ -43,6 +43,7 @@ struct Pigment {
     fin_accent: Option<[u8; 3]>,
     dorsal: Option<[u8; 3]>,
     marks: u32,
+    tissue_depth_pct: u8,
     blond: bool,
     small: bool,
     age: BroodAge,
@@ -86,6 +87,12 @@ fn pigments(sex: Sex, look: Appearance, small: bool, age: BroodAge) -> Pigment {
         fin_accent: look.fin_accent.filter(|_| !uncoloured),
         dorsal: look.dorsal.filter(|_| !uncoloured),
         marks: if uncoloured { look.ornaments & (ALBINO | LUTINO) } else { look.ornaments },
+        tissue_depth_pct: if !uncoloured && look.ornaments & SHEER_BODY != 0 {
+            // Adjacent measurements share the same cached texture.
+            look.body_depth_pct.div_ceil(2).saturating_mul(2)
+        } else {
+            0
+        },
         blond: look.blond,
         small,
         age,
@@ -662,12 +669,26 @@ impl Template {
         let pale_sheer_body = sheer_body && red.min(green).min(blue) >= 180 && blue > green;
         let tissue = if pale_sheer_body && albino && koi {
             Some(Material::AlbinoKoi)
+        } else if sheer_body && koi {
+            Some(Material::GlassKoi)
         } else if pale_sheer_body && dye.marks & SHEER_FINS != 0 && (female || red_flank) {
             Some(Material::RedEndler)
+        } else if sheer_body && female && finish == Finish::Golden {
+            Some(Material::PaleLace)
+        } else if sheer_body {
+            Some(Material::Pigmented)
         } else {
             None
         };
-        let clear_female_fins = female && matches!(tissue, Some(Material::RedEndler));
+        let clear_female_fins = female && matches!(tissue, Some(Material::RedEndler | Material::PaleLace));
+        let tissue_markings = [
+            (HALF_BLACK, dye.half_black_strength),
+            (COBRA, 176),
+            (TIGER_BANDS, 188),
+            (METAL_HEAD, 173),
+            (PEARL, 130),
+            (SADDLEBACK_BAND, 195),
+        ].map(|(mark, opacity)| if dye.marks & mark != 0 { opacity } else { 0 });
         let body = if pale_sheer_body {
             // Light through pale tissue lifts the shadows while the scales retain
             // their texture. The cool highlights blend into the flank colour.
@@ -889,17 +910,12 @@ impl Template {
                     }
                     if let Some(material) = tissue {
                         let cap = if koi { t.koi_cap } else { 0 };
-                        (rgb, alpha) = material.body(t.tissue, rgb, alpha, t.eye.max(cap).max(red_stripe));
-                    } else if sheer_body {
-                        // Light passes through the flank most clearly behind the abdomen.
-                        // Retain the reflective scales, eye and coloured head markings.
-                        let clear = t.flank.max(t.half);
-                        let clear = if pale_sheer_body { clear.max(t.silver) } else { clear };
-                        let clear = clear.saturating_sub(t.pearl / 2);
-                        let protected = if koi { t.eye.max(t.koi_cap) } else { t.eye };
-                        let protected = protected.max(red_stripe / 2);
-                        let clear_alpha = if pale_sheer_body { alpha / 3 } else { alpha / 2 };
-                        alpha = mix_channel(alpha, clear_alpha, clear.saturating_sub(protected));
+                        let marks = [t.half, t.pearl, t.tiger_bands, t.metal_head, t.pearl, t.saddleback]
+                            .into_iter().zip(tissue_markings)
+                            .map(|(mask, opacity)| mix_channel(0, mask, opacity))
+                            .max().unwrap_or(0);
+                        let protected = t.eye.max(cap).max(red_stripe).max(marks);
+                        (rgb, alpha) = material.body(t.tissue, rgb, alpha, protected, dye.tissue_depth_pct);
                     }
                     if let Some(&(tissue, _, _)) = young_columns.get(x) {
                         rgb = mix(fry_body(t.tone), rgb, growth);
@@ -931,7 +947,7 @@ impl Template {
                         rgb = mix(rgb, [8, 13, 20], t.maculatus);
                     }
                     let mut alpha = mix_channel(0, t.dorsal_alpha, fin_opacity);
-                    if matches!(tissue, Some(Material::AlbinoKoi)) || clear_female_fins {
+                    if tissue.is_some_and(Material::clear_dorsal) || clear_female_fins {
                         let ray = t.dorsal_print.clear_ray;
                         rgb = mix([91, 117, 166], [181, 214, 241], ray);
                         alpha = mix_channel(0, t.dorsal_alpha, 46 + ray / 2);

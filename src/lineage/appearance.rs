@@ -314,6 +314,12 @@ pub(super) struct Selection {
 
 impl Selection {
     pub(super) fn has_same_markers(self, reference: Self) -> bool {
+        let [sheer, red_flank, grass] = self.surface_patterns;
+        let [reference_sheer, reference_red_flank, reference_grass] = reference.surface_patterns;
+        // A stock newly described as translucent can already exist in a save.
+        // Accept its original genotype so every recorded cross stays valid.
+        let compatible_sheer = sheer == reference_sheer
+            || (sheer == Locus(0, 0) && reference_sheer == Locus(1, 1));
         self.markings == reference.markings
             && self.fin_details.markings == reference.fin_details.markings
             && self.fin_details.video_markings == reference.fin_details.video_markings
@@ -322,7 +328,9 @@ impl Selection {
             && self.crown == reference.crown
             && self.tail_spots == reference.tail_spots
             && self.extensions == reference.extensions
-            && self.surface_patterns == reference.surface_patterns
+            && compatible_sheer
+            && red_flank == reference_red_flank
+            && grass == reference_grass
             && self.workshop_coat == reference.workshop_coat
     }
 
@@ -408,7 +416,7 @@ impl Selection {
                 FINE_LACE | DARK_RIM,
             ),
             ShortfinTangerine => (Some(TANGERINE_BODY), [240, 110, 34], Round, 0),
-            GoldenLace => (Some([210, 185, 102]), [226, 193, 94], Fan, PEARL | BOLD_RAYS),
+            GoldenLace => (Some([210, 185, 102]), [226, 193, 94], Fan, PEARL | BOLD_RAYS | SHEER_BODY),
             OrangeSnakeskin => (Some([205, 133, 77]), [240, 121, 63], Fan, COBRA | FIN_SPOTS),
             IridescentBlue => (Some([75, 107, 146]), [113, 139, 185], Fan, FINE_LACE | BOLD_RAYS),
             ScarletFan => (Some([194, 201, 206]), [218, 66, 40], Fan, HALF_BLACK),
@@ -495,7 +503,7 @@ impl Selection {
             crown: empty_markings(),
             tail_spots: empty_markings(),
             extensions: empty_markings(),
-            surface_patterns: empty_markings(),
+            surface_patterns: SURFACE_PATTERNS.map(fixed_marking),
             workshop_coat: no_workshop_coat(),
         };
         match strain {
