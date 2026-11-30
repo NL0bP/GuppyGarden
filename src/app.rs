@@ -45,6 +45,10 @@ pub(super) struct Nursery {
     writer: Option<storage::Writer>,
     storage_notice: String,
     display_notice: Option<String>,
+    toolbar_pinned: bool,
+    toolbar_hover_open: bool,
+    toolbar_edge_hovered: bool,
+    toolbar_height: f32,
     reset_confirmation: bool,
     reset_status: Option<ResetStatus>,
 }
@@ -116,6 +120,10 @@ impl Nursery {
             writer,
             storage_notice,
             display_notice: None,
+            toolbar_pinned: true,
+            toolbar_hover_open: false,
+            toolbar_edge_hovered: false,
+            toolbar_height: 240.,
             reset_confirmation: false,
             reset_status: match reset {
                 Ok(true) => Some(ResetStatus::Complete),
@@ -194,6 +202,7 @@ impl Nursery {
     }
 
     fn restore(&mut self, location: Location, time: f32) {
+        self.toolbar_hover_open = false;
         match location.destination {
             Destination::Lines(location) => {
                 self.open_page(Page::Lines);
@@ -230,6 +239,7 @@ impl Nursery {
             self.help.open(help::Topic::Start);
         }
         if self.lines.fullscreen_aquarium_open() {
+            self.toolbar_hover_open = false;
             appearance::aquarium_controls(ui);
             self.lines.show_fullscreen_aquarium(ui, time, &mut self.history);
             return;
@@ -244,10 +254,11 @@ impl Nursery {
             self.open_help();
         }
         if self.help.is_open() {
+            self.toolbar_hover_open = false;
             self.help.show(ui, &mut self.history);
             return;
         }
-        self.toolbar(ui);
+        self.sliding_toolbar(ui);
         if let Some(error) = &self.display_notice {
             ui.colored_label(ui.visuals().error_fg_color, guppy_garden::localized_format!(
                 "Настройку вида не удалось сохранить. {error}",
@@ -282,6 +293,103 @@ impl Nursery {
             Page::Lines => self.lines.show(ui, time),
             Page::Experiments(practice) => self.show_experiments(ui, practice, time),
         }
+    }
+
+    fn hide_toolbar(&mut self) {
+        self.toolbar_pinned = false;
+        self.toolbar_hover_open = false;
+    }
+
+    fn sliding_toolbar(&mut self, ui: &mut Ui) {
+        use egui::{Area, Button, Id, Modifiers, Order, ScrollArea, vec2};
+        let ctx = ui.ctx().clone();
+        let screen = ctx.content_rect();
+        let pointer = ctx.input(|input| input.pointer.hover_pos());
+        let edge_hovered = screen.width() >= 760.
+            && screen.height() >= 480.
+            && pointer.is_some_and(|point| screen.contains(point) && point.y <= screen.top() + 12.);
+        if edge_hovered && !self.toolbar_edge_hovered && !self.toolbar_pinned {
+            self.toolbar_hover_open = true;
+        }
+        self.toolbar_edge_hovered = edge_hovered;
+
+        let popup_open = egui::Popup::is_any_open(&ctx);
+        if (self.toolbar_pinned || self.toolbar_hover_open) && !popup_open
+            && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, egui::Key::Escape))
+        {
+            self.hide_toolbar();
+        }
+        let expanded = self.toolbar_pinned || self.toolbar_hover_open;
+        let wide = ui.available_width() >= 1360.;
+        let toggle_clicked = |response: egui::Response, expanded| {
+            let hint = if expanded {
+                pick("Свернуть меню", "Hide menu")
+            } else {
+                pick("Открыть меню", "Open menu")
+            };
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, hint));
+            response.clicked()
+        };
+        if !wide {
+            ui.horizontal(|ui| {
+                ui.add_space(((ui.available_width() - 44.) * 0.5).max(0.));
+                let label = if expanded { "^" } else { "∨" };
+                let button = ui.add(Button::new(label).min_size(vec2(44., 42.)));
+                if toggle_clicked(button, expanded) {
+                    self.toolbar_pinned = !expanded;
+                    self.toolbar_hover_open = false;
+                }
+            });
+        }
+
+        let viewport = ui.available_rect_before_wrap();
+        if !popup_open && !pointer.is_some_and(|point| {
+            screen.contains(point) && point.y <= viewport.top() + self.toolbar_height
+        }) {
+            self.toolbar_hover_open = false;
+        }
+        if wide && !(self.toolbar_pinned || self.toolbar_hover_open) {
+            let toggle = Area::new(Id::new("show-toolbar"))
+                .order(Order::Foreground)
+                .fixed_pos(viewport.center_top() + vec2(-22., -6.))
+                .default_size(vec2(44., 32.))
+                .show(&ctx, |ui| ui.add_sized(vec2(44., 32.), Button::new("∨")))
+                .inner;
+            self.toolbar_pinned = toggle_clicked(toggle, false);
+        }
+        let open = self.toolbar_pinned || self.toolbar_hover_open;
+        let progress = ctx.animate_bool_with_time(Id::new("toolbar-slide"), open, 0.18);
+        if progress <= 0. || viewport.height() < 1. {
+            return;
+        }
+
+        let panel = Area::new(Id::new("sliding-toolbar"))
+            .order(Order::Foreground)
+            .fixed_pos(viewport.min - vec2(0., self.toolbar_height * (1. - progress)))
+            .constrain(false)
+            .interactable(open)
+            .enabled(open)
+            .show(&ctx, |ui| {
+                ui.set_width(viewport.width());
+                ui.set_max_height(viewport.height());
+                ui.set_clip_rect(ui.clip_rect().intersect(viewport));
+                appearance::card(ui).show(ui, |ui| {
+                    let collapse_rect = egui::Rect::from_center_size(
+                        ui.available_rect_before_wrap().center_top() + vec2(0., 7.),
+                        vec2(44., 32.),
+                    );
+                    ScrollArea::vertical()
+                        .max_height((viewport.height() - 50.).max(1.))
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| self.toolbar(ui));
+                    Self::toolbar_build_line(ui);
+                    if wide && toggle_clicked(ui.place(collapse_rect, Button::new("^")), true) {
+                        self.hide_toolbar();
+                    }
+                });
+            });
+        self.toolbar_height = panel.response.rect.height();
+        ui.add_space((self.toolbar_height + ui.spacing().item_spacing.y) * progress);
     }
 
     fn toolbar(&mut self, ui: &mut Ui) {
@@ -329,25 +437,6 @@ impl Nursery {
                     });
                 }
             }
-            let caption = ui.painter().layout_no_wrap(
-                navigation::build_label(),
-                egui::TextStyle::Small.resolve(ui.style()),
-                ui.visuals().weak_text_color(),
-            );
-            let (divider, _) = ui.allocate_exact_size(vec2(width, caption.size().y), egui::Sense::hover());
-            let caption_left = divider.right() - caption.size().x;
-            let line_end = caption_left - HEADER_GROUP_GAP;
-            if line_end > divider.left() {
-                ui.painter().line_segment(
-                    [divider.left_center(), egui::pos2(line_end, divider.center().y)],
-                    ui.visuals().window_stroke,
-                );
-            }
-            ui.painter().galley(
-                egui::pos2(caption_left, divider.top()),
-                caption,
-                ui.visuals().weak_text_color(),
-            );
         });
         if self.display != previous {
             self.display_notice = self.saves.as_ref().and_then(|slots| {
@@ -361,6 +450,29 @@ impl Nursery {
             });
             ui.ctx().request_repaint();
         }
+    }
+
+    fn toolbar_build_line(ui: &mut Ui) {
+        let caption = ui.painter().layout_no_wrap(
+            navigation::build_label(),
+            egui::TextStyle::Small.resolve(ui.style()),
+            ui.visuals().weak_text_color(),
+        );
+        let width = ui.available_width();
+        let (divider, _) = ui.allocate_exact_size(egui::vec2(width, caption.size().y), egui::Sense::hover());
+        let caption_left = divider.right() - caption.size().x;
+        let line_end = caption_left - appearance::HEADER_GROUP_GAP;
+        if line_end > divider.left() {
+            ui.painter().line_segment(
+                [divider.left_center(), egui::pos2(line_end, divider.center().y)],
+                ui.visuals().window_stroke,
+            );
+        }
+        ui.painter().galley(
+            egui::pos2(caption_left, divider.top()),
+            caption,
+            ui.visuals().weak_text_color(),
+        );
     }
 
     fn studio_navigation(&mut self, ui: &mut Ui) {
@@ -405,6 +517,7 @@ impl Nursery {
                 Some(tab) => self.page == Page::Lines && self.lines.tab_selected(tab),
             };
             if ui.selectable_label(selected, label).clicked() {
+                self.toolbar_hover_open = false;
                 if let Some(tab) = tab {
                     self.open_page(Page::Lines);
                     self.lines.open_tab(tab);
@@ -440,6 +553,7 @@ impl Nursery {
                 self.display.theme_menu(ui);
                 ui.separator();
                 if ui.button(tr("Помощь")).clicked() {
+                    self.toolbar_hover_open = false;
                     self.open_help();
                     ui.close();
                 }
@@ -448,6 +562,7 @@ impl Nursery {
                     .on_disabled_hover_text(tr("Сброс доступен в окне или вкладке с правом записи."))
                     .clicked()
                 {
+                    self.toolbar_hover_open = false;
                     self.reset_confirmation = true;
                     ui.close();
                 }

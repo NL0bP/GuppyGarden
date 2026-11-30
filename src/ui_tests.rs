@@ -260,16 +260,63 @@ fn click_occurrence(
     occurrence: usize,
     render: fn(&mut egui::Ui, &mut Nursery, f32),
 ) {
+    let mut output = app_frame(ctx, nursery, Vec::new(), render);
+    let toolbar_action = matches!(label,
+        "Атлас" | "Atlas" | "Селекция" | "Breeding" | "Опыты" | "Experiments" |
+        "Семьи" | "Families" | "Журнал" | "Journal" | "RU" | "EN" |
+        "←" | "→" | "Помощь" | "Help" | "Начать заново" | "Start over"
+    );
+    if toolbar_action {
+        let in_settings = matches!(label, "Помощь" | "Help" | "Начать заново" | "Start over");
+        output = open_test_toolbar(ctx, nursery, render);
+        if in_settings && action_point(&output, label, occurrence).is_none()
+            && let Some(point) = action_point(&output, "···", 0)
+        {
+            click_at(ctx, nursery, point, render);
+            output = app_frame(ctx, nursery, Vec::new(), render);
+        }
+    }
+    let point = action_point(&output, label, occurrence)
+        .unwrap_or_else(|| panic!("action label is drawn: {label}"));
+    click_at(ctx, nursery, point, render);
+    if toolbar_action {
+        finish_toolbar_animation(ctx, nursery, render);
+    }
+}
+
+fn open_test_toolbar(
+    ctx: &egui::Context,
+    nursery: &mut Nursery,
+    render: fn(&mut egui::Ui, &mut Nursery, f32),
+) -> FullOutput {
     let output = app_frame(ctx, nursery, Vec::new(), render);
-    let point = output
+    if let Some(point) = action_point(&output, "∨", 0) {
+        click_at(ctx, nursery, point, render);
+        finish_toolbar_animation(ctx, nursery, render);
+    }
+    app_frame(ctx, nursery, Vec::new(), render)
+}
+
+fn finish_toolbar_animation(
+    ctx: &egui::Context,
+    nursery: &mut Nursery,
+    render: fn(&mut egui::Ui, &mut Nursery, f32),
+) {
+    for _ in 0..14 {
+        app_frame(ctx, nursery, Vec::new(), render);
+    }
+}
+
+fn action_point(output: &FullOutput, label: &str, occurrence: usize) -> Option<Pos2> {
+    let find = |arrow_only: bool| output
         .shapes
         .iter()
         .filter_map(|entry| match &entry.shape {
-            egui::Shape::Text(t) if t.galley.text() == label => {
+            egui::Shape::Text(t) if !arrow_only && t.galley.text() == label => {
                 Some(t.pos + egui::emath::Rot2::from_angle(t.angle) * (t.galley.size() * 0.5))
             }
             egui::Shape::LineSegment { points: [start, end], stroke }
-                if stroke.width == 1.75 && start.y == end.y && start.y < 100.
+                if arrow_only && stroke.width == 1.75 && start.y == end.y
                     && ((label == "←" && end.x - start.x == -28.)
                         || (label == "→" && end.x - start.x == 28.)) =>
             {
@@ -277,9 +324,11 @@ fn click_occurrence(
             }
             _ => None,
         })
-        .nth(occurrence)
-        .unwrap_or_else(|| panic!("action label is drawn: {label}"));
-    click_at(ctx, nursery, point, render);
+        .nth(occurrence);
+    if matches!(label, "←" | "→") && let Some(point) = find(true) {
+        return Some(point);
+    }
+    find(false)
 }
 
 fn click_pager(ctx: &egui::Context, nursery: &mut Nursery, arrow: &str) {

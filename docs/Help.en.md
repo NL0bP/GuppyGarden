@@ -3,6 +3,8 @@
 <!-- help:start -->
 ## Your first brood and the next generation
 
+The header is open on startup. Select “^” to collapse it or “∨” to expand it again. On a large screen, move the pointer to the top edge of the window to preview a collapsed header.
+
 Choose RU or EN in the top bar, just to the left of the ← and → arrows. The current screen stays open, and the browser remembers your choice.
 
 Breeding opens the breeding pair aquarium with both side panels tucked away. Select a portrait to inspect the fish. Open Parent selection and aquarium mode to change the pair or switch to Free swimming. The left panel links to the pair, Punnett square, brood and selection. Use the right panel to switch between parent cards. To hide a panel, select the arrow at the top. Hover over its edge handle to peek or select the handle to bring the panel back. On narrow screens the panel opens over the aquarium.

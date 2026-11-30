@@ -2,6 +2,30 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 68
+
+- The header starts expanded. Select “^” to collapse it or “∨” to expand it again. Expanding the header moves the page content down and keeps its first line visible.
+
+## Build 67
+
+- On wide screens, the “∨” button aligns with the first line of content.
+
+## Build 66
+
+- The “∨” button opens the header. On wide screens the expanded header sits at the top of the window.
+
+## Build 65
+
+- On wide screens, the “^” button is centered inside the expanded header.
+
+## Build 64
+
+- The sliding header is now available on desktop. Move the pointer to the top edge of the window or click “Menu”. Click “^” to hide it.
+
+## Build 63
+
+- On phones and in short windows, the header starts collapsed. Tap Menu to open it. The header slides away after you select a section.
+
 ## Build 62
 
 - Atlas, Experiments, Families and Journal use the same collapsed handles as Breeding, with a panel name and an opening arrow.

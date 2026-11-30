@@ -432,11 +432,9 @@ fn help_opens_the_presentation_and_can_switch_the_game_to_english() {
             .any(|s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="Berlin guppy tank"))
     );
     assert_eq!(game.lines.book.family().pair, original);
-    let labels = ["Русский", "English", "←", "→"].map(|label| {
-        output.shapes.iter().find_map(|item| match &item.shape {
-            egui::Shape::Text(text) if text.galley.text() == label => Some(text.pos),
-            _ => None,
-        }).expect("language and history controls on the main screen")
+    let output = open_test_toolbar(&ctx, &mut game, render_app);
+    let labels = ["RU", "EN", "←", "→"].map(|label| {
+        action_point(&output, label, 0).expect("language and history controls on the main screen")
     });
     assert!(labels.windows(2).all(|w| w[0].x < w[1].x && (w[0].y - w[1].y).abs() < 6.));
     let build = option_env!("GUPPY_GARDEN_BUILD")
@@ -448,8 +446,8 @@ fn help_opens_the_presentation_and_can_switch_the_game_to_english() {
         _ => None,
     }).expect("build label in the main screen");
     assert!(build_position.y > labels[2].y && build_position.y > labels[3].y);
-    assert!((labels[2].x..labels[3].x).contains(&build_position.x), "{labels:?}, {build_position:?}");
-    click_with(&ctx, &mut game, "Русский", render_app);
+    assert!((labels[2].x..labels[3].x + 35.).contains(&build_position.x), "{labels:?}, {build_position:?}");
+    click_with(&ctx, &mut game, "RU", render_app);
     assert_eq!(game.language, guppy_garden::localization::Language::Russian);
 }
 
@@ -506,6 +504,91 @@ fn blond_is_listed_with_the_other_experiments_and_uses_the_shared_navigation() {
     press(&mut game, "Начать опыт");
     assert!(game.page == Page::Lines);
     assert_eq!(game.lines.book.families.len(), families + 1);
+}
+
+#[test]
+fn desktop_toolbar_starts_open_and_keeps_its_manual_state_during_navigation() {
+    let ctx = egui::Context::default();
+    let mut game = Nursery::open_in(None);
+    let menu_visible = |output: FullOutput| output.shapes.iter().any(|entry| {
+        matches!(&entry.shape, egui::Shape::Text(text)
+            if text.galley.text() == "Guppy Garden" && entry.clip_rect.contains(text.pos))
+    });
+
+    let move_to = |game: &mut Nursery, point| {
+        frame(&ctx, game, vec![Event::PointerMoved(point)]);
+        for _ in 0..14 {
+            frame(&ctx, game, Vec::new());
+        }
+        frame(&ctx, game, Vec::new())
+    };
+    assert!(menu_visible(move_to(&mut game, Pos2::new(540., 400.))));
+    click_label(&ctx, &mut game, "^");
+    assert!(!menu_visible(move_to(&mut game, Pos2::new(540., 400.))));
+    assert!(menu_visible(move_to(&mut game, Pos2::new(540., 2.))));
+    assert!(menu_visible(move_to(&mut game, Pos2::new(75., 80.))));
+    assert!(!menu_visible(move_to(&mut game, Pos2::new(540., 400.))));
+
+    click_label(&ctx, &mut game, "∨");
+    assert!(menu_visible(move_to(&mut game, Pos2::new(540., 400.))));
+    click_label(&ctx, &mut game, "Семьи");
+    assert!(game.lines.tab_selected(crate::lines_ui::Tab::Families));
+    assert!(menu_visible(move_to(&mut game, Pos2::new(540., 400.))));
+    click_label(&ctx, &mut game, "^");
+    assert!(!menu_visible(move_to(&mut game, Pos2::new(540., 400.))));
+}
+
+#[test]
+fn wide_toolbar_stays_above_the_atlas_tip_when_pinned_or_hovered() {
+    let ctx = egui::Context::default();
+    ctx.set_fonts(game_fonts());
+    appearance::configure(&ctx);
+    let mut game = Nursery::open_in(None);
+    let render = |game: &mut Nursery, events| {
+        ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1500., 900.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::new().inner_margin(18))
+                    .show(ctx, |ui| render_app(ui, game, 0.));
+            },
+        )
+    };
+    let build = with_language(game.language, navigation::build_label);
+    let assert_header_above_tip = |output: &FullOutput| {
+        let close = action_point(output, "^", 0).unwrap();
+        let number = action_point(output, &build, 0).unwrap();
+        let tip = action_point(output, "Подсказка · Как пользоваться аквариумом берлинцев?", 0).unwrap();
+        assert!((close.x - 750.).abs() < 2. && close.y < 55.);
+        assert!(tip.y > number.y + 12., "{tip:?}, {number:?}");
+        close
+    };
+    render(&mut game, Vec::new());
+    let close = assert_header_above_tip(&render(&mut game, Vec::new()));
+    for pressed in [true, false] {
+        render(&mut game, vec![Event::PointerMoved(close), Event::PointerButton {
+            pos: close,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        }]);
+    }
+    for _ in 0..14 {
+        render(&mut game, Vec::new());
+    }
+    let collapsed = render(&mut game, Vec::new());
+    let open = action_point(&collapsed, "∨", 0).unwrap();
+    assert!((open.x - 750.).abs() < 2. && open.y < 38.);
+
+    render(&mut game, vec![Event::PointerMoved(Pos2::new(750., 2.))]);
+    for _ in 0..14 {
+        render(&mut game, Vec::new());
+    }
+    assert_header_above_tip(&render(&mut game, Vec::new()));
 }
 
 #[test]
