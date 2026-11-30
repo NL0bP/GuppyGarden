@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 53
+
+- Reworked the translucent skin on Albino Koi Red and Red Endler. Thin tissue transmits more light, internal details show through softly, and the female Red Endler has a clear membrane between the tail rays.
+
 ## Build 52
 
 - Increased body translucency on Albino Koi Red and made the female's spine visible through the tail base.
