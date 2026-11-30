@@ -1,0 +1,60 @@
+name: Deploy Guppy Garden to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+      - name: Set up Rust for WebAssembly
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
+      - name: Install the wasm-bindgen CLI version from Cargo.lock
+        run: |
+          version=$(python3 -c 'from web.build import wasm_bindgen_version; print(wasm_bindgen_version())')
+          archive="wasm-bindgen-$version-x86_64-unknown-linux-musl"
+          curl --fail --silent --show-error --location --retry 3 \
+            --output "$RUNNER_TEMP/$archive.tar.gz" \
+            "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/$archive.tar.gz"
+          tar -xzf "$RUNNER_TEMP/$archive.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
+      - name: Build the Pages site
+        run: |
+          build=$(awk '/^## Build [0-9]+$/ { print $3; exit }' CHANGELOG.en.md)
+          test -n "$build"
+          GUPPY_GARDEN_BUILD="$build" python3 web/build.py --pages
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: target/pages
+
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy the site
+        id: deployment
+        uses: actions/deploy-pages@v4

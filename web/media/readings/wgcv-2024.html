@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-video-source="local">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -66,6 +66,7 @@
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       const english = new URLSearchParams(location.search).get('lang') === 'en';
+      const youtubeClips = document.documentElement.dataset.videoSource === 'youtube';
       const tr = (ru, en) => english ? en : ru;
       const byId = id => document.getElementById(id);
       const label = (id, ru, en) => { byId(id).textContent = tr(ru, en); };
@@ -76,8 +77,10 @@
       label('heading', 'Итоги WGCV-2024', 'WGCV-2024 results');
       document.title = byId('heading').textContent;
       label('intro',
-        'Всемирный виртуальный конкурс гуппи. Имена и места приведены по титрам видеоотчёта «Московских гуппи». Короткие фрагменты с исходными титрами открываются без интернета.',
-        'World Guppy Contest Virtual. Names and placings follow the captions in the Moscow Guppies video report. The short clips retain the original captions and play offline.');
+        'Всемирный виртуальный конкурс гуппи. Имена и места приведены по титрам видеоотчёта «Московских гуппи». ' +
+          (youtubeClips ? 'Ссылки открывают нужный момент оригинального ролика.' : 'Короткие фрагменты с исходными титрами открываются без интернета.'),
+        'World Guppy Contest Virtual. Names and placings follow the captions in the Moscow Guppies video report. ' +
+          (youtubeClips ? 'Each link opens the corresponding moment in the original video.' : 'The short clips retain the original captions and play offline.'));
       label('overall-heading', 'Общий зачёт · Best in Show', 'Overall standings · Best in Show');
       label('classes-heading', 'Места по классам', 'Class placings');
       label('classes-note',
@@ -111,18 +114,24 @@
         const link = document.createElement('a');
         const time = Math.floor(second / 60) + ':' + String(second % 60).padStart(2, '0');
         caption.textContent = name;
-        link.href = '../aSx37uRPa7M/' + second + '.mp4';
         link.textContent = tr('Фрагмент', 'Clip') + ' · ' + time;
         link.setAttribute('aria-label', name + ' · ' + link.textContent);
-        link.addEventListener('click', event => {
-          if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-          event.preventDefault();
-          playbackError.hidden = true;
-          byId('clip-heading').textContent = name + ' · ' + time;
-          video.src = link.href;
-          dialog.showModal();
-          video.play().catch(() => {});
-        });
+        if (youtubeClips) {
+          link.href = byId('source-report').href + '&t=' + second + 's';
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+        } else {
+          link.href = '../aSx37uRPa7M/' + second + '.mp4';
+          link.addEventListener('click', event => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            playbackError.hidden = true;
+            byId('clip-heading').textContent = name + ' · ' + time;
+            video.src = link.href;
+            dialog.showModal();
+            video.play().catch(() => {});
+          });
+        }
         item.append(caption, link);
         list.append(item);
       }

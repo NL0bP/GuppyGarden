@@ -5,7 +5,17 @@ from pathlib import Path
 import re
 
 
-def media_files(root: Path) -> list[str]:
+def media_files(root: Path, *, include_clips: bool = True) -> list[str]:
+    paths = clip_files(root) if include_clips else []
+    readings = root / "media" / "readings"
+    paths.extend(p.relative_to(root).as_posix() for p in sorted(readings.iterdir()) if p.is_file())
+    for name in paths:
+        if not (root / name).is_file():
+            raise FileNotFoundError(root / name)
+    return paths
+
+
+def clip_files(root: Path) -> list[str]:
     manifest = "media/clips.json"
     clips = json.loads((root / manifest).read_text(encoding="utf-8"))
     paths = [manifest]
@@ -16,9 +26,4 @@ def media_files(root: Path) -> list[str]:
             if type(second) is not int or second < 0:
                 raise ValueError(f"Invalid timestamp: {series}/{second}")
             paths.append(f"media/{series}/{second}.mp4")
-    readings = root / "media" / "readings"
-    paths.extend(p.relative_to(root).as_posix() for p in sorted(readings.iterdir()) if p.is_file())
-    for name in paths:
-        if not (root / name).is_file():
-            raise FileNotFoundError(root / name)
     return paths
