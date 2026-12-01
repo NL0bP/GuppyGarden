@@ -37,8 +37,8 @@ pub(super) const STRAINS: &[Entry] = &[
     entry(
         ScarletFan,
         "Tuxedo rouge",
-        "Красно-оранжевый хвост контрастирует с холодным серебристо-синим передом корпуса. Игровая пара подобрана по виду веера и тёмной задней половине.",
-        "The orange-red tail contrasts with a cool silver-blue forebody. The game pair matches the fan and dark hindbody.",
+        "У самца на плакате серебристо-синий перед корпуса и короткий красно-оранжевый хвост. Для селекции доступен «Алый веер» с таким окрасом. Его крупные складчатые плавники можно сравнить со снимком Arowanafishfarm в Фотоатласе.",
+        "The male on the chart has a silver-blue forebody and a short red-orange tail. Scarlet Fan stock shares this colour pattern. Its large, pleated fins can be compared with the Arowanafishfarm specimen in the Photo Atlas.",
     ),
     entry(
         BlackGoldBhb,

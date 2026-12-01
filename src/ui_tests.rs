@@ -116,7 +116,11 @@ fn photo_can_supply_either_parent_and_delta_branches_keep_the_same_chosen_son() 
         room.founders(Origin::Stock(Strain::YellowPearl), Sex::Dam)
     );
     action(&mut nursery, "Опыты");
+    open_test_panel(&ctx, &mut nursery, "ОПЫТЫ");
+    action(&mut nursery, "Найти опыт");
+    frame(&ctx, &mut nursery, vec![Event::Text("синие".into())]);
     action(&mut nursery, "Две синие ветви");
+    action(&mut nursery, "Начать опыт");
     let original = nursery.lines.book.active;
     assert_eq!(nursery.lines.book.family().study, Study::SplitDelta);
     let mut rng = StdRng::seed_from_u64(3232);
@@ -126,20 +130,86 @@ fn photo_can_supply_either_parent_and_delta_branches_keep_the_same_chosen_son() 
         .find(|&id| nursery.lines.book.fish(id).unwrap().sex == Sex::Sire)
         .unwrap();
     nursery.lines.book.select(son).unwrap();
-    action(&mut nursery, "Ветвь с Зелёной Дельтой");
+    let choose_branch = |game: &mut Nursery, label| {
+        if action_point(&frame(&ctx, game, vec![]), label, 0).is_none() {
+            frame(&ctx, game, vec![
+                Event::PointerMoved(Pos2::new(540., 570.)),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Page,
+                    delta: egui::vec2(0., -1.),
+                    modifiers: Default::default(),
+                },
+            ]);
+            for _ in 0..12 {
+                frame(&ctx, game, vec![]);
+            }
+        }
+        action(game, label);
+    };
+    choose_branch(&mut nursery, "Ветвь с Зелёной Дельтой");
     let green = nursery.lines.book.active;
     let first_dam = nursery.lines.book.family().pair[0];
     action(&mut nursery, "Скрестить пару");
-    action(&mut nursery, "Ветвь с Синей Платиной");
+    action(&mut nursery, "Пропустить показ");
+    choose_branch(&mut nursery, "Ветвь с Синей Платиной");
     let blue = nursery.lines.book.active;
     assert_ne!(blue, green);
     assert_ne!(nursery.lines.book.family().pair[0], first_dam);
     assert_eq!(nursery.lines.book.family().pair[1], son);
     assert_eq!(nursery.lines.book.family().branch_of, Some(original));
-    action(&mut nursery, "Ветвь с Зелёной Дельтой");
+    choose_branch(&mut nursery, "Ветвь с Зелёной Дельтой");
     assert_eq!(nursery.lines.book.active, green);
     assert_eq!(nursery.lines.book.family().pair, [first_dam, son]);
     assert!(nursery.lines.book.valid());
+}
+
+#[test]
+fn arowana_photo_album_compares_the_selected_sire_and_supplies_either_breeder() {
+    use guppy_garden::{breeding_room::Origin, lineage::Strain};
+    use Strain::{AmberDorsalZebra, CobaltSail, ScarletFan, ShortfinTangerine, SpottedTurquoise};
+
+    for (language, atlas, sections, photos, variants, current, album, credit, male, action, sex) in [
+        (Language::Russian, "Атлас", "РАЗДЕЛЫ АТЛАСА", "Фотоатлас", "ВАРИАНТЫ", "Гольфстрим",
+         "Плавники гуппи · Arowanafishfarm", "Кадр Arowanafishfarm", "Игровой самец", "Взять самца", Sex::Sire),
+        (Language::English, "Atlas", "ATLAS SECTIONS", "Photo atlas", "VARIANTS", "Gulf Stream",
+         "Guppy fins · Arowanafishfarm", "Still by Arowanafishfarm", "In-game male", "Use female", Sex::Dam),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut game = Nursery::open_in(Some(dir.path()));
+        if language == Language::English {
+            click_label(&ctx, &mut game, "EN");
+        }
+        click_label(&ctx, &mut game, atlas);
+        open_test_panel(&ctx, &mut game, sections);
+        click_label(&ctx, &mut game, photos);
+        open_test_panel(&ctx, &mut game, variants);
+        click_label(&ctx, &mut game, current);
+        click_label(&ctx, &mut game, album);
+        let first = frame(&ctx, &mut game, vec![]);
+        let photo_heading = action_point(&first, credit, 0).unwrap();
+        let model_heading = action_point(&first, male, 0).unwrap();
+        assert!(photo_heading.x < model_heading.x && (photo_heading.y - model_heading.y).abs() < 4.);
+        assert!(labels(&ctx, &mut game).contains(&with_language(language, || ScarletFan.label()).to_owned()));
+        let stock = if sex == Sex::Dam {
+            for strain in [CobaltSail, SpottedTurquoise, AmberDorsalZebra, ShortfinTangerine] {
+                click_pager(&ctx, &mut game, "→");
+                assert!(labels(&ctx, &mut game).contains(&with_language(language, || strain.label()).to_owned()));
+            }
+            assert!(labels(&ctx, &mut game).iter().any(|label| label.contains("does not identify its sex")));
+            ShortfinTangerine
+        } else {
+            ScarletFan
+        };
+        let family = game.lines.book.active;
+        let original_pair = game.lines.book.family().pair;
+        click_label(&ctx, &mut game, action);
+        let room = &game.lines.book;
+        assert!(game.lines.tab_selected(crate::lines_ui::Tab::Tank));
+        assert_eq!(room.active, family);
+        assert_eq!(Some(room.family().pair[sex.slot()]), room.founders(Origin::Stock(stock), sex));
+        assert_eq!(room.family().pair[1 - sex.slot()], original_pair[1 - sex.slot()]);
+    }
 }
 
 #[test]

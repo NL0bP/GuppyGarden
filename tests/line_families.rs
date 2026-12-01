@@ -165,12 +165,12 @@ fn video_founders_in_the_catalogue_and_editor_breed_recombinant_grandchildren() 
     let mut room = BreedingRoom::default();
     let mut rng = StdRng::seed_from_u64(4144);
     let mut parents = [0; 2];
-    for (strain, marks) in [
-        (Strain::CobaltSail, FINE_LACE | DARK_RIM),
-        (Strain::ShortfinTangerine, 0),
-        (Strain::ScarletFan, HALF_BLACK),
-        (Strain::SpottedTurquoise, FIN_SPOTS | DARK_RIM),
-        (Strain::AmberDorsalZebra, BOLD_RAYS),
+    for (strain, marks, dam_reach, sire_reach, sire_opening) in [
+        (Strain::CobaltSail, FINE_LACE | DARK_RIM, 45, 62, 159),
+        (Strain::ShortfinTangerine, 0, 27, 36, 74),
+        (Strain::ScarletFan, HALF_BLACK, 53, 53, 164),
+        (Strain::SpottedTurquoise, FIN_SPOTS | DARK_RIM, 47, 52, 158),
+        (Strain::AmberDorsalZebra, BOLD_RAYS, 44, 44, 150),
     ] {
         assert!(Strain::ALL.contains(&strain) && strain.is_video_line());
         let [dam, sire] = [Sex::Dam, Sex::Sire].map(|sex| {
@@ -193,7 +193,11 @@ fn video_founders_in_the_catalogue_and_editor_breed_recombinant_grandchildren() 
             dam.body_depth_pct > sire.body_depth_pct
                 && dam.dorsal_height_pct < sire.dorsal_height_pct
         );
-        assert!(dam.tail_length < sire.tail_length && dam.fin != sire.fin);
+        // The Scarlet and Amber males spread their broad fans sideways.
+        // The axial reach alone can equal the female's shorter, narrower fan.
+        assert_eq!((dam.tail_length, sire.tail_length, sire.tail_angle),
+            (dam_reach, sire_reach, sire_opening), "{strain:?}");
+        assert!(dam.tail_angle < sire.tail_angle && dam.fin != sire.fin, "{strain:?}");
         if strain == Strain::CobaltSail {
             assert!(sire.dorsal_height_pct >= 45 && sire.dorsal_length_pct >= 50);
         }

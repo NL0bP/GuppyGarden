@@ -151,7 +151,7 @@ Watch the female when an adult male spreads his fins in front of her. She may tu
 
 Left-click or tap the water to release a small cloud of brine shrimp nauplii (larvae). Nearby guppies turn toward the cloud, dart forward and pick off the moving shrimp one at a time. Try dropping a second portion near the opposite end of the tank. Feeding works in the parents’ aquarium, the fullscreen brood and the screensaver.
 
-The toolbar hides when idle. Move the pointer to the top edge to reveal it. Open Screensaver to set separate timers for each background and brood. The defaults are 30 seconds for backgrounds and 60 for broods. Start screensaver cycles through backgrounds and saved broods. Compressor sound controls the bubbles. Apply settings saves the chosen values.
+The toolbar hides when idle. Move the pointer to the top edge to reveal it and choose any of the 37 backgrounds. The game chooses a crop for the aquarium’s current proportions. Open Screensaver to set separate timers for each background and brood. The defaults are 30 seconds for backgrounds and 60 for broods. Start screensaver cycles through backgrounds and saved broods. Compressor sound controls the bubbles. Apply settings saves the chosen values.
 
 ### How did this fish look as a fry?
 

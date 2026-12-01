@@ -284,7 +284,7 @@ impl Page {
                 }
             }
             let painter = ui.painter_at(rect);
-            let levels = full_water(&painter, rect, time, Backdrop::FIRST);
+            let (levels, scenery) = full_water(&painter, rect, time, Backdrop::FIRST);
             if let Some(point) = crate::tank_click(&response) {
                 self.artemia.scatter(rect, point);
             }
@@ -305,7 +305,7 @@ impl Page {
                 &mut self.routes,
                 &mut self.artemia,
                 time,
-                Backdrop::FIRST,
+                scenery,
                 BroodAge::ADULT,
             );
         }
@@ -494,7 +494,7 @@ impl MoscowAquarium {
             return (false, false);
         }
         let painter = ui.painter_at(available);
-        let levels = full_water(&painter, available, time, self.backdrop);
+        let (levels, scenery) = full_water(&painter, available, time, self.backdrop);
         brood_swim_at_age(
             &painter,
             available,
@@ -503,7 +503,7 @@ impl MoscowAquarium {
             &mut self.routes,
             &mut self.artemia,
             time,
-            self.backdrop,
+            scenery,
             BroodAge::ADULT,
         );
         let pointer = ui.input(|input| {
@@ -516,7 +516,8 @@ impl MoscowAquarium {
             })
         });
         let click = crate::tank_click(&response);
-        let Some(offset) = self.panel.offset(available, pointer, self.settings_open, time) else {
+        let editing = self.settings_open || egui::Popup::is_any_open(ui.ctx());
+        let Some(offset) = self.panel.offset(available, pointer, editing, time) else {
             if let Some(point) = click {
                 self.artemia.scatter(available, point);
             }
@@ -574,6 +575,9 @@ impl MoscowAquarium {
             }
             close
         });
+        if self.backdrop.picker(ui) && let Some(playback) = &mut self.playback {
+            playback.next_background = time + playback.settings.background_seconds as f32;
+        }
         let mut index = self.index;
         crate::navigation::picker(ui, "moscow-fullscreen-line", &mut index, LINES.len(), |i| LINES[i].name());
         if index != self.index {

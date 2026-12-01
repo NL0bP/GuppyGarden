@@ -15,7 +15,8 @@
           370,
           256
         ],
-        "origin": "19_12009.pdf"
+        "origin": "19_12009.pdf",
+        "strain": "MoscowBlue"
       },
       {
         "title": "2. Перламутровый жёлтый",
@@ -27,7 +28,8 @@
           382,
           256
         ],
-        "origin": "19_12009.pdf"
+        "origin": "19_12009.pdf",
+        "strain": "YellowPearl"
       },
       {
         "title": "3. Самка первого поколения",
@@ -51,7 +53,8 @@
           371,
           263
         ],
-        "origin": "19_12009.pdf"
+        "origin": "19_12009.pdf",
+        "strain": "Marlboro"
       },
       {
         "title": "5. Самец «Гольфстрим»",
@@ -95,7 +98,8 @@
           350,
           183
         ],
-        "origin": "Эксперименты по скрещиванию.doc"
+        "origin": "Эксперименты по скрещиванию.doc",
+        "strain": "Flamenco"
       },
       {
         "title": "«Зелёная дельта» IFGA",
@@ -107,7 +111,8 @@
           350,
           242
         ],
-        "origin": "Эксперименты по скрещиванию.doc"
+        "origin": "Эксперименты по скрещиванию.doc",
+        "strain": "GreenDelta"
       },
       {
         "title": "Один из результатов",
@@ -195,7 +200,8 @@
           255,
           170
         ],
-        "origin": "ФОНОВЫЙ ЦВЕТ ГУППИ.doc"
+        "origin": "ФОНОВЫЙ ЦВЕТ ГУППИ.doc",
+        "strain": "PearlLemon"
       },
       {
         "title": "Золотой фон",
@@ -207,7 +213,8 @@
           257,
           170
         ],
-        "origin": "ФОНОВЫЙ ЦВЕТ ГУППИ.doc"
+        "origin": "ФОНОВЫЙ ЦВЕТ ГУППИ.doc",
+        "strain": "PearlGold"
       },
       {
         "title": "Серый фон",
@@ -219,7 +226,8 @@
           255,
           170
         ],
-        "origin": "ФОНОВЫЙ ЦВЕТ ГУППИ.doc"
+        "origin": "ФОНОВЫЙ ЦВЕТ ГУППИ.doc",
+        "strain": "PearlGrey"
       },
       {
         "title": "Два самца на сером фоне",
@@ -275,7 +283,8 @@
           560,
           370
         ],
-        "origin": "guppi_i_drugie_zhivorodyashie.rar"
+        "origin": "guppi_i_drugie_zhivorodyashie.rar",
+        "strain": "Carnation"
       }
     ]
   },
@@ -819,6 +828,80 @@
           380
         ],
         "origin": "Aquarium_Takashi_Amano_foto.rar"
+      }
+    ]
+  },
+  {
+    "id": "arowana-fins",
+    "nav": "Плавники гуппи · Arowanafishfarm",
+    "title": "Плавники гуппи · Arowanafishfarm",
+    "intro": "По первым четырём кадрам сверены плавники взрослых самцов. В конце альбома показана короткохвостая форма для сравнения. Облик самок смоделирован для игры.",
+    "compare_sire": true,
+    "photos": [
+      {
+        "title": "Алый веер",
+        "caption": "Широкий спинной плавник загибается назад и нависает над основанием хвоста. По красному вееру расходятся тёмные лучи.",
+        "source": "Кадр Arowanafishfarm",
+        "rect": [
+          1,
+          1,
+          645,
+          435
+        ],
+        "origin": "colour-study-scarlet.jpg",
+        "strain": "ScarletFan"
+      },
+      {
+        "title": "Кобальтовый парус",
+        "caption": "Над серебристой спиной поднимается округлый синий спинной плавник. По краям спинного и широкого хвоста тянется тёмная кайма.",
+        "source": "Кадр Arowanafishfarm",
+        "rect": [
+          1,
+          438,
+          404,
+          202
+        ],
+        "origin": "colour-study-cobalt.jpg",
+        "strain": "CobaltSail"
+      },
+      {
+        "title": "Бирюзовая в крапинку",
+        "caption": "На широком бирюзовом хвосте от основания расходятся ряды тёмных пятен. Верхушка округлого спинного плавника светлее хвоста.",
+        "source": "Кадр Arowanafishfarm · зеркально",
+        "rect": [
+          1,
+          642,
+          686,
+          343
+        ],
+        "origin": "colour-study-turquoise.jpg",
+        "strain": "SpottedTurquoise"
+      },
+      {
+        "title": "Зебра с янтарным спинным",
+        "caption": "На светлом округлом хвосте тёмные полосы расходятся от основания. Между лучами спинного плавника видны янтарные участки.",
+        "source": "Кадр Arowanafishfarm",
+        "rect": [
+          1,
+          987,
+          590,
+          295
+        ],
+        "origin": "colour-study-leopard.jpg",
+        "strain": "AmberDorsalZebra"
+      },
+      {
+        "title": "Мандариновая короткохвостая",
+        "caption": "У этой рыбы короткий округлый хвост и невысокий спинной плавник. Пол экземпляра в ролике не указан.",
+        "source": "Кадр Arowanafishfarm · зеркально",
+        "rect": [
+          1,
+          1284,
+          166,
+          83
+        ],
+        "origin": "colour-study-tangerine.jpg",
+        "strain": "ShortfinTangerine"
       }
     ]
   }

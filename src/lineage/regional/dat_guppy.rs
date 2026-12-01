@@ -20,7 +20,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 21, 16, 31],
         ),
         GlassShortKoi => model(
-            [[230, 214, 196], [236, 134, 54], [205, 163, 98]],
+            [[230, 214, 196], [246, 111, 37], [205, 163, 98]],
             Round,
             KOI_CAP | SHEER_BODY,
             [43, 59],
@@ -55,7 +55,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 21, 23, 35],
         ),
         AlbinoGoldRibbon => model(
-            [[230, 184, 92], [230, 197, 106], [227, 199, 127]],
+            [[240, 218, 160], [234, 212, 68], [201, 219, 228]],
             Fan,
             RIBBON | PEARL,
             [53, 72],
@@ -76,8 +76,8 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 22, 18, 32],
         ),
         JapanBlueTail => model(
-            [[165, 195, 217], [96, 122, 183], [147, 169, 207]],
-            Triangle,
+            [[165, 195, 217], [75, 86, 145], [147, 169, 207]],
+            Fan,
             PEARL,
             [54, 71],
             [27, 21, 16, 28],
@@ -146,7 +146,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 22, 22, 33],
         ),
         GreenHalfMoon => model(
-            [[143, 179, 170], [56, 55, 98], [85, 84, 123]],
+            [[99, 164, 157], [56, 55, 98], [85, 84, 123]],
             Fan,
             PEARL,
             [65, 109],
@@ -244,7 +244,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 22, 20, 34],
         ),
         GlassShortKoiRibbon => model(
-            [[234, 215, 195], [236, 119, 48], [228, 161, 103]],
+            [[234, 215, 195], [246, 96, 30], [228, 161, 103]],
             Round,
             SHEER_BODY | KOI_CAP | RIBBON,
             [49, 70],
@@ -258,7 +258,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 22, 28, 40],
         ),
         AlbinoRedKingCobra => model(
-            [[238, 211, 171], [233, 100, 51], [232, 164, 99]],
+            [[238, 211, 171], [249, 92, 24], [247, 122, 43]],
             Fan,
             COBRA,
             [62, 81],
@@ -321,7 +321,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [23, 26, 19, 32],
         ),
         PastelRibbon => model(
-            [[165, 186, 197], [188, 220, 207], [186, 206, 214]],
+            [[165, 186, 197], [183, 219, 237], [172, 204, 229]],
             Fan,
             HALF_BLACK | RIBBON | PEARL,
             [62, 80],

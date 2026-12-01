@@ -107,6 +107,9 @@ impl BroodAquarium {
             small(ui, tr("Щелчок по воде — артемия"));
             close
         });
+        if self.backdrop.picker(ui) && let Some(playback) = &mut self.playback {
+            playback.next_background = time + playback.settings.background_seconds as f32;
+        }
         if book.broods.len() > 1 {
             let mut index = self.index;
             crate::navigation::picker(ui, "aquarium-brood", &mut index, book.broods.len(), |i| {
@@ -248,7 +251,7 @@ impl LineSession {
             return;
         }
         let painter = ui.painter_at(available);
-        let feeding_levels = aquarium::full_water(&painter, available, t, view.backdrop);
+        let (feeding_levels, scenery) = aquarium::full_water(&painter, available, t, view.backdrop);
         let fish = brood.ids().map(|id| {
             let fish = self.book.fish(id).unwrap();
             (fish.sex, fish.look())
@@ -261,7 +264,7 @@ impl LineSession {
             &mut view.routes,
             &mut view.artemia,
             t,
-            view.backdrop,
+            scenery,
             age,
         );
         let pointer = ui.input(|input| {
@@ -274,7 +277,8 @@ impl LineSession {
             })
         });
         let click = crate::tank_click(&response);
-        let Some(offset) = view.panel.offset(available, pointer, view.settings_open, t) else {
+        let editing = view.settings_open || egui::Popup::is_any_open(ui.ctx());
+        let Some(offset) = view.panel.offset(available, pointer, editing, t) else {
             if let Some(point) = click {
                 view.artemia.scatter(available, point);
             }

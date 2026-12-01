@@ -39,6 +39,28 @@ fn workshop_cross1_tracks_the_two_chromosomes_and_preserves_genomes_on_reload() 
 }
 
 #[test]
+fn khoo_parental_fans_have_separate_palettes_and_the_inherited_pigments_mix() {
+    let mother = Genome::founder(Strain::Variegated, Dam);
+    let father = Genome::founder(Strain::Variegated, Sire);
+    let dam = mother.appearance(Dam);
+    let sire = father.appearance(Sire);
+    assert!(sire.fin[0].saturating_sub(sire.fin[2]) > 75);
+    assert!(dam.fin[2].saturating_sub(dam.fin[0]) > 12);
+    assert!(sire.dorsal.is_some_and(|d| d[0] < sire.fin[0] && d[2] > sire.fin[2]));
+    assert!(dam.ornaments & VAR != 0 && sire.ornaments & VAR != 0);
+    assert_eq!(dam.tail_form, TailForm::Round);
+    assert!(dam.tail_length < sire.tail_length * 2 / 3);
+
+    let wild = Genome::founder(Strain::Wild, Dam);
+    let mut rng = StdRng::seed_from_u64(1999);
+    let son = Genome::offspring(wild, father, Sire, &mut rng);
+    let mixed = son.appearance(Sire);
+    assert!(mixed.fin[0] < sire.fin[0] && mixed.fin[2] > sire.fin[2]);
+    let saved: Genome = serde_json::from_str(&serde_json::to_string(&son).unwrap()).unwrap();
+    assert_eq!(saved.appearance(Sire), mixed);
+}
+
+#[test]
 fn khoo_allele_notation_and_recombination_parameter_follow_the_paternal_chromosome() {
     let mut rng = StdRng::seed_from_u64(431);
     for (mother, father, x_allele, y_allele) in [

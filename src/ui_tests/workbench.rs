@@ -122,33 +122,37 @@ fn full_screen_keeps_the_journal_brood_and_returns_to_the_same_record() {
             |entry| matches!(&entry.shape, egui::Shape::Text(t) if t.galley.text() == "Журнал")
         )
     );
-    let fish = output
-        .shapes
-        .iter()
-        .filter(|entry| matches!(&entry.shape, egui::Shape::Mesh(m) if m.vertices.len() > 100))
-        .count();
+    let (fish, photo) = {
+        let textures = ctx.tex_manager();
+        let textures = textures.read();
+        let mut fish = 0;
+        let mut photo = None;
+        for entry in &output.shapes {
+            let egui::Shape::Mesh(mesh) = &entry.shape else {
+                continue;
+            };
+            match textures.meta(mesh.texture_id).map(|meta| meta.name.as_str()) {
+                Some("guppy lineage") => fish += 1,
+                Some("planted-aquarium" | "fullscreen aquarium" | "adaptive aquarium") => {
+                    photo = Some((mesh, entry.clip_rect));
+                }
+                _ => {}
+            }
+        }
+        (fish, photo)
+    };
     assert_eq!(fish, 120);
-    let photo = output
-        .shapes
-        .iter()
-        .find_map(|entry| match &entry.shape {
-            egui::Shape::Mesh(m) if m.vertices.len() == 8 => Some(m),
-            _ => None,
-        })
-        .expect("aquarium background");
-    let area = photo.calc_bounds();
+    let (photo, clip) = photo.expect("aquarium background");
+    let area = photo.calc_bounds().intersect(clip);
     assert!(area.width() > 1050. && area.height() > 730., "{area:?}");
-    for uv in [
-        Pos2::ZERO,
-        egui::pos2(0., 1.),
-        egui::pos2(1., 0.),
-        egui::pos2(1., 1.),
-    ] {
-        assert!(
-            photo.vertices.iter().any(|vertex| vertex.uv == uv),
-            "cropped background"
-        );
+    let mut uv_bounds = egui::Rect::NOTHING;
+    for vertex in &photo.vertices {
+        uv_bounds.extend_with(vertex.uv);
     }
+    // The full aquarium can use a cropped JPEG. Allow its mesh to extend beyond
+    // texture space, with the display clip exposing the intended portion.
+    assert!(uv_bounds.contains(egui::pos2(0.1, 0.1)), "{uv_bounds:?}");
+    assert!(uv_bounds.contains(egui::pos2(0.9, 0.9)), "{uv_bounds:?}");
     app_frame(
         &ctx,
         &mut game,

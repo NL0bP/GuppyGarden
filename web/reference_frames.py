@@ -10,6 +10,17 @@ MEDIA = WEB / "media"
 OUTPUT = WEB.parent / "assets" / "field_guide"
 FISH_UA = "ZY_k185YS0Q"
 NON_ATLAS = {"BcnC5Hkjads", "WHAE2P4s5Yo", "aSx37uRPa7M"}
+# Time within each local clip. Some chapters start before the named fish
+# appears or before its labelled photograph is overlaid on a mixed tank.
+FRAME_OFFSETS = {
+    ("O8d7w4lJSq0", 23): 3.5,  # Past the subscription animation.
+    ("O8d7w4lJSq0", 456): 3.5,  # Red Coral tank, after White Ghost.
+    ("V_yGPiStv1M", 64): 3.5,  # Moscow Blue Green example.
+    ("V_yGPiStv1M", 233): 3.5,  # Red Lutino, after Yellow Cobra Albino.
+    ("V_yGPiStv1M", 262): 3.5,  # Green Cobra, after Red Lace Metal Head.
+    ("G6lnOorAsa0", 60): 2.0,  # Blue Cobra photograph.
+    ("G6lnOorAsa0", 82): 2.0,  # Carnation photograph.
+}
 
 
 def extract(item: tuple[str, int]) -> bytes:
@@ -21,8 +32,7 @@ def extract(item: tuple[str, int]) -> bytes:
     # Fish UA charts stay centred. Keep their full clip resolution for the
     # individual photo crops, and take the live comparison shots at the cue.
     time = min(0.65, duration * 0.22) if source != FISH_UA else 0.10
-    if (source, second) == ("O8d7w4lJSq0", 23):
-        time = 3.5  # Past the subscription animation.
+    time = FRAME_OFFSETS.get((source, second), time)
     limit = 960 if source == FISH_UA else 640
     return subprocess.check_output([
         "ffmpeg", "-v", "error", "-nostdin", "-threads", "1", "-ss", str(time),

@@ -171,7 +171,7 @@ impl BirthPlayer {
         }
         if ui.is_rect_visible(rect) && rect.is_positive() {
             let painter = ui.painter_at(rect);
-            let bed = aquarium::full_water(&painter, rect, age, aquarium::Backdrop::FIRST).bottom;
+            let bed = aquarium::full_water(&painter, rect, age, aquarium::Backdrop::FIRST).0.bottom;
             let space = BirthSpace::new(rect, bed);
             for fry in &scene.fry {
                 let age = age - fry.at;

@@ -2,6 +2,23 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 81
+
+- Both fullscreen aquariums offer 37 scenes. Pick a backdrop from the toolbar or let the screensaver cycle through the entire catalog.
+- Each scene has 14 JPEG sizes. The game picks a crop for the current aquarium and loads it on demand, including from the offline archive. The foreground stays aligned with the selected crop as fish swim behind plants and decorations.
+
+## Build 80
+
+- The male Scarlet Fan has a draped dorsal and a nearly semicircular tail. Each fin gathers at its own insertion. The pleats curve in depth and catch the light as the fish turns. Ruby, burgundy and amber pigment follows the Arowanafishfarm reference.
+- Reworked the cobalt, spotted turquoise and amber-striped sails. Local footage and archive photographs informed fin measurements for MS1, MS4, Moscow and Grass stocks, and 13 Zeke’s Guppy lines. The changes also apply to saved fish and their descendants.
+- Five Arowanafishfarm stills can be compared with the game’s male fish in the Photo Atlas. [Before and after](docs/visual-review/scarlet-fan.md)
+
+## Build 79
+
+- Fish in the Atlas and aquarium share locally translucent skin and fin membranes. The pale caudal peduncle can reveal a soft internal spine. Pigmented areas, scale highlights and fin rays retain their own density.
+- Matched male and female Red Endler (MS1) and Albino Koi Red (MS4) markings to four individual video frames. Revised female colours and tail shapes, Dumbo pectorals, Crown Tail rays and several albino caudal patterns against the other local references.
+- Corrected six misplaced Atlas stills and added a light background to portrait cards in the light theme. [Visual comparisons and source notes](docs/visual-review/README.md)
+
 ## Build 78
 
 - Offline package instructions now show the build number of the archive.

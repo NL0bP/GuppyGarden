@@ -11,6 +11,7 @@ use guppy_garden::{
 };
 use std::sync::Arc;
 mod growth;
+mod translucency;
 
 #[test]
 fn cobalt_has_an_indigo_margin_around_a_lighter_blue_caudal_membrane() {
@@ -162,14 +163,18 @@ fn a_newborn_meets_the_photographed_vent_for_either_female_renderer() {
 
 fn stock() -> Appearance {
     Appearance {
+        fin_folds: Default::default(),
         grass: None,
         body: [122, 131, 139],
         body_accent: None,
         half_black_strength: 255,
+        caudal_cobra_strength: 255,
+        albino_caudal_print: None,
         silverado_red: false,
         fin: [76, 160, 150],
         fin_accent: None,
         dorsal: None,
+        pectoral: None,
         ornaments: 0,
         tail_form: TailForm::Triangle,
         tail_length: 62,
@@ -830,6 +835,33 @@ fn same_pearl_pattern_shows_three_backgrounds_and_keeps_the_photographic_eye_and
             rays.iter().max().unwrap() - rays.iter().min().unwrap() > 18,
             "{sex:?} tail rays: {rays:?}"
         );
+    }
+}
+
+#[test]
+fn khoo_fans_have_separate_spots_with_a_clearer_female_base() {
+    for sex in [Sex::Sire, Sex::Dam] {
+        let look = Genome::founder(Strain::Variegated, sex).appearance(sex);
+        let clear = Appearance { ornaments: look.ornaments & !VAR, ..look };
+        let marked = skin(&portrait(&Context::default(), sex, look, 0.));
+        let plain = skin(&portrait(&Context::default(), sex, clear, 0.));
+        let root = super::tail_root(sex);
+        let (mut dots, mut web, mut near_base) = (0, 0, 0);
+        for x in 1..81 {
+            let reach = x as f32 / 82.;
+            for y in 8..92 {
+                let at = |img| sample_atlas(img, true, root * (1. - reach), y as f32 / 100.);
+                let before = at(&plain);
+                if before.a() < 88 { continue; }
+                web += 1;
+                if before.g().saturating_sub(at(&marked).g()) > 17 {
+                    dots += 1;
+                    if reach < 0.20 { near_base += 1; }
+                }
+            }
+        }
+        assert!(dots > web / 90 && dots < web / 3, "{sex:?}: {dots} marked pixels across {web} web pixels");
+        if sex == Sex::Dam { assert_eq!(near_base, 0); }
     }
 }
 

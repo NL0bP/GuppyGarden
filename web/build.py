@@ -9,11 +9,11 @@ from hashlib import sha256
 from pathlib import Path
 
 if __package__:
-    from .media_assets import media_files
+    from .media_assets import aquarium_files, media_files
     from .manual import render_manual
     from .presentation import PRESENTATION_NAME, render_presentation
 else:
-    from media_assets import media_files
+    from media_assets import aquarium_files, media_files
     from manual import render_manual
     from presentation import PRESENTATION_NAME, render_presentation
 
@@ -64,6 +64,10 @@ def main():
     if not args.pages:
         shutil.copyfile(SOURCE / 'range_handler.py', dist / 'range_handler.py')
     shutil.copyfile(ROOT / 'assets' / 'aquarium-ambient.wav', dist / 'aquarium-ambient.wav')
+    for name, source in aquarium_files(ROOT).items():
+        destination = dist / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
     if args.pages:
         digest = sha256()
         for name in ('guppy-garden_bg.wasm', 'guppy-garden.js', 'save-lock.mjs'):

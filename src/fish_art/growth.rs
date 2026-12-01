@@ -110,6 +110,7 @@ impl BroodAge {
             at_four + (adult_mm - at_four) * (week - 4.) / 8.
         };
         Appearance {
+            fin_folds: if self.source_sex(Sex::Sire) == Sex::Dam { Default::default() } else { adult.fin_folds },
             body_length_mm: length.round() as u8,
             body_depth_pct: from(19, adult.body_depth_pct, smooth(3., 12., week)),
             dorsal_height_pct: from(4, adult.dorsal_height_pct, fins),

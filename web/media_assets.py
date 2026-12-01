@@ -1,8 +1,16 @@
-"""Files required by the offline atlas, relative to the browser entry point."""
+"""Media files distributed with the browser build."""
 
 import json
 from pathlib import Path
 import re
+
+
+def aquarium_files(root: Path) -> dict[str, Path]:
+    directory = root / "assets" / "aquariums" / "adaptive"
+    return {
+        f"aquariums/{path.relative_to(directory).as_posix()}": path
+        for path in sorted(directory.glob("*/*.jpg"))
+    }
 
 
 def media_files(root: Path, *, include_clips: bool = True) -> list[str]:

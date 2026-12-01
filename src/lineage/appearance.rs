@@ -1,6 +1,38 @@
 use super::*;
 use guppy_garden::localization::text as tr;
 
+mod dam_palette;
+
+/// Observed outlines carried by the separate caudal and dorsal stock copies.
+/// A single copy can contribute to the outline of an outcross.
+#[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Hash)]
+pub struct FinFolds {
+    pub open_caudal: u8,
+    pub sail: u8,
+    pub draped_sail: u8,
+}
+
+impl FinFolds {
+    fn from_copies(sex: Sex, caudal: Pair<[u8; 3]>, dorsal: Pair<Option<[u8; 3]>>) -> Self {
+        let mut folds = Self::default();
+        if sex == Sex::Sire {
+            for (tail, back) in [(caudal.0, dorsal.0), (caudal.1, dorsal.1)] {
+                if matches!(tail, [218, 66, 40] | [97, 153, 223] | [160, 219, 202] | [211, 225, 212]) {
+                    folds.open_caudal += 1;
+                }
+                // Where the source records one pigment for both fins, the
+                // dorsal follows that copy. Apply before lighting or colour mixing.
+                match back.unwrap_or(tail) {
+                    [218, 66, 40] => { folds.sail += 1; folds.draped_sail += 1; }
+                    [97, 153, 223] | [225, 220, 177] | [217, 148, 72] => folds.sail += 1,
+                    _ => {}
+                }
+            }
+        }
+        folds
+    }
+}
+
 pub const PEARL: u32 = 1;
 pub const CARPET: u32 = 2;
 pub const VAR: u32 = 4;
@@ -36,14 +68,18 @@ pub const BLUE_CAP: u32 = 1 << 31;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct Appearance {
+    pub fin_folds: FinFolds,
     pub grass: Option<GrassColour>,
     pub body: [u8; 3],
     pub body_accent: Option<[u8; 3]>,
     pub half_black_strength: u8,
+    pub caudal_cobra_strength: u8,
+    pub albino_caudal_print: Option<(u32, [u8; 3], u8)>,
     pub silverado_red: bool,
     pub fin: [u8; 3],
     pub fin_accent: Option<[u8; 3]>,
     pub dorsal: Option<[u8; 3]>,
+    pub pectoral: Option<[u8; 3]>,
     pub ornaments: u32,
     pub tail_form: TailForm,
     pub tail_length: u8,
@@ -179,12 +215,32 @@ const MOTIFS: [u32; 5] = [PEARL, CARPET, HALF_BLACK, GOLD_PEDUNCLE, STREAKS];
 // This swatch is also present on inherited copies in existing family saves.
 pub(super) const BERLIN_BODY: [u8; 3] = [211, 64, 31];
 const TANGERINE_BODY: [u8; 3] = [232, 213, 187];
+const VARIEGATED_BODY: [u8; 3] = [112, 153, 119];
+const VARIEGATED_CAUDAL: [u8; 3] = [149, 165, 94];
+pub(super) const GRASS_CAUDAL: [u8; 3] = [190, 108, 87];
 
-fn body_pigment(copy: Option<[u8; 3]>, background: [u8; 3], sex: Sex) -> [u8; 3] {
+fn body_pigment(copy: Option<[u8; 3]>, background: [u8; 3]) -> [u8; 3] {
     match copy {
-        Some(BERLIN_BODY) if sex == Sex::Dam => [195, 167, 131],
         Some(TANGERINE_BODY) => [237, 137, 43],
+        Some(VARIEGATED_BODY) => [123, 151, 155],
+        Some(regional::WORKSHOP_SADDLEBACK_BODY) => [229, 188, 81],
         _ => copy.unwrap_or(background),
+    }
+}
+
+fn albino_caudal_print(copies: Pair<[u8; 3]>, sex: Sex, marks: u32) -> Option<(u32, [u8; 3], u8)> {
+    if sex != Sex::Sire || marks & ALBINO == 0 {
+        return None;
+    }
+    let left = regional::albino_caudal_print(copies.0);
+    let right = regional::albino_caudal_print(copies.1);
+    match (left, right) {
+        (Some((a, ink_a)), Some((b, ink_b))) => {
+            // Different motifs each have one contributing copy.
+            Some((a | b, mean_rgb(ink_a, ink_b), if a == b { 255 } else { 128 }))
+        }
+        (Some((mark, ink)), None) | (None, Some((mark, ink))) => Some((mark, ink, 128)),
+        (None, None) => None,
     }
 }
 const FIN_MOTIFS: [u32; 4] = [FINE_LACE, FIN_SPOTS, BOLD_RAYS, DARK_RIM];
@@ -366,6 +422,8 @@ impl Selection {
                     markings: FIN_MOTIFS.map(fixed_marking),
                     dorsal: Pair::same(Some(dorsal)),
                     caudal_accent: Pair::same(match strain {
+                        Zeke(line) => line.caudal_accent(),
+                        AlbinoGoldRibbon => Some([199, 222, 238]),
                         PandaWhiteFront => Some([235, 231, 208]),
                         ViennaEmerald => Some([242, 160, 59]),
                         RainbowFan => Some([222, 145, 84]),
@@ -409,7 +467,7 @@ impl Selection {
             MoscowBlack => (Some([36, 41, 48]), [25, 29, 40], Fan, 0),
             HalfBlackWhite => (Some([182, 190, 186]), [234, 232, 212], Triangle, HALF_BLACK),
             Wild | Blond | Maculatus => (Some([133, 147, 123]), [134, 143, 110], Round, 0),
-            Variegated => (Some([112, 153, 119]), [149, 165, 94], Triangle, 0),
+            Variegated => (Some(VARIEGATED_BODY), VARIEGATED_CAUDAL, Triangle, 0),
             Malinka | MoscowVeil => (Some([119, 145, 161]), [46, 53, 61], Skirt, 0),
             SilverA | SilverB | BackgroundGrey | BackgroundClear => {
                 (None, [150, 171, 165], Round, 0)
@@ -464,7 +522,7 @@ impl Selection {
             RedCobra => (Some([184, 157, 100]), [243, 70, 39], Triangle, COBRA),
             GoldenCobra => (Some([227, 189, 90]), [251, 191, 48], Triangle, COBRA),
             Albino => (Some([243, 227, 214]), [236, 223, 224], Round, 0),
-            BlueGrass | RedGrass | SmoothBlue => (Some([145, 152, 149]), [190, 108, 87], Triangle, 0),
+            BlueGrass | RedGrass | SmoothBlue => (Some([145, 152, 149]), GRASS_CAUDAL, Triangle, 0),
             _ => unreachable!("regional profile handled above"),
         };
         let (length, angle, edge) = form.reference();
@@ -827,8 +885,46 @@ impl Selection {
             ornaments |= COBRA | FINE_LACE;
         }
         let backdrop = background.swatch();
-        let a = body_pigment(self.body.0, backdrop, sex);
-        let b = body_pigment(self.body.1, backdrop, sex);
+        let female = (sex == Sex::Dam).then(|| &*dam_palette::SWATCHES);
+        let body_copy = |copy: Option<[u8; 3]>| {
+            female.and_then(|paints| copy.and_then(|rgb| paints.body.get(&rgb).copied()))
+                .unwrap_or_else(|| (body_pigment(copy, backdrop), 255))
+        };
+        let (a, half_a) = body_copy(self.body.0);
+        let (b, half_b) = body_copy(self.body.1);
+        let caudal_copy = |rgb| {
+            // Khoo et al. (1999), fig. 1A–B: the sire has an amber fan and
+            // the dam a blue-grey one. The Var locus alone specifies the spots.
+            if sex == Sex::Sire && rgb == VARIEGATED_CAUDAL {
+                return ([224, 159, 73], false);
+            }
+            female.and_then(|paints| paints.caudal.get(&rgb).copied()).unwrap_or((rgb, false))
+        };
+        let (fin_a, sheer_a) = caudal_copy(self.fin.0);
+        let (fin_b, sheer_b) = caudal_copy(self.fin.1);
+        if sheer_a && sheer_b && grass.is_none() {
+            ornaments |= SHEER_FINS;
+        }
+        // The platinum fan scatters light over most of its web in both the
+        // cool MS21 tank and the warmer Moscow pair. The thin edge still shows rays.
+        if self.fin == Pair::same(regional::PLATINUM_CAUDAL)
+            && self.fin_details.dorsal == Pair::same(Some(regional::PLATINUM_DORSAL)) && grass.is_none()
+        {
+            ornaments &= !SHEER_FINS;
+        }
+        if sex == Sex::Dam && ornaments & MOSAIC != 0 {
+            // MS2 and the Moscow pair show an unstriped silver female flank.
+            if ornaments & DUMBO != 0 && self.body == Pair::same(Some(regional::RED_MOSAIC_BODY)) {
+                ornaments &= !TIGER_BANDS;
+            }
+            // In MS2 and MS19 the dam's open caudal has pale islands on dark web.
+            let pale_spots = |tail, dorsal| self.fin == Pair::same(tail)
+                && self.fin_details.dorsal == Pair::same(Some(dorsal));
+            if (ornaments & DUMBO != 0 && pale_spots(regional::RED_MOSAIC_TAIL, regional::RED_MOSAIC_DORSAL))
+                || pale_spots(regional::WHITE_MOSAIC_CAUDAL, regional::WHITE_MOSAIC_DORSAL) {
+                ornaments |= FIN_SPOTS;
+            }
+        }
         // The filmed Berlin females have a pale flank and a compact red tail.
         // Express each inherited copy, including in crosses with other stocks.
         let berlin_dose = if sex == Sex::Dam {
@@ -839,11 +935,45 @@ impl Selection {
         let body = mean_rgb(a, b);
         let vivid_body = if chroma(a) >= chroma(b) { a } else { b };
         let accent_body = chroma(vivid_body) >= 50 && chroma(body) * 4 < chroma(vivid_body) * 3;
-        let (fin, accent) = grass.map_or_else(
-            || fin_pigments(self.fin.0, self.fin.1),
-            |colour| (colour.fin_colours().0, None),
+        let grass_fins = grass.map(|colour| {
+            let (tail, dorsal) = colour.fin_colours();
+            if colour != GrassColour::Blue || sex != Sex::Dam {
+                return (tail, dorsal);
+            }
+            // Blue Grass females at Fish Keeping Tips 6:45 and Moscow 2:19
+            // range from bright blue to silver-blue, both with dark flecks.
+            let swatch = |copy, base, blue| if copy == GRASS_CAUDAL { blue } else { base };
+            let caudal = mean_rgb(
+                swatch(self.fin.0, tail, [102, 159, 190]),
+                swatch(self.fin.1, tail, [102, 159, 190]),
+            );
+            let dorsal_copy = |copy: Option<[u8; 3]>, caudal| {
+                swatch(copy.unwrap_or(caudal), dorsal, [124, 169, 187])
+            };
+            let dorsal = mean_rgb(
+                dorsal_copy(self.fin_details.dorsal.0, self.fin.0),
+                dorsal_copy(self.fin_details.dorsal.1, self.fin.1),
+            );
+            (caudal, dorsal)
+        });
+        let (fin, accent) = grass_fins.map_or_else(
+            || fin_pigments(fin_a, fin_b),
+            |(tail, _)| (tail, None),
         );
-        let accent = match (grass, self.fin_details.caudal_accent) {
+        let accent_copy = |explicit: Option<[u8; 3]>, rgb| {
+            explicit.or_else(|| {
+                if sex == Sex::Sire && rgb == VARIEGATED_CAUDAL {
+                    Some([180, 163, 129])
+                } else {
+                    female.and_then(|paints| paints.caudal_accent.get(&rgb).copied())
+                }
+            })
+        };
+        let accents = Pair(
+            accent_copy(self.fin_details.caudal_accent.0, self.fin.0),
+            accent_copy(self.fin_details.caudal_accent.1, self.fin.1),
+        );
+        let accent = match (grass, accents) {
             (None, Pair(Some(a), Some(b))) => Some(mean_rgb(a, b)),
             (None, Pair(Some(a), None) | Pair(None, Some(a))) => Some(mean_rgb(a, accent.unwrap_or(fin))),
             _ => accent,
@@ -854,7 +984,6 @@ impl Selection {
             (fin, accent)
         };
         let contrast = mean(self.contrast);
-        let edge_sum = self.edge.0 + self.edge.1;
         let albino = ornaments & ALBINO != 0;
         if albino {
             ornaments &= !(HALF_BLACK
@@ -868,9 +997,19 @@ impl Selection {
         }
         // Use the inherited palette copies so fish already saved from C7 can
         // participate. The named paint effect is a rule of this game model.
+        let saddleback_fins = self.fin == Pair::same(regional::WORKSHOP_SADDLEBACK_TAIL)
+            && self.fin_details.dorsal == Pair::same(Some(regional::WORKSHOP_SADDLEBACK_DORSAL));
+        if saddleback_fins {
+            // C7 at 2:27: the black saddle ends before the yellow unstriped caudal.
+            ornaments &= !BOLD_RAYS;
+        }
         if ornaments & HALF_BLACK != 0 && self.fin.has(regional::WORKSHOP_SADDLEBACK_TAIL) {
             ornaments &= !HALF_BLACK;
-            ornaments |= SADDLEBACK_BAND;
+            // The two-copy C7 dam in the breeder's paired shot has a plain
+            // flank. Her pigment and marking copies still pass to offspring.
+            if sex == Sex::Sire || self.fin != Pair::same(regional::WORKSHOP_SADDLEBACK_TAIL) {
+                ornaments |= SADDLEBACK_BAND;
+            }
             if sex == Sex::Sire && self.fin.has(regional::WORKSHOP_SILVERADO_TAIL) {
                 ornaments |= BLUE_CAP;
             }
@@ -885,25 +1024,39 @@ impl Selection {
             let rgb = colour(rgb, contrast, sex, blond && !albino);
             if albino { albino_colour(rgb) } else { rgb }
         };
-        // Blond koi retain red pigment in the fins against their pale body.
-        let paint_fin = |rgb| {
-            if blond && !albino && ornaments & KOI_CAP != 0 {
-                colour(rgb, contrast, sex, false)
-            } else {
-                paint(rgb)
-            }
+        // The blond koi and MS33 keep orange fin pigment against a pale trunk.
+        // Count each of MS33's existing caudal/dorsal copies in a saved cross.
+        let warm_glass_dose = |left, right| {
+            let warm = |copy: [u8; 3]| matches!(copy, [236, 142, 52] | [230, 162, 85]);
+            u8::from(warm(left)) + u8::from(warm(right))
+        };
+        let caudal_warm = warm_glass_dose(self.fin.0, self.fin.1);
+        let dorsal_warm = warm_glass_dose(
+            self.fin_details.dorsal.0.unwrap_or(self.fin.0),
+            self.fin_details.dorsal.1.unwrap_or(self.fin.1),
+        );
+        let paint_fin = |rgb, dose| {
+            if !blond || albino { return paint(rgb); }
+            if ornaments & KOI_CAP != 0 || dose == 2 { return colour(rgb, contrast, sex, false); }
+            if dose == 1 { return mean_rgb(paint(rgb), colour(rgb, contrast, sex, false)); }
+            paint(rgb)
+        };
+        let dorsal_copy = |dye, original_caudal, caudal| match dye {
+            Some(rgb) => female.and_then(|paints| paints.dorsal.get(&rgb).copied()).unwrap_or(rgb),
+            None if original_caudal == VARIEGATED_CAUDAL => [141, 156, 149],
+            None => caudal,
         };
         let dorsal = if workshop_mix {
-            Some(paint_fin([191, 196, 186]))
-        } else if let Some(colour) = grass {
-            Some(paint(colour.fin_colours().1))
+            Some(paint_fin([191, 196, 186], 0))
+        } else if let Some((_, dorsal)) = grass_fins {
+            Some(paint(dorsal))
         } else {
             match self.fin_details.dorsal {
-                Pair(None, None) => None,
+                Pair(None, None) if !self.fin.has(VARIEGATED_CAUDAL) => None,
                 Pair(a, b) => Some(paint_fin(mean_rgb(
-                    a.unwrap_or(self.fin.0),
-                    b.unwrap_or(self.fin.1),
-                ))),
+                    dorsal_copy(a, self.fin.0, fin_a),
+                    dorsal_copy(b, self.fin.1, fin_b),
+                ), dorsal_warm)),
             }
         };
         let dim = |pair, percent| {
@@ -914,9 +1067,50 @@ impl Selection {
                 value as u8
             }
         };
-        let tail_form = TailForm::intermediate(self.form.0, self.form.1);
+        let (form_a, edge_a) = regional::fin_proportions::outline(self.form.0, self.edge.0, self.fin.0, sex);
+        let (form_b, edge_b) = regional::fin_proportions::outline(self.form.1, self.edge.1, self.fin.1, sex);
+        let tail_form = TailForm::intermediate(form_a, form_b);
+        // The parent females in Khoo fig. 1B and Workshop C7 (2:55) have
+        // short rounded fans. Keep the separately inherited form in outcrosses.
+        let compact_dam = sex == Sex::Dam
+            && self.fin.0 == self.fin.1
+            && matches!((self.fin.0, tail_form),
+                (VARIEGATED_CAUDAL, TailForm::Triangle)
+                | (regional::WORKSHOP_SADDLEBACK_TAIL, TailForm::Lyre));
+        // The red Endler dam at 00:59 has a short, open, rounded caudal.
+        // Retain selection on length and spread, and grade the change in crosses.
+        let red_sword_dose = if sex == Sex::Dam && tail_form == TailForm::DoubleSword {
+            self.surface_patterns[1].dose() as u16
+        } else {
+            0
+        };
+        // MS19 side view: the dam's open delta spans about a third of her body.
+        let white_mosaic_dose = if sex == Sex::Dam && tail_form == TailForm::Triangle && ornaments & MOSAIC != 0 {
+            u16::from(self.fin.0 == regional::WHITE_MOSAIC_CAUDAL)
+                + u16::from(self.fin.1 == regional::WHITE_MOSAIC_CAUDAL)
+        } else {
+            0
+        };
+        let tail_length = dim(self.length, 76 - u16::from(berlin_dose) * 10
+            - (35 * red_sword_dose).div_ceil(2) - u16::from(compact_dam) * 24 - white_mosaic_dose * 13);
+        let tail_length = if sex == Sex::Sire && saddleback_fins && tail_form == TailForm::Lyre {
+            (u16::from(tail_length) * 58 / 100) as u8
+        } else {
+            tail_length
+        };
+        let tail_angle = dim(self.angle, 92 - u16::from(berlin_dose) * 7);
+        let tail_angle = (u16::from(tail_angle) + (37 * red_sword_dose).div_ceil(2) + white_mosaic_dose * 14).min(120) as u8;
+        let [tail_length, tail_angle, dorsal_height_pct, dorsal_length_pct] =
+            regional::fin_proportions::expressed(
+                sex,
+                grass,
+                tail_form,
+                self.fin,
+                self.fin_details.dorsal,
+                [tail_length, tail_angle, dorsal_height_pct, dorsal_length_pct],
+            );
         let tail_form =
-            if sword_female && matches!(tail_form, TailForm::DoubleSword | TailForm::LowerSword) {
+            if compact_dam || (sword_female && matches!(tail_form, TailForm::DoubleSword | TailForm::LowerSword)) {
                 TailForm::Round
             } else {
                 tail_form
@@ -926,20 +1120,41 @@ impl Selection {
         } else {
             body
         };
+        let pectoral = if sex == Sex::Sire && ornaments & DUMBO != 0 {
+            let tint = |copy: Option<[u8; 3]>| copy.and_then(regional::pectoral_colour).map(paint);
+            let ordinary = |body| if ornaments & HALF_BLACK != 0 { [22, 29, 44] } else { paint(body).map(|c| c / 2) };
+            match (tint(self.body.0), tint(self.body.1)) {
+                (Some(left), Some(right)) => Some(mean_rgb(left, right)),
+                (Some(left), None) => Some(mean_rgb(left, ordinary(b))),
+                (None, Some(right)) => Some(mean_rgb(ordinary(a), right)),
+                (None, None) => None,
+            }
+        } else {
+            None
+        };
         Appearance {
+            fin_folds: FinFolds::from_copies(sex, self.fin, self.fin_details.dorsal),
             grass,
             body: paint(body),
-            half_black_strength: 255 - 102 * berlin_dose,
+            half_black_strength: mean(Pair(half_a, half_b)),
+            caudal_cobra_strength: if ornaments & COBRA == 0 { 255 } else {
+                let strength = |copy| {
+                    if regional::plain_cobra_caudal(copy, sex) { 0u16 } else { 255 }
+                };
+                (strength(self.fin.0) + strength(self.fin.1)).div_ceil(2) as u8
+            },
+            albino_caudal_print: albino_caudal_print(self.fin, sex, ornaments),
             silverado_red: false,
             body_accent: accent_body.then(|| paint(vivid_body)),
-            fin: paint_fin(fin),
-            fin_accent: accent.map(paint_fin),
+            fin: paint_fin(fin, caudal_warm),
+            fin_accent: accent.map(|rgb| paint_fin(rgb, caudal_warm)),
             dorsal,
+            pectoral,
             ornaments,
             tail_form,
-            tail_length: dim(self.length, 76 - u16::from(berlin_dose) * 10),
-            tail_angle: dim(self.angle, 92 - u16::from(berlin_dose) * 7),
-            tail_edge: edge_sum.signum(),
+            tail_length,
+            tail_angle,
+            tail_edge: (edge_a + edge_b).signum(),
             tail_quality: mean(self.quality),
             blond,
             body_length_mm,

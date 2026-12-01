@@ -51,10 +51,17 @@ pub(super) fn pack_pectoral(image: &mut ColorImage, sex: Sex, w: usize, h: usize
             let tx = (x - x0) * 127 / (x1 - x0 - 1);
             let ty = (y - y0) * 79 / (y1 - y0 - 1);
             let [r, g, b, a] = layer.get_pixel(176 + tx as u32, ty as u32).0;
+            // The moving fin has its own membrane. Only the raised rays
+            // catch a strong highlight as it sweeps across the flank.
+            let ray = smooth(142., 228., f32::from(g));
             let [r, g, b, a] = if let Some([red, green, blue]) = tint {
-                [red + r / 8, green + g / 8, blue + b / 7, a.saturating_add(a / 2)]
+                let lit = |c: u8| (f32::from(c) * (0.88 + 0.12 * ray)
+                    + f32::from(255 - c) * 0.15 * ray).round() as u8;
+                [lit(red), lit(green), lit(blue),
+                 (f32::from(a) * (1.10 + 0.34 * ray)).min(255.) as u8]
             } else {
-                [r, g, b, a]
+                [150 + r / 4, 162 + g / 4, 177 + b / 4,
+                 (f32::from(a) * (0.18 + 0.57 * ray)) as u8]
             };
             image[(x, y)] = Color32::from_rgba_unmultiplied(r, g, b, a);
         }

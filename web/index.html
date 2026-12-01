@@ -84,6 +84,14 @@
     };
     applyLanguage(language);
     window.reloadGuppyPage = () => window.location.reload();
+    window.loadGuppyBackdrop = (path, done) => {
+      fetch(new URL(`aquariums/${path}`, location.href), {signal: AbortSignal.timeout(10000)})
+        .then(response => {
+          if (!response.ok) throw new Error(`Aquarium image: HTTP ${response.status}`);
+          return response.arrayBuffer();
+        })
+        .then(buffer => done(new Uint8Array(buffer)), () => done(new Uint8Array(0)));
+    };
     window.setGuppyLanguage = code => {
       applyLanguage(code);
       try { localStorage.setItem(languageKey, language); } catch {}

@@ -1,6 +1,7 @@
 use super::{Strain, TailForm, appearance::*};
 mod dat_guppy;
 mod fish_ua;
+pub(super) mod fin_proportions;
 pub(super) mod zeke;
 
 pub(super) struct Profile {
@@ -13,7 +14,36 @@ pub(super) struct Profile {
 
 pub(super) const WORKSHOP_SILVERADO_TAIL: [u8; 3] = [39, 70, 102];
 pub(super) const WORKSHOP_SADDLEBACK_TAIL: [u8; 3] = [226, 190, 66];
+pub(super) const WORKSHOP_SADDLEBACK_BODY: [u8; 3] = [169, 174, 98];
+pub(super) const WORKSHOP_SADDLEBACK_DORSAL: [u8; 3] = [199, 172, 89];
 pub(super) const WORKSHOP_RED_ROSE_BODY: [u8; 3] = [155, 126, 113];
+pub(super) const PLATINUM_CAUDAL: [u8; 3] = [225, 236, 212];
+pub(super) const PLATINUM_DORSAL: [u8; 3] = [221, 236, 220];
+pub(super) const RED_MOSAIC_BODY: [u8; 3] = [94, 126, 146];
+pub(super) const RED_MOSAIC_TAIL: [u8; 3] = [253, 127, 32];
+pub(super) const RED_MOSAIC_DORSAL: [u8; 3] = [235, 124, 36];
+pub(super) const WHITE_MOSAIC_CAUDAL: [u8; 3] = [232, 231, 220];
+pub(super) const WHITE_MOSAIC_DORSAL: [u8; 3] = [218, 220, 211];
+
+pub(super) fn plain_cobra_caudal(copy: [u8; 3], sex: crate::Sex) -> bool {
+    // The dams of MS37, MS40, MS42, MS52 and MS57 have clear or smoky rays.
+    let plain_dam = sex == crate::Sex::Dam && matches!(copy,
+        [228, 144, 98] | [233, 185, 89] | [230, 194, 108] | [228, 205, 144] | [216, 212, 146]
+    );
+    // Dat Guppy MS12, MS46 and MS53 and the Fish UA red-tail have a netted flank,
+    // with an even field of pigment between the caudal rays.
+    plain_dam || matches!(copy, [54, 53, 91] | [84, 111, 157] | [189, 88, 55] | [233, 100, 51] | [249, 92, 24])
+        || zeke::plain_cobra_caudal(copy)
+}
+
+pub(super) fn pectoral_colour(copy: [u8; 3]) -> Option<[u8; 3]> {
+    // MS24 shows the open blue pectoral against the male's orange fins.
+    if copy == [141, 174, 189] { Some([63, 135, 192]) } else { zeke::pectoral_colour(copy) }
+}
+
+pub(super) fn albino_caudal_print(copy: [u8; 3]) -> Option<(u32, [u8; 3])> {
+    zeke::albino_caudal_print(copy)
+}
 
 const fn model(
     colours: [[u8; 3]; 3],
@@ -59,7 +89,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 22, 22, 38],
         ),
         WhiteMosaic => model(
-            [[183, 188, 182], [232, 231, 220], [218, 220, 211]],
+            [[183, 188, 182], WHITE_MOSAIC_CAUDAL, WHITE_MOSAIC_DORSAL],
             Triangle,
             MOSAIC,
             [65, 84],
@@ -318,7 +348,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [25, 20, 17, 34],
         ),
         WorkshopYellowSaddleback => model(
-            [[169, 174, 98], WORKSHOP_SADDLEBACK_TAIL, [199, 172, 89]],
+            [WORKSHOP_SADDLEBACK_BODY, WORKSHOP_SADDLEBACK_TAIL, WORKSHOP_SADDLEBACK_DORSAL],
             Lyre,
             HALF_BLACK | BOLD_RAYS,
             [61, 53],
@@ -388,7 +418,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 22, 27, 41],
         ),
         PlatinumAlbino => model(
-            [[225, 195, 119], [225, 236, 212], [221, 236, 220]],
+            [[231, 222, 192], PLATINUM_CAUDAL, PLATINUM_DORSAL],
             Fan,
             SHEER_FINS,
             [65, 82],
@@ -437,7 +467,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 22, 29, 45],
         ),
         DumboRedMosaic => model(
-            [[94, 126, 146], [253, 127, 32], [235, 124, 36]],
+            [RED_MOSAIC_BODY, RED_MOSAIC_TAIL, RED_MOSAIC_DORSAL],
             Fan,
             HALF_BLACK | MOSAIC | TIGER_BANDS | DUMBO,
             [72, 95],
@@ -486,7 +516,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [29, 22, 27, 42],
         ),
         MoscowFiligree => model(
-            [[183, 163, 131], [253, 122, 31], [244, 111, 32]],
+            [[79, 83, 97], [242, 98, 45], [228, 91, 48]],
             Fan,
             METAL_HEAD | FINE_LACE,
             [62, 92],

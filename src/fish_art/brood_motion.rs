@@ -548,7 +548,7 @@ fn brood_swim(
         routes,
         artemia,
         time,
-        Backdrop::FIRST,
+        Scenery::full(tank, Backdrop::FIRST),
         BroodAge::ADULT,
     );
 }
@@ -561,7 +561,7 @@ pub fn brood_swim_at_age(
     routes: &mut [BroodRoute],
     artemia: &mut Artemia,
     time: f32,
-    backdrop: Backdrop,
+    scenery: Scenery,
     age: BroodAge,
 ) {
     let water = tank.shrink2(tank.size() * vec2(0.014, 0.037));
@@ -570,7 +570,7 @@ pub fn brood_swim_at_age(
         tank,
         water,
         Some(feeding_levels),
-        Some(Scenery::full(tank, backdrop)),
+        Some(scenery),
         age,
         brood.map(|(sex, look)| Resident::Line(sex, look)),
         routes,

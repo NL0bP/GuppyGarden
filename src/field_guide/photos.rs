@@ -1,7 +1,10 @@
 use super::{image_crop, take_line};
 use bevy_egui::egui::{self, Color32, TextureHandle, vec2};
-use guppy_garden::lineage::Strain;
-use guppy_garden::localization::text as tr;
+use guppy_garden::{
+    Sex,
+    lineage::{Genome, Strain},
+    localization::{pick, text as tr},
+};
 use serde::Deserialize;
 use std::sync::LazyLock;
 
@@ -12,6 +15,7 @@ struct Photo {
     source: String,
     origin: Option<String>,
     rect: [u16; 4],
+    strain: Option<Strain>,
 }
 
 #[derive(Deserialize)]
@@ -20,6 +24,8 @@ struct Album {
     nav: String,
     title: String,
     intro: String,
+    #[serde(default)]
+    compare_sire: bool,
     photos: Vec<Photo>,
 }
 
@@ -29,10 +35,11 @@ static ALBUMS: LazyLock<Vec<Album>> = LazyLock::new(|| {
 });
 
 impl Album {
-    fn png(&self) -> &'static [u8] {
+    fn plate(&self) -> &'static [u8] {
         macro_rules! plates {
             ($($name:literal),+) => { match self.id.as_str() {
                 $($name => include_bytes!(concat!("../../assets/field_guide/", $name, ".png")),)+
+                "arowana-fins" => include_bytes!("../../assets/field_guide/arowana-fins.jpg"),
                 _ => unreachable!("missing plate for {}", self.id),
             } }
         }
@@ -51,22 +58,6 @@ impl Album {
             "aquascapes"
         )
     }
-
-    fn strain(&self, photo: usize) -> Option<Strain> {
-        use Strain::*;
-        Some(match (self.id.as_str(), photo) {
-            ("gulfstream", 0) => MoscowBlue,
-            ("gulfstream", 1) => YellowPearl,
-            ("gulfstream", 3) => Marlboro,
-            ("flamenco", 0) => Flamenco,
-            ("flamenco", 1) => GreenDelta,
-            ("background", 0) => PearlLemon,
-            ("background", 1) => PearlGold,
-            ("background", 2) => PearlGrey,
-            ("fins", 1) => Carnation,
-            _ => return None,
-        })
-    }
 }
 
 #[derive(Default)]
@@ -74,7 +65,7 @@ pub(super) struct Gallery {
     album: usize,
     photo: usize,
     enlarged: bool,
-    // Dropping the previous texture keeps browsing all 64 pictures bounded on WebGL.
+    // Keep only the current album's texture on WebGL.
     texture: Option<(usize, TextureHandle)>,
 }
 
@@ -109,7 +100,7 @@ impl Gallery {
             return texture.clone();
         }
         let album = &ALBUMS[self.album];
-        let plate = image::load_from_memory_with_format(album.png(), image::ImageFormat::Png)
+        let plate = image::load_from_memory(album.plate())
             .expect("bundled photo plate")
             .into_rgb8();
         let image = egui::ColorImage::from_rgb(
@@ -131,6 +122,7 @@ impl Gallery {
             ui.label(tr("Раздел"));
             egui::ComboBox::from_id_salt("photo-album")
                 .width(ui.available_width())
+                .height(440.)
                 .truncate()
                 .selected_text(tr(&ALBUMS[self.album].nav))
                 .show_ui(ui, |ui| {
@@ -156,8 +148,7 @@ impl Gallery {
         ui.label(tr(&album.intro));
         ui.add_space(5.);
         let plate = self.texture(ui.ctx());
-        let mut result = None;
-        let mut caption = |ui: &mut egui::Ui| {
+        let title = |ui: &mut egui::Ui| {
             ui.weak(guppy_garden::localized_format!(
                 "Снимок {} из {}",
                 "Photo {} of {}",
@@ -165,21 +156,25 @@ impl Gallery {
                 album.photos.len()
             ));
             ui.strong(tr(&photo.title));
+        };
+        let caption = |ui: &mut egui::Ui| {
+            title(ui);
             ui.label(tr(&photo.caption));
             match &photo.origin {
                 Some(file) => ui.weak(format!("{} · {file}", tr(&photo.source))),
                 None => ui.weak(tr(&photo.source)),
             };
-            if let Some(strain) = album.strain(self.photo) {
-                result = take_line(ui, strain);
-            }
+            photo.strain.and_then(|strain| take_line(ui, strain))
         };
-        if ui.available_width() >= 670. && !self.enlarged {
+        let result = if let Some(strain) = photo.strain.filter(|_| album.compare_sire) {
+            title(ui);
+            fin_comparison(ui, photo, &plate, strain, self.enlarged)
+        } else if ui.available_width() >= 670. && !self.enlarged {
             ui.columns(2, |cols| {
                 let width = cols[0].available_width();
                 cols[0].add(image_crop(&plate, photo.rect, vec2(width, 275.)));
-                caption(&mut cols[1]);
-            });
+                caption(&mut cols[1])
+            })
         } else {
             let height = if self.enlarged { 560. } else { 245. };
             ui.add(image_crop(
@@ -187,8 +182,8 @@ impl Gallery {
                 photo.rect,
                 vec2(ui.available_width(), height),
             ));
-            caption(ui);
-        }
+            caption(ui)
+        };
         ui.add_space(6.);
         egui::ScrollArea::horizontal()
             .id_salt(("photo-filmstrip", self.album))
@@ -213,6 +208,46 @@ impl Gallery {
     }
 }
 
+fn fin_comparison(
+    ui: &mut egui::Ui,
+    photo: &Photo,
+    plate: &TextureHandle,
+    strain: Strain,
+    enlarged: bool,
+) -> Option<super::BreederChoice> {
+    let height = if enlarged { 560. } else { 275. };
+    let photograph = |ui: &mut egui::Ui| {
+        let credit = ui.strong(tr(&photo.source));
+        if let Some(file) = &photo.origin {
+            credit.on_hover_text(file);
+        }
+        ui.add(image_crop(plate, photo.rect, vec2(ui.available_width(), height)));
+    };
+    let portrait = |ui: &mut egui::Ui, sex, limit| {
+        let look = Genome::founder(strain, sex).appearance(sex);
+        super::video_strains::portrait(ui, sex, look, limit);
+    };
+    let sire = |ui: &mut egui::Ui| {
+        ui.strong(pick("Игровой самец", "In-game male"));
+        portrait(ui, Sex::Sire, height);
+    };
+    if ui.available_width() >= 360. && !enlarged {
+        ui.columns(2, |columns| {
+            photograph(&mut columns[0]);
+            sire(&mut columns[1]);
+        });
+    } else {
+        photograph(ui);
+        sire(ui);
+    }
+    ui.label(tr(&photo.caption));
+    let choice = take_line(ui, strain);
+    ui.collapsing(pick("Игровая самка", "In-game female"), |ui| {
+        portrait(ui, Sex::Dam, 170.);
+    });
+    choice
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -234,7 +269,7 @@ mod tests {
                 break;
             }
         }
-        assert_eq!(visited.len(), 64);
+        assert_eq!(visited.len(), 69);
         for position in visited.into_iter().rev() {
             assert_eq!((gallery.album, gallery.photo), position);
             gallery.step(false);

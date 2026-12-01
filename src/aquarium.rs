@@ -5,8 +5,14 @@ use bevy_egui::egui::{
 use rand::Rng;
 use std::f32::consts::TAU;
 
+mod adaptive;
+mod generated_motion;
+mod plant_motion;
 mod shelters;
+use plant_motion::{Patch, patch};
 pub(super) use shelters::Scenery;
+
+const PANORAMA_ROWS: [f32; 4] = [0., 0.16, 0.81, 1.];
 
 pub(super) fn texture(
     painter: &Painter,
@@ -27,6 +33,10 @@ fn load_texture(painter: &Painter, name: &str, bytes: &[u8]) -> TextureHandle {
     let photo = image::load_from_memory(bytes)
         .expect("bundled image")
         .into_rgba8();
+    upload_texture(painter, name, &photo)
+}
+
+fn upload_texture(painter: &Painter, name: &str, photo: &image::RgbaImage) -> TextureHandle {
     let pixels = ColorImage::from_rgba_unmultiplied(
         [photo.width() as usize, photo.height() as usize],
         photo.as_raw(),
@@ -43,6 +53,12 @@ fn cover_uv(frame: Rect, image_size: [usize; 2]) -> Rect {
     // away the ends of the panorama.
     let left = ((1. - extent.x) * 0.5).min(0.035);
     Rect::from_min_size(pos2(left, (1. - extent.y) * 0.5), extent)
+}
+
+fn centered_cover_uv(frame: Rect, image_size: [usize; 2]) -> Rect {
+    let ratio = (frame.width() / frame.height()) / (image_size[0] as f32 / image_size[1] as f32);
+    let extent = vec2(ratio.min(1.), ratio.recip().min(1.));
+    Rect::from_center_size(pos2(0.5, 0.5), extent)
 }
 
 fn aquarium_photo(painter: &Painter) -> TextureHandle {
@@ -117,6 +133,7 @@ struct BackdropArt {
     surface: f32,
     gravel: f32,
     banks: [(f32, f32); 2],
+    plants: &'static [Patch],
 }
 
 const fn art(
@@ -124,123 +141,210 @@ const fn art(
     surface: f32,
     gravel: f32,
     banks: [(f32, f32); 2],
+    plants: &'static [Patch],
 ) -> BackdropArt {
     BackdropArt {
         bytes,
         surface,
         gravel,
         banks,
+        plants,
     }
 }
 
-const BACKDROPS: [BackdropArt; 17] = [
+const BACKDROPS: [BackdropArt; adaptive::PANORAMAS.len()] = [
     art(
         include_bytes!("../assets/aquarium.png"),
         0.075,
         0.972,
         [(0.049, 0.69), (0.963, 0.74)],
+        &[
+            patch([0, 56, 332, 390], 2.5, 6.7),
+            patch([1272, 56, 1536, 403], 2.05, 8.0),
+        ],
     ),
     art(
         include_bytes!("../assets/aquariums/mossy-roots.jpg"),
         0.060,
         0.950,
         [(0.105, 0.80), (0.925, 0.78)],
+        &[
+            patch([172, 139, 282, 205], 1.75, 7.4),
+            patch([1215, 60, 1410, 150], 1.85, 8.6),
+        ],
     ),
     art(
         include_bytes!("../assets/aquariums/basalt-canyon.jpg"),
         0.047,
         0.950,
         [(0.104, 0.72), (0.916, 0.74)],
+        &[
+            patch([0, 38, 144, 149], 2.05, 6.3),
+            patch([276, 358, 375, 448], 1.65, 7.8),
+            patch([1440, 44, 1536, 166], 1.95, 8.5),
+        ],
     ),
     art(
         include_bytes!("../assets/aquariums/jungle-ferns.jpg"),
         0.054,
         0.928,
         [(0.112, 0.78), (0.908, 0.73)],
+        &[
+            patch([38, 52, 217, 223], 2.3, 7.1),
+            patch([1298, 49, 1520, 223], 2.45, 8.7),
+        ],
     ),
     art(
         include_bytes!("../assets/aquariums/amber-blackwater.jpg"),
         0.069,
         0.938,
         [(0.073, 0.76), (0.888, 0.46)],
+        &[
+            patch([34, 103, 298, 263], 2.2, 7.9),
+            patch([1410, 51, 1536, 136], 1.75, 9.2),
+        ],
     ),
     art(
         include_bytes!("../assets/aquariums/white-sand.jpg"),
         0.062,
         0.948,
         [(0.087, 0.74), (0.946, 0.81)],
+        &[
+            patch([7, 42, 172, 140], 1.85, 6.1),
+            patch([226, 324, 372, 448], 2.15, 7.4),
+            patch([1288, 51, 1536, 278], 2.05, 8.1),
+        ],
     ),
     art(
         include_bytes!("../assets/aquariums/riverbank.jpg"),
         0.055,
         0.943,
         [(0.083, 0.77), (0.926, 0.81)],
+        &[
+            patch([14, 48, 337, 232], 2.7, 6.0),
+            patch([1266, 51, 1536, 212], 2.35, 7.7),
+        ],
     ),
     art(
         include_bytes!("../assets/aquariums/red-stems.jpg"),
         0.048,
         0.941,
         [(0.126, 0.72), (0.925, 0.73)],
+        &[
+            patch([20, 42, 271, 151], 2.15, 7.2),
+            patch([1256, 49, 1525, 201], 2.45, 8.4),
+        ],
     ),
     art(
         include_bytes!("../assets/aquariums/forest-pool.jpg"),
         0.055,
         0.945,
         [(0.092, 0.75), (0.930, 0.72)],
+        &[
+            patch([203, 60, 376, 175], 1.75, 8.4),
+            patch([1315, 123, 1528, 271], 2.4, 9.4),
+        ],
     ),
     art(
         include_bytes!("../assets/aquariums/moonlit-slate.jpg"),
         0.059,
         0.944,
         [(0.075, 0.73), (0.915, 0.80)],
+        &[
+            patch([98, 46, 319, 143], 1.95, 8.2),
+            patch([1132, 195, 1341, 383], 2.18, 9.2),
+        ],
     ),
     art(
         include_bytes!("../assets/aquariums/limestone-spring.jpg"),
         0.068,
         0.944,
         [(0.090, 0.76), (0.921, 0.79)],
+        &[
+            patch([142, 51, 289, 228], 2.35, 6.8),
+            patch([1232, 51, 1517, 183], 2.28, 8.0),
+        ],
     ),
     art(
         include_bytes!("../assets/aquariums/autumn-bank.jpg"),
         0.057,
         0.925,
         [(0.080, 0.73), (0.926, 0.71)],
+        &[
+            patch([238, 133, 447, 313], 2.32, 8.1),
+            patch([1191, 87, 1424, 222], 2.25, 9.1),
+        ],
     ),
     art(
         include_bytes!("../assets/aquariums/blue-grotto.jpg"),
         0.068,
         0.943,
         [(0.091, 0.76), (0.921, 0.76)],
+        &[
+            patch([0, 65, 83, 173], 1.65, 7.2),
+            patch([166, 146, 271, 278], 2.3, 8.1),
+            patch([1188, 236, 1268, 363], 2.1, 9.0),
+        ],
     ),
     art(
         include_bytes!("../assets/aquariums/emerald-bamboo.jpg"),
         0.065,
         0.934,
         [(0.071, 0.71), (0.945, 0.74)],
+        &[
+            patch([0, 36, 430, 317], 3.0, 6.4),
+            patch([1075, 36, 1536, 256], 2.45, 8.1),
+        ],
     ),
     art(
         include_bytes!("../assets/aquariums/pink-stone.jpg"),
         0.052,
         0.930,
         [(0.081, 0.59), (0.916, 0.71)],
+        &[
+            patch([6, 43, 273, 163], 2.3, 7.1),
+            patch([1139, 197, 1290, 351], 2.18, 8.2),
+            patch([1325, 49, 1536, 164], 1.95, 7.8),
+        ],
     ),
     art(
         include_bytes!("../assets/aquariums/cloudy-highland.jpg"),
         0.066,
         0.951,
         [(0.088, 0.72), (0.926, 0.73)],
+        &[
+            patch([266, 212, 383, 274], 1.55, 7.5),
+            patch([1147, 263, 1291, 371], 2.2, 8.5),
+        ],
     ),
     art(
         include_bytes!("../assets/aquariums/tropical-lagoon.jpg"),
         0.070,
         0.950,
         [(0.078, 0.73), (0.930, 0.73)],
+        &[
+            patch([102, 101, 365, 254], 2.55, 6.4),
+            patch([1237, 91, 1526, 316], 2.45, 8.1),
+        ],
     ),
 ];
 
 impl Backdrop {
     pub(super) const FIRST: Self = Self(0);
-    pub(super) const COUNT: usize = BACKDROPS.len();
+    const EMERALD_BAMBOO: Self = Self(13);
+    pub(super) const COUNT: usize = BACKDROPS.len() + adaptive::NEW_SCENES.len();
+
+    fn is_panorama(self) -> bool {
+        self.0 < BACKDROPS.len()
+    }
+
+    fn bundled_photo(self) -> &'static [u8] {
+        if self.is_panorama() {
+            BACKDROPS[self.0].bytes
+        } else {
+            adaptive::NEW_SCENES[self.0 - BACKDROPS.len()].1
+        }
+    }
 
     pub(super) fn next(self) -> Self {
         Self((self.0 + 1) % Self::COUNT)
@@ -250,8 +354,16 @@ impl Backdrop {
         self.0 + 1
     }
 
+    pub(super) fn picker(&mut self, ui: &mut bevy_egui::egui::Ui) -> bool {
+        let previous = self.0;
+        crate::navigation::picker(ui, "aquarium-backdrop", &mut self.0, Self::COUNT, |index| {
+            guppy_garden::localized_format!("Фон №{}", "Background #{}", index + 1)
+        });
+        self.0 != previous
+    }
+
     pub(super) fn choose(previous: Option<Self>, rng: &mut impl Rng) -> Self {
-        let index = rng.random_range(0..BACKDROPS.len() - usize::from(previous.is_some()));
+        let index = rng.random_range(0..Self::COUNT - usize::from(previous.is_some()));
         Self(index + usize::from(previous.is_some_and(|previous| index >= previous.0)))
     }
 
@@ -267,27 +379,37 @@ impl Backdrop {
         {
             return texture;
         }
-        let texture = load_texture(painter, "fullscreen aquarium", BACKDROPS[self.0].bytes);
+        let texture = load_texture(painter, "fullscreen aquarium", self.bundled_photo());
         ctx.data_mut(|data| data.insert_temp(key, (self, texture.clone())));
         texture
     }
 }
 
-pub fn full_water(painter: &Painter, rect: Rect, time: f32, backdrop: Backdrop) -> FeedingLevels {
-    let scenery = Scenery::full(rect, backdrop);
-    let art = &BACKDROPS[backdrop.0];
-    scenery.paint(painter, backdrop.texture(painter).id(), Color32::WHITE);
+pub fn full_water(painter: &Painter, rect: Rect, time: f32, backdrop: Backdrop) -> (FeedingLevels, Scenery) {
+    let variant = adaptive::Variant::select(backdrop, rect, painter.ctx().pixels_per_point());
+    let (scenery, photo) = match variant.and_then(|variant| {
+        adaptive::photo(painter, variant).map(|photo| (variant, photo))
+    }) {
+        Some((variant, photo)) => (Scenery::adapted(rect, backdrop, variant), photo.texture),
+        None => (Scenery::full(rect, backdrop), backdrop.texture(painter)),
+    };
+    scenery.paint(painter, photo.id(), Color32::WHITE);
     particles(painter, rect, time);
-    FeedingLevels {
-        surface: scenery.point(pos2(0.5, art.surface)).y,
-        bottom: scenery.point(pos2(0.5, art.gravel)).y,
-    }
+    let (surface, gravel) = scenery.feeding_lines();
+    let levels = FeedingLevels {
+        surface: scenery.point(pos2(0.5, surface)).y.max(rect.top()),
+        bottom: scenery.point(pos2(0.5, gravel)).y.min(rect.bottom()),
+    };
+    (levels, scenery)
 }
 
 pub fn preview_water(painter: &Painter, rect: Rect) {
     let mut mesh = Mesh::default();
-    let top = Color32::from_rgb(42, 50, 57);
-    let bottom = Color32::from_rgb(15, 23, 29);
+    let (top, bottom) = if painter.ctx().style().visuals.dark_mode {
+        (Color32::from_rgb(42, 50, 57), Color32::from_rgb(15, 23, 29))
+    } else {
+        (Color32::from_rgb(202, 217, 219), Color32::from_rgb(139, 165, 171))
+    };
     mesh.colored_vertex(rect.left_top(), top);
     mesh.colored_vertex(rect.right_top(), top);
     mesh.colored_vertex(rect.left_bottom(), bottom);
@@ -342,6 +464,16 @@ fn particles(painter: &Painter, rect: Rect, time: f32) {
 mod tests {
     use super::*;
     #[test]
+    fn screensavers_include_all_thirty_seven_scenes() {
+        let mut scene = Backdrop::FIRST;
+        for expected in 1..=37 {
+            assert_eq!(scene.number(), expected);
+            scene = scene.next();
+        }
+        assert_eq!(scene, Backdrop::FIRST);
+    }
+
+    #[test]
     fn narrow_parent_tanks_keep_a_real_planted_bank_in_view() {
         let frame = Rect::from_min_size(pos2(12., 70.), vec2(320., 175.));
         let crop = cover_uv(frame, [1536, 512]);
@@ -364,7 +496,7 @@ mod tests {
     fn every_backdrop_can_be_selected_without_repeating_the_previous_one() {
         use rand::{SeedableRng, rngs::StdRng};
         let mut rng = StdRng::seed_from_u64(10308);
-        let mut seen = [false; BACKDROPS.len()];
+        let mut seen = [false; Backdrop::COUNT];
         let mut previous = None;
         for _ in 0..350 {
             let next = Backdrop::choose(previous, &mut rng);
