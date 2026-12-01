@@ -1,6 +1,6 @@
 use super::{Strain, video_strains};
 use crate::{
-    aquarium::{Backdrop, full_water},
+    aquarium::{Backdrop, full_water, prepare_background},
     fish_art::{Artemia, BroodAge, BroodRoute, brood_routes, brood_swim_at_age},
     storage::ScreensaverSettings,
 };
@@ -14,6 +14,7 @@ use rand::{SeedableRng, rngs::SmallRng};
 
 const SOURCE: &str = "hsfeVR3uhVk";
 const TANK_SIZE: usize = 24;
+const BACKDROP_PRELOAD_SECONDS: f32 = 3.0;
 
 struct Entry {
     strain: Strain,
@@ -403,6 +404,7 @@ struct MoscowAquarium {
     opened_index: usize,
     index: usize,
     backdrop: Backdrop,
+    pending_backdrop: Option<(Backdrop, f32)>,
     fish: Vec<(Sex, Appearance)>,
     routes: Vec<BroodRoute>,
     artemia: Artemia,
@@ -418,6 +420,7 @@ impl MoscowAquarium {
             opened_index: index,
             index,
             backdrop,
+            pending_backdrop: None,
             fish: Vec::new(),
             routes: Vec::new(),
             artemia: Artemia::default(),
@@ -458,19 +461,18 @@ impl MoscowAquarium {
     }
 
     fn advance(&mut self, time: f32) {
-        let Some(playback) = &mut self.playback else {
-            return;
-        };
-        let change_background = time >= playback.next_background;
-        let change_line = time >= playback.next_line;
-        if change_background {
-            playback.next_background = time + playback.settings.background_seconds as f32;
+        if let Some(playback) = &self.playback
+            && self.pending_backdrop.is_none()
+            && time + BACKDROP_PRELOAD_SECONDS >= playback.next_background
+        {
+            self.pending_backdrop = Some((self.backdrop.next(), playback.next_background));
         }
-        if change_line {
+        let change_line = self
+            .playback
+            .as_ref()
+            .is_some_and(|playback| time >= playback.next_line);
+        if change_line && let Some(playback) = &mut self.playback {
             playback.next_line = time + playback.settings.brood_seconds as f32;
-        }
-        if change_background {
-            self.backdrop = self.backdrop.next();
         }
         if change_line {
             self.show_line((self.index + 1) % LINES.len(), time);
@@ -494,6 +496,16 @@ impl MoscowAquarium {
             return (false, false);
         }
         let painter = ui.painter_at(available);
+        if let Some((backdrop, switch_at)) = self.pending_backdrop {
+            let ready = prepare_background(&painter, available, backdrop);
+            if ready && time >= switch_at {
+                self.backdrop = backdrop;
+                self.pending_backdrop = None;
+                if let Some(playback) = &mut self.playback {
+                    playback.next_background = time + playback.settings.background_seconds as f32;
+                }
+            }
+        }
         let (levels, scenery) = full_water(&painter, available, time, self.backdrop);
         brood_swim_at_age(
             &painter,
@@ -567,6 +579,7 @@ impl MoscowAquarium {
                 ));
                 if ui.button(tr("Остановить заставку")).clicked() {
                     self.playback = None;
+                    self.pending_backdrop = None;
                     self.settings_open = false;
                 }
             }
@@ -575,8 +588,14 @@ impl MoscowAquarium {
             }
             close
         });
-        if self.backdrop.picker(ui) && let Some(playback) = &mut self.playback {
-            playback.next_background = time + playback.settings.background_seconds as f32;
+        let mut selected_backdrop = self
+            .pending_backdrop
+            .map_or(self.backdrop, |(backdrop, _)| backdrop);
+        if selected_backdrop.picker(ui) {
+            self.pending_backdrop = Some((selected_backdrop, time));
+            if let Some(playback) = &mut self.playback {
+                playback.next_background = time + playback.settings.background_seconds as f32;
+            }
         }
         let mut index = self.index;
         crate::navigation::picker(ui, "moscow-fullscreen-line", &mut index, LINES.len(), |i| LINES[i].name());

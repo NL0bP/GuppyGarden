@@ -403,6 +403,13 @@ pub fn full_water(painter: &Painter, rect: Rect, time: f32, backdrop: Backdrop) 
     (levels, scenery)
 }
 
+pub(super) fn prepare_background(painter: &Painter, rect: Rect, backdrop: Backdrop) -> bool {
+    match adaptive::Variant::select(backdrop, rect, painter.ctx().pixels_per_point()) {
+        Some(variant) => adaptive::prepare(painter, variant),
+        None => true,
+    }
+}
+
 pub fn preview_water(painter: &Painter, rect: Rect) {
     let mut mesh = Mesh::default();
     let (top, bottom) = if painter.ctx().style().visuals.dark_mode {

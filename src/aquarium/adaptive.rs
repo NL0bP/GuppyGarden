@@ -1,7 +1,7 @@
 use super::{
     Backdrop, Id, Painter, Rect, TextureHandle, generated_motion, pos2, upload_texture, vec2,
 };
-use std::sync::Arc;
+use std::{collections::VecDeque, sync::Arc};
 
 pub(super) const SIZES: [(u16, u16); 14] = [
     (540, 960),
@@ -154,34 +154,59 @@ struct Load {
     variant: Variant,
     pending: Completion,
     photo: Option<Photo>,
+    failed: bool,
 }
 
 type Completion = Arc<std::sync::Mutex<Option<Vec<u8>>>>;
+const PHOTO_CACHE_CAPACITY: usize = 2;
 
 pub(super) fn photo(painter: &Painter, variant: Variant) -> Option<Photo> {
+    load_photo(painter, variant).0
+}
+
+pub(super) fn prepare(painter: &Painter, variant: Variant) -> bool {
+    load_photo(painter, variant).1
+}
+
+fn load_photo(painter: &Painter, variant: Variant) -> (Option<Photo>, bool) {
     let ctx = painter.ctx();
     let key = Id::new("adaptive aquarium background");
-    let mut load = ctx
-        .data(|data| data.get_temp::<Load>(key))
-        .filter(|load| load.variant == variant)
-        .unwrap_or_else(|| Load {
-            variant,
-            pending: request(variant, ctx),
-            photo: None,
+    let mut loads = ctx
+        .data(|data| data.get_temp::<VecDeque<Load>>(key))
+        .unwrap_or_default();
+    let mut load = loads
+        .iter()
+        .position(|load| load.variant == variant)
+        .and_then(|index| loads.remove(index))
+        .unwrap_or_else(|| {
+            if loads.len() == PHOTO_CACHE_CAPACITY {
+                loads.pop_front();
+            }
+            Load {
+                variant,
+                pending: request(variant, ctx),
+                photo: None,
+                failed: false,
+            }
         });
-    if let Some(bytes) = load.pending.lock().unwrap().take()
-        && let Ok(image) = image::load_from_memory(&bytes)
-    {
-        let rgba = image.into_rgba8();
-        let texture = upload_texture(painter, "adaptive aquarium", &rgba);
-        load.photo = Some(Photo {
-            bytes: bytes.into(),
-            texture,
-        });
+    if let Some(bytes) = load.pending.lock().unwrap().take() {
+        match image::load_from_memory(&bytes) {
+            Ok(image) => {
+                let rgba = image.into_rgba8();
+                let texture = upload_texture(painter, "adaptive aquarium", &rgba);
+                load.photo = Some(Photo {
+                    bytes: bytes.into(),
+                    texture,
+                });
+            }
+            Err(_) => load.failed = true,
+        }
     }
     let photo = load.photo.clone();
-    ctx.data_mut(|data| data.insert_temp(key, load));
-    photo
+    let resolved = photo.is_some() || load.failed;
+    loads.push_back(load);
+    ctx.data_mut(|data| data.insert_temp(key, loads));
+    (photo, resolved)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -189,7 +214,9 @@ fn request(variant: Variant, _: &bevy_egui::egui::Context) -> Completion {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("assets/aquariums/adaptive")
         .join(variant.filename());
-    Arc::new(std::sync::Mutex::new(std::fs::read(path).ok()))
+    Arc::new(std::sync::Mutex::new(Some(
+        std::fs::read(path).unwrap_or_default(),
+    )))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -206,10 +233,8 @@ fn request(variant: Variant, ctx: &bevy_egui::egui::Context) -> Completion {
     let result = pending.clone();
     let ctx = ctx.clone();
     let callback = Closure::once_into_js(move |bytes: Vec<u8>| {
-        if !bytes.is_empty() {
-            *result.lock().unwrap() = Some(bytes);
-            ctx.request_repaint();
-        }
+        *result.lock().unwrap() = Some(bytes);
+        ctx.request_repaint();
     });
     load(&variant.filename(), &callback);
     pending
