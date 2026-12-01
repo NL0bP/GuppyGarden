@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 82
+
+- The screensaver preloads the next background at the size needed for the current screen and switches only when it is ready. The current background stays visible while it loads. Manual background selection uses the same staged loading.
+
 ## Build 81
 
 - Both fullscreen aquariums offer 37 scenes. Pick a backdrop from the toolbar or let the screensaver cycle through the entire catalog.
