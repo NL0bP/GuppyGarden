@@ -116,7 +116,7 @@ impl SelectionTable {
             .corner_radius(7)
             .inner_margin(9);
         panel.show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
+            crate::appearance::control_row(ui, |ui| {
                 ui.label(tr("Пол"));
                 for (value, label) in [(None, tr("Все")), (Some(Sex::Dam), tr("Самки")), (Some(Sex::Sire), tr("Самцы"))] {
                     ui.selectable_value(&mut self.filter.sex, value, label);
@@ -140,7 +140,7 @@ impl SelectionTable {
                         }
                     });
             });
-            ui.horizontal_wrapped(|ui| {
+            crate::appearance::control_row(ui, |ui| {
                 ui.label(tr("Видимые отметины")).on_hover_text(tr("Здесь учитывается рисунок, который виден на взрослой рыбе. Носителя blond ищите в отдельном списке blond."));
                 for &(bit, label) in &MARKS {
                     if ui.selectable_label(self.filter.marks & bit != 0, tr(label)).clicked() {
@@ -151,7 +151,7 @@ impl SelectionTable {
             if self.filter.marks.count_ones() > 1 {
                 small(ui, tr("В результатах нужны все выбранные отметины."));
             }
-            ui.horizontal_wrapped(|ui| {
+            crate::appearance::control_row(ui, |ui| {
                 ui.label(tr("Форма хвоста"));
                 form_picker(ui, "observed-tail", &mut self.filter.form, tr("Любая"));
                 ui.label(tr("Раскрытие от"));
@@ -159,7 +159,7 @@ impl SelectionTable {
                 ui.label(tr("Прочность от"));
                 ui.add(egui::DragValue::new(&mut self.filter.quality).range(0..=100).suffix("/100"));
             });
-            ui.horizontal_wrapped(|ui| {
+            crate::appearance::control_row(ui, |ui| {
                 ui.label(tr("Формула M/G/E/X"));
                 let query = egui::TextEdit::singleline(&mut self.filter.formula)
                     .hint_text("MM ?? Ee xx").desired_width(127.).char_limit(28);
@@ -176,7 +176,7 @@ impl SelectionTable {
                     (tr("Длина спинного плавника"), "%", *BodyMeasure::DorsalLength.range().end()),
                 ];
                 for (range, (label, unit, normal_max)) in self.filter.measurements.iter_mut().zip(dimensions) {
-                    ui.horizontal_wrapped(|ui| {
+                    crate::appearance::control_row(ui, |ui| {
                         let mut enabled = range.is_some();
                         if ui.checkbox(&mut enabled,tr(label)).changed() {
                             *range = enabled.then_some((0,normal_max));
@@ -191,7 +191,7 @@ impl SelectionTable {
                 }
                 small(ui,tr("Проценты даны от длины корпуса без хвоста."));
             });
-            ui.horizontal_wrapped(|ui| {
+            crate::appearance::control_row(ui, |ui| {
                 ui.label(tr("Выставочный класс"));
                 form_picker(ui, "chosen-standard", &mut self.filter.standard, tr("Без эталона"));
                 if self.filter.standard.is_some() {
@@ -216,7 +216,7 @@ impl SelectionTable {
     fn results(&mut self, ui: &mut Ui, book: &BreedingRoom, t: f32) -> Option<Action> {
         let mut action = None;
         let pages = self.results.len().div_ceil(PAGE_SIZE);
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row(ui, |ui| {
             ui.strong(guppy_garden::localized_format!(
                 "Найдено {} из {}",
                 "Found {} of {}",

@@ -151,7 +151,7 @@ impl LineSession {
     }
 
     fn roe_owner(&mut self, ui: &mut Ui) {
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row(ui, |ui| {
             let label = ui.label(pick("Имя отправителя", "Sender name"));
             let field = ui
                 .add(

@@ -167,7 +167,7 @@ impl Manual {
                 self.requested_presentation = true;
             }
         });
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row(ui, |ui| {
             let edit_width = (ui.available_width() - 95.).clamp(115., 380.);
             let input = ui.add(
                 TextEdit::singleline(&mut self.query)

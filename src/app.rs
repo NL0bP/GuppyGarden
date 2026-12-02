@@ -7,6 +7,9 @@ use lines_ui::Tab;
 #[cfg(not(target_arch = "wasm32"))]
 use std::{io, path::Path};
 
+const STUDIO_BRAND_SIZE: f32 = 19.;
+const STUDIO_CAPTION_SIZE: f32 = 12.;
+
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(super) enum Page {
     Lines,
@@ -404,14 +407,20 @@ impl Nursery {
             appearance::studio_type(ui);
             ui.spacing_mut().item_spacing = vec2(HEADER_GROUP_GAP, 4.);
             ui.spacing_mut().button_padding = vec2(9., 4.);
+            let brand_font = appearance::title_font(STUDIO_BRAND_SIZE);
+            let mut caption_font = egui::TextStyle::Body.resolve(ui.style());
+            caption_font.size = STUDIO_CAPTION_SIZE;
+            let navigation_height = ui.fonts_mut(|fonts| {
+                fonts.row_height(&brand_font) + fonts.row_height(&caption_font)
+            }).max(HEADER_GROUP_HEIGHT);
             if width >= 1080. {
-                ui.horizontal_top(|ui| {
+                ui.allocate_ui_with_layout(vec2(width, navigation_height), Layout::left_to_right(Align::Center), |ui| {
                     let main_width = width - SETTINGS_WIDTH - HEADER_GROUP_GAP;
                     ui.allocate_ui_with_layout(
-                        vec2(main_width, HEADER_GROUP_HEIGHT),
+                        vec2(main_width, navigation_height),
                         Layout::left_to_right(Align::Center),
                         |ui| {
-                            ui.set_min_size(vec2(main_width, HEADER_GROUP_HEIGHT));
+                            ui.set_min_size(vec2(main_width, navigation_height));
                             self.studio_navigation(ui, collapse_by_brand);
                         },
                     );
@@ -420,7 +429,11 @@ impl Nursery {
                     self.history.compact_arrows(ui);
                 });
             } else {
-                ui.horizontal_wrapped(|ui| self.studio_navigation(ui, collapse_by_brand));
+                ui.allocate_ui_with_layout(
+                    vec2(width, navigation_height),
+                    Layout::left_to_right(Align::Center).with_main_wrap(true),
+                    |ui| self.studio_navigation(ui, collapse_by_brand),
+                );
                 ui.add_space(2.);
                 if width >= SETTINGS_WIDTH {
                     Self::settings_row(ui, SETTINGS_WIDTH, |ui| {
@@ -487,7 +500,7 @@ impl Nursery {
         );
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.;
-            let brand = egui::Label::new(appearance::title("Guppy Garden", 19.));
+            let brand = egui::Label::new(appearance::title("Guppy Garden", STUDIO_BRAND_SIZE));
             #[cfg(not(target_arch = "wasm32"))]
             ui.add(brand);
             #[cfg(target_arch = "wasm32")]
@@ -502,7 +515,7 @@ impl Nursery {
                     crate::reload_browser_page();
                 }
             }
-            ui.weak(RichText::new(pick("Селекционная студия", "Breeding studio")).size(12.));
+            ui.weak(RichText::new(pick("Селекционная студия", "Breeding studio")).size(STUDIO_CAPTION_SIZE));
         });
         if collapse_by_brand {
             let collapse = ui.add_sized(egui::vec2(44., 32.), egui::Button::new("^"));

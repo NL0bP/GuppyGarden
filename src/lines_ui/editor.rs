@@ -47,7 +47,7 @@ impl LineSession {
                 "Меняйте аллели и смотрите, как они проявляются у взрослой рыбы. Сохранённому основателю можно сразу подобрать партнёра.",
             ),
         );
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row(ui, |ui| {
             ui.label(tr("Шаблон"));
             egui::ComboBox::from_id_salt("designer-strain")
                 .selected_text(self.editor.strain.label())
@@ -96,7 +96,7 @@ impl LineSession {
             controls(ui, &mut design.spec);
             portrait(ui, design, t);
         }
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row(ui, |ui| {
             ui.label(tr("Имя"));
             ui.add(
                 egui::TextEdit::singleline(&mut self.editor.name)
@@ -125,7 +125,7 @@ impl LineSession {
 }
 
 fn controls(ui: &mut Ui, spec: &mut GenotypeSpec) {
-    ui.horizontal_wrapped(|ui| {
+    crate::appearance::control_row(ui, |ui| {
         ui.label(tr("Пол"));
         for (sex, title) in [(Sex::Dam, tr("Самка XX")), (Sex::Sire, tr("Самец XY"))] {
             if ui.selectable_label(spec.sex == sex, title).clicked() {

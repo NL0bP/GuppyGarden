@@ -1,11 +1,12 @@
 use crate::{ACCENT, BG, INK, MUTED, SURFACE, egui};
-use egui::{Color32, FontId, Stroke, TextStyle, Ui, vec2};
+use egui::{Align, Color32, FontId, Layout, Stroke, TextStyle, Ui, vec2};
 use guppy_garden::localization::pick;
 use serde::{Deserialize, Serialize};
 
 pub(crate) const HEADER_BUTTON_HEIGHT: f32 = 26.;
 pub(crate) const HEADER_GROUP_HEIGHT: f32 = HEADER_BUTTON_HEIGHT + 6.;
 pub(crate) const HEADER_GROUP_GAP: f32 = 9.;
+pub(crate) const PRIMARY_BUTTON_HEIGHT: f32 = 38.;
 const ZOOM_LEVELS: [u16; 8] = [80, 90, 100, 110, 125, 150, 175, 200];
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,6 +106,34 @@ pub(crate) fn control_group(ui: &mut Ui, contents: impl FnOnce(&mut Ui)) -> egui
         .response
 }
 
+pub(crate) fn control_row_height(ui: &Ui) -> f32 {
+    let button = ui.text_style_height(&TextStyle::Button) + 2. * ui.spacing().button_padding.y;
+    button.max(ui.spacing().interact_size.y)
+}
+
+pub(crate) fn control_row<R>(ui: &mut Ui, contents: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<R> {
+    control_row_with_min_height(ui, 0., contents)
+}
+
+pub(crate) fn control_row_with_min_height<R>(
+    ui: &mut Ui,
+    min_height: f32,
+    contents: impl FnOnce(&mut Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let height = control_row_height(ui).max(min_height);
+    let layout = if ui.layout().prefer_right_to_left() {
+        Layout::right_to_left(Align::Center)
+    } else {
+        Layout::left_to_right(Align::Center)
+    }.with_main_wrap(true);
+    // Reserve the button height before a label or checkbox takes its position.
+    ui.allocate_ui_with_layout(vec2(ui.available_size_before_wrap().x, height), layout, |ui| {
+        // Combo boxes start their own horizontal row at this height.
+        ui.spacing_mut().interact_size.y = height;
+        contents(ui)
+    })
+}
+
 pub(crate) fn studio_type(ui: &mut Ui) {
     for (role, name, size) in [
         (TextStyle::Small, "studio", 11.5),
@@ -125,11 +154,12 @@ pub(crate) fn studio_type(ui: &mut Ui) {
     }
 }
 
+pub(crate) fn title_font(size: f32) -> FontId {
+    FontId::new(size, egui::FontFamily::Name("studio-bold".into()))
+}
+
 pub(crate) fn title(text: impl Into<String>, size: f32) -> egui::RichText {
-    egui::RichText::new(text).font(FontId::new(
-        size,
-        egui::FontFamily::Name("studio-bold".into()),
-    ))
+    egui::RichText::new(text).font(title_font(size))
 }
 
 pub(crate) fn configure(ctx: &egui::Context) {
@@ -235,7 +265,7 @@ pub(crate) fn primary(ui: &Ui, text: &str) -> egui::Button<'static> {
     };
     egui::Button::new(egui::RichText::new(text.to_owned()).strong().color(ink))
         .fill(accent(ui))
-        .min_size(vec2(145., 38.))
+        .min_size(vec2(145., PRIMARY_BUTTON_HEIGHT))
 }
 
 pub(crate) fn aquarium_controls(ui: &mut Ui) {

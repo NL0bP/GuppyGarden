@@ -192,6 +192,108 @@ fn fullscreen_atlas_browses_one_strain_at_a_time_and_can_mix_filtered_fish() {
 }
 
 #[test]
+fn fullscreen_atlas_aligns_controls_within_each_toolbar_row() {
+    use guppy_garden::localization::{Language, with_language};
+
+    with_language(Language::Russian, || {
+        let ctx = egui::Context::default();
+        crate::appearance::configure(&ctx);
+        ctx.set_pixels_per_point(1.25);
+        let book = guppy_garden::breeding_room::BreedingRoom::default();
+        let mut page = GuidePage {
+            topic: Topic::MoscowCollection,
+            panels: crate::panels::Panels::expanded_for_tests(),
+            ..Default::default()
+        };
+        click(&ctx, "Во весь экран", |ui| {
+            show(ui, &mut page, &book);
+        });
+        let index = page.take_moscow_aquarium_request().unwrap();
+        page.open_moscow_aquarium(index, &book, 0.);
+        let mut settings = crate::storage::ScreensaverSettings::default();
+        let mut history = crate::navigation::History::default();
+        let output = frame(&ctx, Vec::new(), |ui| {
+            page.show_moscow_aquarium(ui, &book, &mut settings, 0., &mut history);
+        });
+        let text: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|entry| {
+                let egui::Shape::Text(text) = &entry.shape else {
+                    return None;
+                };
+                // Wrapping labels include the preceding widgets' width as leading space.
+                let x = text.visual_bounding_rect().center().x;
+                let y = text.pos.y + text.galley.size().y * 0.5;
+                Some((text.galley.text(), Pos2::new(x, y)))
+            })
+            .collect();
+        let center = |label: &str| {
+            text.iter()
+                .find(|(value, _)| *value == label)
+                .unwrap_or_else(|| panic!("control not drawn: {label}"))
+                .1
+        };
+        let picker = |selection: Pos2| {
+            let nearest = |description: &str, predicate: &dyn Fn(&str, Pos2) -> bool| {
+                text.iter()
+                    .filter(|(label, position)| predicate(label, *position))
+                    .min_by(|(_, a), (_, b)| {
+                        (a.y - selection.y).abs().total_cmp(&(b.y - selection.y).abs())
+                    })
+                    .unwrap_or_else(|| {
+                        panic!("picker control not drawn: {description} near {selection:?}; {text:?}")
+                    })
+                    .1
+            };
+            let previous = nearest("previous", &|label, pos| label == "←" && pos.x < selection.x);
+            let next = nearest("next", &|label, pos| label == "→" && pos.x > selection.x);
+            let counter = nearest("counter", &|label, pos| {
+                pos.x > next.x
+                    && label.split_once(" / ").is_some_and(|(index, count)| {
+                        index.parse::<usize>().is_ok() && count.parse::<usize>().is_ok()
+                    })
+            });
+            [previous, selection, next, counter]
+        };
+        let background = text
+            .iter()
+            .find(|(label, _)| label.starts_with("Фон №"))
+            .expect("background picker not drawn")
+            .1;
+        let backdrop_row = picker(background);
+        let strain_row = picker(center(Strain::MoscowBlue.label()));
+        let fish_count_row = [center("Рыб в аквариуме"), center("24")];
+        let timer_row = [
+            center("Менять фон каждые"),
+            center("30 с"),
+            center("Менять рыб каждые"),
+            center("60 с"),
+            center("Запустить заставку"),
+        ];
+        let mut misaligned = Vec::new();
+        for (row, centers) in [
+            ("background picker", backdrop_row.as_slice()),
+            ("strain picker", strain_row.as_slice()),
+            ("fish count", fish_count_row.as_slice()),
+            ("screensaver timers", timer_row.as_slice()),
+        ] {
+            let min = centers.iter().map(|pos| pos.y).fold(f32::INFINITY, f32::min);
+            let max = centers.iter().map(|pos| pos.y).fold(f32::NEG_INFINITY, f32::max);
+            let pixels = (max - min) * output.pixels_per_point;
+            if pixels > 1.01 {
+                misaligned.push(format!("{row}: {pixels:.2}px ({centers:?})"));
+            }
+        }
+        assert!(
+            misaligned.is_empty(),
+            "toolbar elements must share a vertical center: {}",
+            misaligned.join(", ")
+        );
+    });
+}
+
+#[test]
 fn fullscreen_atlas_can_jump_between_saved_broods_and_builtin_strains() {
     let ctx = egui::Context::default();
     let mut book = guppy_garden::breeding_room::BreedingRoom::default();

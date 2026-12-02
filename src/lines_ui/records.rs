@@ -79,7 +79,7 @@ impl LineSession {
             .filter(|&id| self.book.fish(id).unwrap().sex == Sex::Dam)
             .count();
         let sons = usize::from(brood.count) - daughters;
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row(ui, |ui| {
             ui.label(
                 RichText::new(guppy_garden::localized_format!(
                     "Выводок №{}",
@@ -405,7 +405,7 @@ impl LineSession {
         let look = cached_look.unwrap_or_else(|| fish.look());
         let birth_index = if let Birth::Litter(i) = fish.birth { Some(i) } else { None };
         let age = birth_index.map(|i| self.growth_controls(ui, i)).unwrap_or_default();
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row(ui, |ui| {
             ui.heading(self.book.name(id));
             small(ui, growth::sex_label(age, fish.sex));
             if birth_index.is_some() {
@@ -476,7 +476,7 @@ impl LineSession {
             .data(|data| data.get_temp::<(FishId, fish_art::InspectionAngle)>(key))
             .filter(|(last, _)| *last == id)
             .map_or_else(fish_art::InspectionAngle::default, |(_, angle)| angle);
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row(ui, |ui| {
             small(ui, pick("Перетащите рыбку для поворота", "Drag the fish to rotate it"));
             if ui.button(pick("Развернуть на 180°", "Turn 180°")).clicked() {
                 angle.turn_around();
@@ -691,7 +691,7 @@ impl LineSession {
             .take(5)
             .map(|(index, record)| (index, record.count, self.parent_record(record)))
             .collect();
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row_with_min_height(ui, crate::appearance::PRIMARY_BUTTON_HEIGHT, |ui| {
             ui.heading(pick("Текущая пара", "Current pair"));
             if ui
                 .add(crate::appearance::primary(ui, pick("Открыть пару", "Open pair")))
@@ -753,7 +753,7 @@ impl LineSession {
             "New branch of “{}”",
             self.book.family().display_name()
         ));
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row(ui, |ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.branch_name)
                     .hint_text(tr("Название ветви"))

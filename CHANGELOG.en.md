@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 95
+
+- Aligned labels and controls in fullscreen aquariums, shared page pickers, forms, and the main toolbar.
+
 ## Build 94
 
 - The fullscreen brood aquarium keeps the current background visible until the next image at the required resolution is ready. This applies to manual and automatic changes.

@@ -13,7 +13,7 @@ impl LineSession {
                     .filter(|&i| self.book.broods.get(i).is_some_and(|b| b.dam == id))
                     .or_else(|| self.book.broods.iter().rposition(|b| b.dam == id));
                 let mut open_brood = false;
-                ui.horizontal_wrapped(|ui| {
+                crate::appearance::control_row(ui, |ui| {
                     ui.strong(self.book.name(id));
                     if let Some(i) = recorded {
                         open_brood = ui.button(guppy_garden::localized_format!(

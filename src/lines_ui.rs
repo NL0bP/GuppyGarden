@@ -658,7 +658,7 @@ impl LineSession {
             ));
         }
         let stacked = ui.available_width() < 380.;
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row_with_min_height(ui, crate::appearance::PRIMARY_BUTTON_HEIGHT, |ui| {
             let (action, hint) = match self.book.family().mating {
                 Mating::Pair => (tr("Скрестить пару"), ""),
                 Mating::Group(_) => (
@@ -813,7 +813,7 @@ impl LineSession {
 
     fn picker(&mut self, ui: &mut Ui, sex: Sex) {
         let current = self.book.family().pair[sex.slot()];
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row(ui, |ui| {
             small(ui, sex.label());
             let mut chosen = None;
             egui::ComboBox::from_id_salt(("line-parent", sex.slot()))
@@ -875,7 +875,7 @@ impl LineSession {
 
     fn mating(&mut self, ui: &mut Ui) {
         crate::help::Tip::Mating.show(ui);
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row(ui, |ui| {
             if ui
                 .selectable_label(
                     self.book.family().mating == Mating::Pair,

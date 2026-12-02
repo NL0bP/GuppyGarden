@@ -133,7 +133,7 @@ impl BroodAquarium {
         }
         let mut save = false;
         if self.settings_open {
-            ui.horizontal_wrapped(|ui| {
+            crate::appearance::control_row(ui, |ui| {
                 ui.label(tr("Менять фон каждые"));
                 ui.add(
                     egui::DragValue::new(&mut settings.background_seconds)

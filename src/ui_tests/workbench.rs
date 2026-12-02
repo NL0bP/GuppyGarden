@@ -569,6 +569,37 @@ fn compact_toolbar_keeps_its_collapse_button_on_the_brand_row() {
 }
 
 #[test]
+fn main_toolbar_aligns_the_logo_and_tab_buttons() {
+    for width in [1000., 1500.] {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(game_fonts());
+        appearance::configure(&ctx);
+        ctx.set_pixels_per_point(1.25);
+        let mut game = Nursery::open_in(None);
+        let mut frame = || ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(width, 900.))),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().frame(egui::Frame::new().inner_margin(18))
+                    .show(ctx, |ui| render_app(ui, &mut game, 0.));
+            },
+        );
+        frame();
+        let output = frame();
+        let logo = action_point(&output, "G", 0).expect("Guppy Garden logo");
+        let brand = action_point(&output, "Guppy Garden", 0).unwrap();
+        let subtitle = action_point(&output, "Селекционная студия", 0).unwrap();
+        for label in ["Селекция", "Атлас", "Опыты", "Семьи", "Журнал"] {
+            let point = action_point(&output, label, 0).unwrap();
+            let offset = (point.y - logo.y).abs() * output.pixels_per_point;
+            assert!(offset <= 1.01, "{label} at {width}: {offset:.2}px, logo {logo:?}, brand {brand:?}, subtitle {subtitle:?}, tab {point:?}");
+        }
+    }
+}
+
+#[test]
 fn wide_toolbar_stays_above_the_atlas_tip_when_pinned_or_hovered() {
     let ctx = egui::Context::default();
     ctx.set_fonts(game_fonts());

@@ -62,36 +62,35 @@ impl Session {
     }
 
     pub(super) fn show(&mut self, ui: &mut egui::Ui, time: f32) -> bool {
-        let transfer = ui
-            .horizontal_wrapped(|ui| {
-                let transfer = self.garden.model == ColorModel::Blond
-                    && ui
-                        .button(tr("Перенести семью в селекцию линий"))
-                        .on_hover_text(tr("Добавить эту родословную в общую коллекцию рыб"))
-                        .clicked();
-                small(
-                    ui,
-                    &guppy_garden::localized_format!(
-                        "В коллекции: {}",
-                        "In the collection: {}",
-                        self.garden.stock.len()
-                    ),
-                );
-                let label = if self.location.view == View::Breeding {
-                    tr("Рассмотреть рыб")
+        let transfer = crate::appearance::control_row(ui, |ui| {
+            let transfer = self.garden.model == ColorModel::Blond
+                && ui
+                    .button(tr("Перенести семью в селекцию линий"))
+                    .on_hover_text(tr("Добавить эту родословную в общую коллекцию рыб"))
+                    .clicked();
+            small(
+                ui,
+                &guppy_garden::localized_format!(
+                    "В коллекции: {}",
+                    "In the collection: {}",
+                    self.garden.stock.len()
+                ),
+            );
+            let label = if self.location.view == View::Breeding {
+                tr("Рассмотреть рыб")
+            } else {
+                tr("К селекции")
+            };
+            if ui.button(label).clicked() {
+                self.location.view = if self.location.view == View::Breeding {
+                    View::Pair
                 } else {
-                    tr("К селекции")
+                    View::Breeding
                 };
-                if ui.button(label).clicked() {
-                    self.location.view = if self.location.view == View::Breeding {
-                        View::Pair
-                    } else {
-                        View::Breeding
-                    };
-                }
-                transfer
-            })
-            .inner;
+            }
+            transfer
+        })
+        .inner;
         if !transfer {
             show_contents(ui, self, time);
         }
@@ -235,7 +234,7 @@ fn show_contents(ui: &mut egui::Ui, session: &mut Session, t: f32) {
 
     let mut changed = false;
     let mut parent_picker = |ui: &mut egui::Ui, f: Fish| {
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row(ui, |ui| {
             small(ui, f.sex.label());
             egui::ComboBox::from_id_salt(f.sex.slot())
                 .width(146.)
@@ -294,7 +293,7 @@ fn show_contents(ui: &mut egui::Ui, session: &mut Session, t: f32) {
         test_cross_notes(ui, session);
     }
     let total = session.garden.brood_count();
-    ui.horizontal_wrapped(|ui| {
+    crate::appearance::control_row(ui, |ui| {
         let title = if model == ColorModel::Blond {
             tr("Журнал выводков")
         } else {

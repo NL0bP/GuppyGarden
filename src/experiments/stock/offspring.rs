@@ -39,7 +39,7 @@ pub(super) fn show_if_open(ui: &mut egui::Ui, session: &mut Session, time: f32) 
     let order_key = view_key().with("newest-first");
     let mut newest = ui.data(|d| d.get_temp::<bool>(order_key).unwrap_or_default());
     let mut scroll_to_start = false;
-    ui.horizontal_wrapped(|ui| {
+    crate::appearance::control_row(ui, |ui| {
         ui.heading(tr("Все потомки"));
         ui.label(guppy_garden::localized_format!(
             "Рыб {count} · выводков {broods}",

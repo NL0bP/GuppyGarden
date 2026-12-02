@@ -81,7 +81,7 @@ pub(super) fn stage_notes(age: BroodAge, look: Appearance) -> &'static str {
 impl LineSession {
     pub(super) fn growth_controls(&mut self, ui: &mut Ui, index: usize) -> BroodAge {
         let age = &mut self.growth_views.view_mut(index).age;
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row(ui, |ui| {
             ui.strong(pick("Возраст выводка", "Brood age"));
             let mut week = age.week();
             let response = ui.add(egui::Slider::new(&mut week, 0..=BroodAge::ADULT.week()).show_value(false));

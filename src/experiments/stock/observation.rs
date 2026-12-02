@@ -22,7 +22,7 @@ pub(super) fn show(
     time: f32,
 ) {
     let pair = [garden.parent(Sex::Dam), garden.parent(Sex::Sire)];
-    ui.horizontal_wrapped(|ui| {
+    crate::appearance::control_row(ui, |ui| {
         small(ui, tr("Ваша пара"));
         ui.selectable_value(view, View::Pair, tr("Обе рыбы"));
         for fish in pair {
@@ -33,7 +33,7 @@ pub(super) fn show(
             );
         }
     });
-    ui.horizontal_wrapped(|ui| {
+    crate::appearance::control_row(ui, |ui| {
         small(ui, tr("Образцы из ролика"));
         ui.selectable_value(view, View::MoscowBlack, tr("Чёрная московская"));
         ui.selectable_value(view, View::HalfBlackWhite, tr("Получёрная белая"));

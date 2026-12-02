@@ -1,5 +1,5 @@
-use crate::{app::Location, egui, tr};
-use egui::{Align, Align2, Button, Layout, Rect, RichText, TextStyle, Ui, pos2, vec2};
+use crate::{app::Location, appearance, egui, tr};
+use egui::{Align, Align2, Button, Layout, Rect, TextStyle, Ui, pos2, vec2};
 use guppy_garden::localization::{Language, language, pick};
 use std::collections::VecDeque;
 
@@ -12,7 +12,7 @@ pub(crate) fn pager(
 ) {
     if count == 0 { return; }
     *index = (*index).min(count - 1);
-    ui.horizontal_wrapped(|ui| {
+    appearance::control_row(ui, |ui| {
         if page_arrow(ui, "←", pick("Назад", "Previous"), *index > 0) {
             *index -= 1;
         }
@@ -25,7 +25,7 @@ pub(crate) fn pager(
 }
 
 fn page_arrow(ui: &mut Ui, arrow: &str, label: &str, enabled: bool) -> bool {
-    let button = Button::new(RichText::new(arrow).size(18.)).min_size(vec2(38., 0.));
+    let button = Button::new(arrow).min_size(vec2(38., 0.));
     let response = ui
         .add_enabled(enabled, button)
         .on_hover_text(label)
@@ -95,16 +95,21 @@ impl History {
         let gap = ui.spacing().item_spacing.x;
         let controls_width = 2. * 68. + 2. * 42. + 68. + 4. * gap;
         let width = ui.available_width() - controls_width - gap;
+        let height = appearance::control_row_height(ui).max(30.);
         if width < 240. {
-            ui.horizontal_wrapped(|ui| {
-                ui.add_space((ui.available_width() - controls_width - gap).max(0.));
-                self.controls(ui);
-            });
-            return ui.horizontal_wrapped(content).inner;
+            ui.allocate_ui_with_layout(
+                vec2(ui.available_width(), height),
+                Layout::left_to_right(Align::Min).with_main_wrap(true),
+                |ui| {
+                    ui.add_space((ui.available_width() - controls_width - gap).max(0.));
+                    self.controls(ui);
+                },
+            );
+            return appearance::control_row(ui, content).inner;
         }
         ui.horizontal_top(|ui| {
             let body = ui.allocate_ui_with_layout(
-                vec2(width, 30.),
+                vec2(width, height),
                 Layout::left_to_right(Align::Center).with_main_wrap(true),
                 |ui| {
                     ui.set_min_width(width);
@@ -171,12 +176,13 @@ impl History {
 
     fn controls(&mut self, ui: &mut Ui) {
         let current = language();
+        let height = appearance::control_row_height(ui).max(30.);
         for (choice, label) in [
             (Language::Russian, "Русский"),
             (Language::English, "English"),
         ] {
             if ui
-                .add(Button::selectable(current == choice, label).min_size(vec2(68., 30.)))
+                .add(Button::selectable(current == choice, label).min_size(vec2(68., height)))
                 .clicked()
                 && current != choice
             {
@@ -198,7 +204,7 @@ impl History {
                     let response = ui
                         .add_enabled(
                             target.is_some(),
-                            Button::new(RichText::new(arrow).size(17.)).min_size(vec2(42., 30.)),
+                            Button::new(arrow).min_size(vec2(42., height)),
                         )
                         .on_hover_text(tr(hint));
                     bounds = bounds.union(response.rect);
@@ -221,8 +227,10 @@ impl History {
             );
         });
         if !self.screens.is_empty() {
-            ui.weak(format!("{} / {}", self.index + 1, self.screens.len()))
-                .on_hover_text(pick("История экранов", "Screen history"));
+            ui.allocate_ui_with_layout(vec2(68., height), Layout::left_to_right(Align::Center), |ui| {
+                ui.weak(format!("{} / {}", self.index + 1, self.screens.len()))
+                    .on_hover_text(pick("История экранов", "Screen history"));
+            });
         }
     }
 }

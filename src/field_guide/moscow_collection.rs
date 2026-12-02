@@ -272,7 +272,7 @@ impl Page {
         controls.label(pick("Линия из ролика", "Strain from the video"));
         super::panels::picker(controls, "moscow-lines", &mut self.selected, LINES.len(), |i| LINES[i].name());
         let time = ui.input(|i| i.time) as f32;
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row(ui, |ui| {
             ui.strong(pick("Аквариум линии", "Strain aquarium"));
             if ui.button(pick("Во весь экран", "Fullscreen aquarium")).clicked() {
                 self.fullscreen_requested = true;
@@ -650,7 +650,7 @@ impl MoscowAquarium {
         }
         let mut save = false;
         let mut editing_settings = false;
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row(ui, |ui| {
             let old_sex = settings.atlas_sex;
             let mut males = old_sex == AtlasSex::Males;
             if ui.checkbox(&mut males, pick("Только самцы", "Males only")).changed() {
@@ -674,7 +674,7 @@ impl MoscowAquarium {
                 ui.ctx().request_repaint();
             }
         });
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row(ui, |ui| {
             ui.label(tr("Менять фон каждые"));
             let background = ui.add(egui::DragValue::new(&mut settings.background_seconds)
                 .range(ScreensaverSettings::SECONDS).suffix(pick(" с", " s")));

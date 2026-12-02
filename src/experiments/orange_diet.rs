@@ -124,7 +124,7 @@ impl Trial {
             aquarium::water(&painter, rect, time);
             let amount = (u16::from(self.pigment[index]) * 255 / u16::from(RICH)) as u8;
             self.portraits.paint(&painter, rect, time, amount);
-            ui.horizontal_wrapped(|ui| {
+            crate::appearance::control_row(ui, |ui| {
                 ui.label(pick("Каротиноиды в корме", "Dietary carotenoids"));
                 ui.selectable_value(&mut self.rations[index], Ration::Low, pick("Мало", "Low"));
                 ui.selectable_value(

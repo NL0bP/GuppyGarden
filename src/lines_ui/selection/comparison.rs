@@ -16,7 +16,7 @@ impl SelectionTable {
             return None;
         }
         let mut action = None;
-        ui.horizontal_wrapped(|ui| {
+        crate::appearance::control_row(ui, |ui| {
             ui.strong(tr("Сравнение рыб"));
             if self.compared.iter().all(Option::is_some) {
                 small(ui, tr("При следующем выборе заменить"));

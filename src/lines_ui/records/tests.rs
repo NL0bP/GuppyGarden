@@ -434,6 +434,28 @@ fn inspection_fish(output: &egui::FullOutput) -> &egui::Mesh {
 }
 
 #[test]
+fn inspection_aligns_the_hint_and_rotation_buttons() {
+    with_language(Language::Russian, || {
+        for scale in [1., 1.5] {
+            let ctx = egui::Context::default();
+            crate::appearance::configure(&ctx);
+            ctx.set_pixels_per_point(scale);
+            let mut session = LineSession::load(None, false);
+            session.tab = Tab::Journal;
+            session.focus = Some(session.book.family().pair[0]);
+
+            let output = inspector_frame(&ctx, &mut session, vec![]);
+            let hint = text_position(&output, "Перетащите рыбку для поворота").unwrap();
+            for label in ["Развернуть на 180°", "Вид сбоку", "Пауза"] {
+                let center = text_position(&output, label).unwrap();
+                let offset = (center.y - hint.y).abs() * output.pixels_per_point;
+                assert!(offset <= 1.01, "{label} at {scale}: {offset:.2}px");
+            }
+        }
+    });
+}
+
+#[test]
 fn inspection_animates_the_fish_at_rest() {
     let mut session = LineSession::load(None, false);
     session.tab = Tab::Journal;
