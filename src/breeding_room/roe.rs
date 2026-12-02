@@ -11,6 +11,7 @@ pub enum RoeError {
     OwnerRequired,
     OwnerName,
     Brood,
+    FishNotBred,
     Empty,
     TooLarge,
     Version,
@@ -31,6 +32,10 @@ impl RoeError {
                 "Enter a single-line name of up to 48 characters.",
             ),
             Self::Brood => pick("Выводок не найден.", "Brood not found."),
+            Self::FishNotBred => pick(
+                "Экспорт доступен для рыб из ваших выводков.",
+                "You can export fish from your own broods.",
+            ),
             Self::Empty => pick(
                 "В файле должен быть хотя бы один малёк.",
                 "A roe file needs at least one fry.",

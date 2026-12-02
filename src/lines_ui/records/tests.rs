@@ -78,6 +78,19 @@ fn inspector_places_fsh_export_after_the_side_view_control() {
 }
 
 #[test]
+fn inspector_hides_fsh_export_for_standard_and_editor_fish() {
+    let mut session = LineSession::load(None, false);
+    let standard = session.book.family().pair[0];
+    let genome = session.book.fish(standard).unwrap().genome;
+    let designed = session.book.create_founder("Editor fish", genome).unwrap();
+    for id in [standard, designed] {
+        let text = expanded_text(Language::Russian, |ui| session.inspector(ui, id, 0.));
+        assert!(text.contains("Вид сбоку"));
+        assert!(!text.contains("Экспорт рыбы (.fsh)"), "fish {id}");
+    }
+}
+
+#[test]
 fn the_founder_and_editor_menu_lists_video_strains_first_in_both_languages() {
     for (language, section, old, first, last) in [
         (

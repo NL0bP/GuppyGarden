@@ -241,6 +241,9 @@ impl LineSession {
     }
 
     pub(super) fn fsh_export(&mut self, ui: &mut Ui, id: FishId) {
+        if !self.book.can_export_fsh(id) {
+            return;
+        }
         if ui
             .button(pick("Экспорт рыбы (.fsh)", "Export fish (.fsh)"))
             .clicked()

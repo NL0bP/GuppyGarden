@@ -1,4 +1,5 @@
 use super::*;
+use guppy_garden::breeding_room::FshExchange;
 use guppy_garden::lineage::GenotypeSpec;
 use guppy_garden::localization::{Language, with_language};
 use rand::{SeedableRng, rngs::StdRng};
@@ -66,10 +67,9 @@ fn fish_files_open_a_native_fish_by_drop_and_save_it_after_confirmation() {
     let directory = tempfile::tempdir().unwrap();
     let slot = directory.path().join("lines.json");
     let mut session = LineSession::load(Some(slot.clone()), true);
-    let mut source = BreedingRoom::default();
+    let source = BreedingRoom::default();
     let genome = source.fish(source.family().pair[1]).unwrap().genome;
-    let source_id = source.create_founder("Milk White", genome).unwrap();
-    let bytes = source.export_fsh(source_id).unwrap().encode().unwrap();
+    let bytes = FshExchange::new("Milk White", genome, None).unwrap().encode().unwrap();
     let path = directory.path().join("milk-white.fish");
     std::fs::write(&path, bytes).unwrap();
     let stock = session.book.stock.len();
@@ -93,9 +93,10 @@ fn fish_files_open_a_native_fish_by_drop_and_save_it_after_confirmation() {
         assert!(reopened.is_fsh_import(id));
         let text = labels(|ui| session.roe_controls(ui));
         assert!(text.iter().any(|label| label == "Received guppies"));
-        assert_eq!(reopened.export_fsh(id).unwrap().name(), "Milk White");
+        assert_eq!(reopened.name(id), format!("Milk White №{id}"));
         let text = labels(|ui| session.inspector(ui, id, 0.));
         assert!(text.iter().any(|label| label.contains("Imported from a .fsh file")));
+        assert!(!text.iter().any(|label| label == "Export fish (.fsh)"));
     });
 }
 
@@ -106,8 +107,8 @@ fn fish_files_revert_a_native_import_when_the_nursery_cannot_be_saved() {
     let mut session = LineSession::load(Some(slot.clone()), true);
     std::fs::create_dir(&slot).unwrap();
     let before = serde_json::to_value(&session.book).unwrap();
-    let id = session.book.family().pair[1];
-    let bytes = session.book.export_fsh(id).unwrap().encode().unwrap();
+    let genome = session.book.fish(session.book.family().pair[1]).unwrap().genome;
+    let bytes = FshExchange::new("Milk White", genome, None).unwrap().encode().unwrap();
 
     with_language(Language::English, || {
         session.preview_roe(&bytes);
@@ -159,7 +160,8 @@ fn fish_files_open_real_legacy_and_native_files_through_the_same_control() {
 
         let mut book = BreedingRoom::default();
         book.set_nursery_owner("Marina").unwrap();
-        let id = book.family().pair[1];
+        let brood = book.cross_with_count(3, &mut StdRng::seed_from_u64(42)).unwrap();
+        let id = book.broods[brood].first;
         let genome = book.fish(id).unwrap().genome;
         let path = directory.path().join("guppy.fsh");
         std::fs::write(&path, book.export_fsh(id).unwrap().encode().unwrap()).unwrap();
@@ -168,7 +170,6 @@ fn fish_files_open_real_legacy_and_native_files_through_the_same_control() {
         assert_eq!(session.book.stock.len(), stock + 1);
         assert_eq!(session.book.fish((stock + 1) as FishId).unwrap().genome, genome);
 
-        let brood = book.cross_with_count(3, &mut StdRng::seed_from_u64(42)).unwrap();
         let path = directory.path().join("brood.roe");
         std::fs::write(&path, book.export_roe(brood, false).unwrap().encode().unwrap()).unwrap();
         assert!(has_label(&open(&mut session, path), "Marina"));
@@ -209,6 +210,7 @@ fn roe_preview_requires_confirmation_and_preserves_source_in_saved_nursery() {
         assert_eq!(reopened.roe_source(id).unwrap().owner(), "Marina");
         let text = labels(|ui| session.inspector(ui, id, 0.));
         assert!(text.iter().any(|label| label.contains("Marina")), "{text:?}");
+        assert!(!text.iter().any(|label| label == "Export fish (.fsh)"));
 
         session.preview_roe(&[0; 1548]);
         session.confirm_roe();

@@ -164,19 +164,16 @@ fn decode_snapshot(snapshot: &str) -> Result<FishImage, RoeError> {
 }
 
 impl BreedingRoom {
+    pub fn can_export_fsh(&self, id: FishId) -> bool {
+        self.birth(id).is_some()
+    }
+
     pub fn export_fsh(&self, id: FishId) -> Result<FshExchange, RoeError> {
         let fish = self.fish(id).ok_or(RoeError::InvalidFile)?;
-        let file = FshExchange {
-            name: self
-                .designed_names
-                .get(&id)
-                .cloned()
-                .unwrap_or_else(|| fish.name(id)),
-            genome: fish.genome,
-            snapshot_png: self.fsh_imports.get(&id).cloned().flatten(),
-        };
-        file.validate()?;
-        Ok(file)
+        if !self.can_export_fsh(id) {
+            return Err(RoeError::FishNotBred);
+        }
+        FshExchange::new(&fish.name(id), fish.genome, None)
     }
 
     pub fn import_fsh(&mut self, file: &FshExchange) -> Result<FishId, RoeError> {

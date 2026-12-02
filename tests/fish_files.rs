@@ -3,6 +3,7 @@ use guppy_garden::{
     breeding_room::{BreedingRoom, FishFile, FshExchange, RoeError},
     lineage::{Genome, Strain},
 };
+use rand::{SeedableRng, rngs::StdRng};
 use std::{fs, path::Path};
 
 fn original_roe() -> Vec<u8> {
@@ -125,7 +126,51 @@ fn native_fsh_reopens_with_exact_genome_and_translucent_snapshot() {
         serde_json::from_slice(&serde_json::to_vec(&room).unwrap()).unwrap();
     assert!(reopened.valid());
     assert_eq!(reopened.fish(id).unwrap().genome, genome);
-    assert_eq!(reopened.export_fsh(id).unwrap().encode().unwrap(), bytes);
+    assert_eq!(reopened.name(id), format!("Молочная №{id}"));
+    let saved = reopened.fsh_snapshot(id).unwrap();
+    assert_eq!(saved.size(), image.size());
+    assert_eq!(saved.rgba(), image.rgba());
+}
+
+#[test]
+fn native_fsh_exports_only_fish_from_the_players_broods() {
+    let mut room = BreedingRoom::default();
+    let standard = room.family().pair[0];
+    let genome = distinctive_genome();
+    let designed = room.create_founder("Editor fish", genome).unwrap();
+    let received_fish = room
+        .import_fsh(&FshExchange::new("Received fish", genome, None).unwrap())
+        .unwrap();
+
+    let mut rng = StdRng::seed_from_u64(42);
+    let mut sender = BreedingRoom::default();
+    sender.set_nursery_owner("Marina").unwrap();
+    let brood = sender.cross_with_count(2, &mut rng).unwrap();
+    let received_roe = room
+        .import_roe(sender.export_roe(brood, false).unwrap())
+        .unwrap();
+
+    for (id, description) in [
+        (standard, "standard fish"),
+        (designed, "editor fish"),
+        (received_fish, "imported .fsh"),
+        (received_roe.start, "imported .roe"),
+    ] {
+        assert_eq!(
+            room.export_fsh(id).unwrap_err(),
+            RoeError::FishNotBred,
+            "exported {description}",
+        );
+    }
+
+    room.select(received_fish).unwrap();
+    let brood = room.cross_with_count(2, &mut rng).unwrap();
+    let fry = room.broods[brood].first;
+    let fish = room.fish(fry).unwrap();
+    assert!(!fish.marked);
+    let packet = room.export_fsh(fry).unwrap();
+    assert_eq!(packet.name(), fish.name(fry));
+    assert_eq!(packet.genome(), fish.genome);
 }
 
 #[test]

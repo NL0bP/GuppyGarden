@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 85
+
+- **Export fish (.fsh)** is available when inspecting fish born in one of your broods. Received fish and embedded snapshots remain available for inspection.
+
 ## Build 84
 
 - The fish inspector shows **Export fish (.fsh)** immediately after **Side view**, above the fish image.
