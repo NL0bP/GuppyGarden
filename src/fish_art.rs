@@ -10,6 +10,7 @@ pub(super) use line_skin::orange::DietPortraits;
 #[cfg(test)]
 mod line_tests;
 mod motion;
+mod pelvic;
 mod reference_motion;
 pub(super) use reference_motion::reference_swim;
 mod skin;

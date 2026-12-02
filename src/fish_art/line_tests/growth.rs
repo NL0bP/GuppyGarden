@@ -1,5 +1,5 @@
 use super::*;
-use crate::fish_art::{BroodAge, line_portrait_at_age, underbelly};
+use crate::fish_art::{BroodAge, line_portrait_at_age, pelvic, underbelly};
 use egui::Pos2;
 
 fn frame(sex: Sex, look: Appearance, age: BroodAge, detail: bool) -> FullOutput {
@@ -14,6 +14,23 @@ fn frame(sex: Sex, look: Appearance, age: BroodAge, detail: bool) -> FullOutput 
             line_portrait_at_age(&p, sex, look, rect.center(), 75., 0., age);
         }
     })
+}
+
+#[test]
+fn the_female_pelvic_pair_is_present_at_every_growth_stage() {
+    let sex = Sex::Dam;
+    let look = Genome::founder(Strain::MoscowBlue, sex).appearance(sex);
+    for week in 0..=12 {
+        let out = frame(sex, look, BroodAge::at_week(week), false);
+        let uv = pelvic::uv(pelvic::LINE_UV, 0.5, 0.69);
+        let tips = meshes(&out).flat_map(|mesh| &mesh.vertices)
+            .filter(|vertex| vertex.uv.distance(uv) < 0.0001).count();
+        let texture = skin(&out);
+        let alpha = texture[((uv.x * texture.width() as f32) as usize,
+            (uv.y * texture.height() as f32) as usize)].a();
+        assert_eq!(tips, 2, "week {week}");
+        assert!(alpha > 28, "week {week}, alpha {alpha}");
+    }
 }
 
 #[test]

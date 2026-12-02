@@ -1,4 +1,4 @@
-use super::{Placement, Pose, fins, smooth, tail_root};
+use super::{Placement, Pose, fins, pelvic, smooth, tail_root};
 use bevy_egui::egui::{
     Color32, Mesh, Painter, Pos2, TextureHandle, Vec2, epaint::Vertex, pos2, vec2,
 };
@@ -182,6 +182,7 @@ fn paint_anchored(
         &[-1.]
     };
     let stride = ROWS * flanks.len();
+    let has_pelvic_fins = stock_fins && sex == Sex::Dam;
     let mut mesh = Mesh::with_texture(texture.id());
     mesh.vertices.reserve((SPANS + 1) * stride);
     mesh.indices.reserve(SPANS * (ROWS - 1) * 6);
@@ -195,8 +196,16 @@ fn paint_anchored(
         let girth = 0.69 * half * aspect * smooth(root - 0.06, root + 0.025, u);
         let behind = 1. - u;
         let centerline_y = -spines[col].y * 0.068 + 0.016 * behind * behind * tail_wave;
+        let top_row = if has_pelvic_fins && u >= 0.55 {
+            // Skip the pelvic swatch in the clear water above this part of the female photo.
+            0.15
+        } else if stock_fins {
+            fins::top_row(u)
+        } else {
+            0.
+        };
         let rows = [
-            if stock_fins { fins::top_row(u) } else { 0. },
+            top_row,
             top,
             middle - half * 0.56,
             middle,
@@ -285,7 +294,31 @@ fn paint_anchored(
         );
     };
     let near = if broadside >= 0. { 1. } else { -1. };
+    let pelvic_fin = |mesh: &mut Mesh, side| {
+        if !has_pelvic_fins {
+            return;
+        }
+        let (top, bottom) = body_section(sex, pelvic::INSERTION);
+        let height = (bottom - (bottom - top) * 0.065 - 0.5) * aspect;
+        let girth = (bottom - top) * aspect * 0.13;
+        let colour = fins::lit(Color32::WHITE, if side == near { 1. } else { 0.80 });
+        pelvic::paint(mesh, &pose, side, 1., pelvic::STOCK_UV, |mesh, offset, uv| {
+            let u = pelvic::INSERTION + offset.x;
+            let (mid, tangent) = spine.sample(u);
+            let z = side * girth + offset.z;
+            let rear = 1. - u;
+            let wave = 0.016 * rear * rear * (pose.beat + u * 4.8).sin();
+            let x = mid.x - tangent.y * z;
+            let y = height + offset.y + wave - 0.068 * (mid.y + tangent.x * z);
+            mesh.vertices.push(Vertex {
+                pos: pose.center + rotation * vec2(x, y) * length,
+                uv,
+                color: colour,
+            });
+        });
+    };
     pectoral(&mut mesh, -near);
+    pelvic_fin(&mut mesh, -near);
     // Paint the far end first. Only its visible flank contributes at each surface triangle,
     // including at a head-on angle where both sides can be visible around the curved spine.
     for step in 0..SPANS {
@@ -304,6 +337,7 @@ fn paint_anchored(
             }
         }
     }
+    pelvic_fin(&mut mesh, near);
     pectoral(&mut mesh, near);
     let near_flank = usize::from(flanks.len() == 2 && near < 0.);
     let mouth = mesh.vertices[LIP_STATION * stride + near_flank * ROWS + 3].pos;

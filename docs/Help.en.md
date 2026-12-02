@@ -145,6 +145,8 @@ In the inspection card, hold the left mouse button on the fish and drag horizont
 
 Open Fullscreen aquarium from Breeding, Entire brood or Journal. All fish in the selected brood swim at varying speeds and depths. When routes converge at the same depth, fish adjust course to pass around each other. Fish close to the front glass appear larger. Use Back to brood or Escape to return.
 
+Female guppies across all lines show paired pelvic fins beneath the belly. The fins move as the fish swim.
+
 Watch the female when an adult male spreads his fins in front of her. She may turn and glide toward him or continue swimming and feeding. After repeated approaches she may retreat behind plants or rocks. The male loses sight of her and breaks off the chase.
 
 ### How do I feed live brine shrimp?

@@ -85,6 +85,35 @@ fn classic_tail_gene_changes_the_fan_without_widening_the_head_or_the_experiment
 }
 
 #[test]
+fn stock_females_show_moving_pelvic_fins_across_palettes_and_portrait_sizes() {
+    use super::line_tests::{pixels_below_belly, rasterized};
+
+    let fish = Garden::new().parent(Sex::Dam);
+    let colors = [
+        BodyColor::Grey, BodyColor::Blond, BodyColor::Sapphire, BodyColor::Turquoise, BodyColor::Coral,
+    ];
+    for (color, size, direction) in colors.map(|color| (color, 205., 1.)).into_iter()
+        .chain([(BodyColor::Grey, 95., -1.)])
+    {
+        let visible = [0., 1.5, 3., 4.5].map(|phase| {
+            let out = frame(&Context::default(), |p| {
+                let mut pose = super::Pose::portrait(pos2(260., 110.), size, direction, 0.);
+                pose.fin_phase = phase;
+                super::draw_fish(p, &fish, color, pose, None);
+            });
+            let mesh = specimens(&out)[0];
+            let belly = [0.50, 0.55, 0.60].map(|u| {
+                near_uv(mesh, u, super::motion::body_section(fish.sex, u).1)
+            });
+            pixels_below_belly(&rasterized(&out, [520, 220]), belly)
+        });
+        let count = visible.each_ref().map(Vec::len);
+        assert!(count.iter().all(|&n| n >= 5), "{color:?} at {size}: {count:?}");
+        assert!(visible.windows(2).any(|pair| pair[0] != pair[1]), "{color:?} at {size} stayed still");
+    }
+}
+
+#[test]
 fn external_specimen_uses_its_photo_and_moves_its_tail_more_than_its_eye() {
     let ctx = Context::default();
     let texture = ctx.load_texture(

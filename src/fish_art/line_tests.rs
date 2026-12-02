@@ -919,7 +919,7 @@ fn raster(sex: Sex, look: Appearance) -> ColorImage {
     rasterized(&out, [280, 210])
 }
 
-fn rasterized(out: &FullOutput, size: [usize; 2]) -> ColorImage {
+pub(super) fn rasterized(out: &FullOutput, size: [usize; 2]) -> ColorImage {
     let source = skin(out);
     let mut img = ColorImage::filled(size, Color32::TRANSPARENT);
     for mesh in meshes(out) {
@@ -957,6 +957,26 @@ fn rasterized(out: &FullOutput, size: [usize; 2]) -> ColorImage {
         }
     }
     img
+}
+
+pub(super) fn pixels_below_belly(image: &ColorImage, mut belly: [egui::Pos2; 3]) -> Vec<(usize, usize)> {
+    if belly[0].x > belly[2].x {
+        belly.reverse();
+    }
+    let mut visible = Vec::new();
+    for pair in belly.windows(2) {
+        let [a, b] = [pair[0], pair[1]];
+        for x in a.x.ceil() as usize..b.x.ceil() as usize {
+            let t = (x as f32 + 0.5 - a.x) / (b.x - a.x);
+            let y = egui::lerp(a.y..=b.y, t).ceil() as usize;
+            for y in y + 3..y + 23 {
+                if image[(x, y)].a() >= 65 {
+                    visible.push((x, y));
+                }
+            }
+        }
+    }
+    visible
 }
 
 fn shape_distance(a: &ColorImage, b: &ColorImage) -> usize {
@@ -1322,6 +1342,72 @@ fn two_comparison_portraits_keep_a_shared_mm_scale_even_for_a_very_wide_fan() {
         (ratio - 1.5).abs() < 0.08,
         "comparison gave an apparent body length ratio of {ratio}"
     );
+}
+
+#[test]
+fn moscow_blue_female_pelvic_fin_is_visible_and_moves_below_the_belly() {
+    use super::{
+        LineView, Pose, draw_line,
+        line_skin::{ATLAS_HEIGHT, ATLAS_WIDTH},
+        motion::body_section,
+    };
+
+    let sex = Sex::Dam;
+    let look = Genome::founder(Strain::MoscowBlue, sex).appearance(sex);
+    let rect = Rect::from_min_size(pos2(0., 0.), vec2(520., 220.));
+    let fins = [0., 1.5, 3., 4.5].map(|phase| {
+        let out = Context::default().run(Default::default(), |ctx| {
+            let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
+            let mut pose = Pose::portrait(rect.center(), 205., 1., 0.);
+            pose.fin_phase = phase;
+            draw_line(&painter, sex, look, pose, LineView::Portrait);
+        });
+        let belly = [0.50, 0.55, 0.60].map(|u| {
+            let uv = pos2(u / ATLAS_WIDTH, body_section(sex, u).1 / ATLAS_HEIGHT);
+            meshes(&out).flat_map(|m| &m.vertices)
+                .find(|vertex| vertex.uv.distance(uv) < 0.0001).unwrap().pos
+        });
+        pixels_below_belly(&rasterized(&out, [520, 220]), belly)
+    });
+    let coverage = fins.each_ref().map(Vec::len);
+    assert!(coverage.iter().all(|&n| n >= 18), "visible pelvic pixels per frame: {coverage:?}");
+    let moved = fins[0].iter().filter(|pixel| !fins[2].contains(pixel)).count()
+        + fins[2].iter().filter(|pixel| !fins[0].contains(pixel)).count();
+    assert!(moved >= 18, "only {moved} pixels moved between pelvic strokes");
+}
+
+#[test]
+fn female_inspection_keeps_both_pelvic_joints_attached_during_independent_strokes() {
+    use super::{LineView, Pose, draw_line, pelvic};
+
+    let sex = Sex::Dam;
+    let look = Genome::founder(Strain::MoscowBlue, sex).appearance(sex);
+    let rect = Rect::from_min_size(pos2(0., 0.), vec2(520., 220.));
+    let ctx = Context::default();
+    for direction in [-1., 1.] {
+        let [first, second] = [0., 3.].map(|phase| {
+            let out = ctx.run(Default::default(), |ctx| {
+                let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
+                let mut pose = Pose::portrait(rect.center(), 205., direction, 0.);
+                pose.fin_phase = phase;
+                draw_line(&painter, sex, look, pose, LineView::Inspection(-0.49));
+            });
+            [0., 0.69].map(|reach| {
+                let uv = pelvic::uv(pelvic::LINE_UV, 0.5, reach);
+                let points: Vec<_> = meshes(&out).flat_map(|m| &m.vertices)
+                    .filter(|vertex| vertex.uv.distance(uv) < 0.0001)
+                    .map(|vertex| vertex.pos).collect();
+                let pair: [egui::Pos2; 2] = points.try_into().expect("one vertex per pelvic fin");
+                pair
+            })
+        });
+        let [joints, tips] = first;
+        assert!(joints[0].distance(joints[1]) > 4.);
+        assert_eq!(joints, second[0]);
+        let motion = std::array::from_fn::<_, 2, _>(|side| second[1][side] - tips[side]);
+        assert!(motion.iter().all(|stroke| stroke.length() > 0.8), "strokes {motion:?}");
+        assert!((motion[0] - motion[1]).length() > 0.8, "strokes {motion:?}");
+    }
 }
 
 #[test]

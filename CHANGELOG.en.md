@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 89
+
+- Female guppies across all lines now show paired pelvic fins beneath the belly. The fins move as fish swim in both Line Breeding and classic aquarium models.
+
 ## Build 88
 
 - Choosing a strain in **Atlas → Moscow Guppies · 2023** immediately changes the fish in the aquarium.

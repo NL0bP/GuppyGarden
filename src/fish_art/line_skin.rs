@@ -1,4 +1,4 @@
-use super::{BroodAge, motion::body_section, skin, smooth, tail_root};
+use super::{BroodAge, motion::body_section, pelvic, skin, smooth, tail_root};
 use bevy_egui::egui::{Color32, ColorImage, Context, Id, TextureHandle, TextureOptions};
 use guppy_garden::{
     Sex,
@@ -183,6 +183,15 @@ pub(super) fn texture_at_age(
             Some(key.body.map(|c| c / 2))
         }),
     );
+    if sex == Sex::Dam {
+        pelvic::pack(
+            &mut image,
+            pelvic::LINE_UV,
+            mix([143, 157, 167], key.fin, 36),
+            key.marks & SHEER_FINS != 0 || key.material().is_some(),
+            0.48 + 0.52 * age.fins(),
+        );
+    }
     age.enlarge_eye(&mut image, sex, source.width, source.height);
     let pixels = image.pixels.len();
     let texture = Arc::new(ctx.load_texture("guppy lineage", image, TextureOptions::LINEAR));

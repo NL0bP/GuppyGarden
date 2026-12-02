@@ -1,4 +1,4 @@
-use super::{smooth, tail_root};
+use super::{pelvic, smooth, tail_root};
 use bevy_egui::egui::{Color32, ColorImage, Context, Id, TextureHandle, TextureOptions};
 use guppy_garden::{BodyColor, Fish, Sex};
 use image::{Rgba, RgbaImage};
@@ -26,6 +26,9 @@ pub(super) fn texture(
         raw.width() as usize,
         raw.height() as usize,
     );
+    if fish.sex == Sex::Dam {
+        pelvic::pack(&mut pixels, pelvic::STOCK_UV, [143, 153, 158], false, 1.);
+    }
     let texture = Arc::new(ctx.load_texture("guppy", pixels, TextureOptions::LINEAR));
     ctx.data_mut(|data| data.insert_temp(key, texture.clone()));
     texture
@@ -43,6 +46,9 @@ pub(super) fn reference(sex: Sex, small: bool) -> &'static RgbaImage {
             .expect("valid bundled guppy photograph")
             .into_rgba8();
         super::fins::uncover_flank(&mut photo, sex);
+        if sex == Sex::Dam {
+            pelvic::uncover_belly(&mut photo);
+        }
         photo
     });
     if !small {

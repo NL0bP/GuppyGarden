@@ -2,7 +2,7 @@ use super::{
     BroodAge, Pose, fins,
     line_skin::{ATLAS_HEIGHT, ATLAS_WIDTH, INNER_UV, dorsal_base, show_sail_uv, spine_colour},
     motion::{self, STATIONS, Spine},
-    skin, smooth, tail_root,
+    pelvic, skin, smooth, tail_root,
 };
 use bevy::math::Vec3;
 use bevy_egui::egui::{
@@ -10,7 +10,7 @@ use bevy_egui::egui::{
 };
 use guppy_garden::{
     Sex,
-    lineage::{Appearance, DUMBO, TailForm},
+    lineage::{Appearance, DUMBO, RIBBON, TailForm},
 };
 use std::sync::OnceLock;
 
@@ -584,6 +584,26 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
     }
 }
 
+fn pelvic_fin(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, shape: &Caudal, side: f32) {
+    let src = pelvic::INSERTION;
+    let (top, bottom) = motion::body_section(Sex::Dam, src);
+    let mid = 0.5 * (top + bottom);
+    let depth = shape.depth_scale(Sex::Dam, src);
+    let v = bottom - (bottom - top) * 0.065;
+    let belly = v + maternity::offset(fish.maternal_week, src, v, mid, bottom);
+    let height = shape.body_y(mid, belly, depth);
+    let base = shape.base + (src - tail_root(Sex::Dam)) * shape.body_scale;
+    let girth = (bottom - top) * shape.aspect * shape.body_scale * depth * 0.13;
+    let ribbon = if shape.look.ornaments & RIBBON != 0 { 1.38 } else { 1. };
+    let scale = shape.body_scale * ribbon * (0.36 + 0.64 * shape.age.fins());
+    let colour = fins::lit(fish.light, if side * fish.pose.yaw.cos() > 0. { 1. } else { 0.80 });
+    pelvic::paint(mesh, fish.pose, side, scale, pelvic::LINE_UV, |mesh, offset, uv| {
+        let u = base + offset.x;
+        let point = fish.spatial_point(u, height + offset.y, side * girth + offset.z, fish.spine.sample(u));
+        fish.vertex(mesh, depths, point, uv, colour);
+    });
+}
+
 fn pectoral(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, shape: &Caudal, side: f32) {
     let (src, v) = fins::insertion(sex);
     let root = tail_root(sex);
@@ -837,6 +857,9 @@ pub(super) fn paint(
         .reserve((RAYS - 1) * (NODES.len() - 1) * 6 + STATIONS.len() * 72 + 600);
     let near = if pose.yaw.cos() >= 0. { 1. } else { -1. };
     pectoral(&mut mesh, &mut depths, &fish, sex, &shape, -near);
+    if sex == Sex::Dam {
+        pelvic_fin(&mut mesh, &mut depths, &fish, &shape, -near);
+    }
     let tail_first = pose.yaw.sin() >= 0.;
     let sail_near = shape.look.fin_folds.sail > 0 && near > 0.;
     if tail_first {
@@ -849,6 +872,9 @@ pub(super) fn paint(
     if sail_near {
         if !tail_first { tail(&mut mesh, &mut depths, &fish, sex, &shape); }
         dorsal(&mut mesh, &mut depths, &fish, sex, &shape);
+    }
+    if sex == Sex::Dam {
+        pelvic_fin(&mut mesh, &mut depths, &fish, &shape, near);
     }
     pectoral(&mut mesh, &mut depths, &fish, sex, &shape, near);
     if !tail_first && !sail_near {
