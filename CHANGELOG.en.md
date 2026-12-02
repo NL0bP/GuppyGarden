@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 96
+
+- The aquarium screensaver now plays a loop of bubbles.
+
 ## Build 95
 
 - Aligned labels and controls in fullscreen aquariums, shared page pickers, forms, and the main toolbar.

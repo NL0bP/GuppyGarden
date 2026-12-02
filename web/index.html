@@ -32,7 +32,7 @@
 <body>
   <main>
     <canvas id="aquarium" aria-label="Питомник гуппи" tabindex="0"></canvas>
-    <audio id="compressor" src="./aquarium-ambient.wav" preload="none" loop></audio>
+    <audio id="compressor" preload="none" loop></audio>
     <p id="status" role="status">Загружаем аквариум…</p>
     <noscript>Включите JavaScript, чтобы открыть аквариум.</noscript>
   </main>
@@ -218,6 +218,7 @@
       });
     });
     const compressor = document.getElementById('compressor');
+    compressor.src = bundleAsset('./aquarium-ambient.wav');
     compressor.volume = 0.85;
     let soundWanted = false;
     let soundPending = false;

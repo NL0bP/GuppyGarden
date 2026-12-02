@@ -23,6 +23,7 @@ ROOT = SOURCE.parent
 TARGET = ROOT / 'target'
 DIST = TARGET / 'web'
 PLATFORM = 'wasm32-unknown-unknown'
+AUDIO_NAME = 'aquarium-ambient.wav'
 
 
 def wasm_bindgen_version() -> str:
@@ -48,6 +49,13 @@ def bindgen():
     raise SystemExit(f'Установите wasm-bindgen командой cargo install wasm-bindgen-cli --locked --version {version}')
 
 
+def page_bundle_version(dist: Path) -> str:
+    digest = sha256()
+    for name in ('guppy-garden_bg.wasm', 'guppy-garden.js', 'save-lock.mjs', AUDIO_NAME):
+        digest.update((dist / name).read_bytes())
+    return digest.hexdigest()[:16]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--pages', action='store_true', help='build the GitHub Pages site')
@@ -63,16 +71,13 @@ def main():
     shutil.copyfile(SOURCE / 'save-lock.mjs', dist / 'save-lock.mjs')
     if not args.pages:
         shutil.copyfile(SOURCE / 'range_handler.py', dist / 'range_handler.py')
-    shutil.copyfile(ROOT / 'assets' / 'aquarium-ambient.wav', dist / 'aquarium-ambient.wav')
+    shutil.copyfile(ROOT / 'assets' / AUDIO_NAME, dist / AUDIO_NAME)
     for name, source in aquarium_files(ROOT).items():
         destination = dist / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, destination)
     if args.pages:
-        digest = sha256()
-        for name in ('guppy-garden_bg.wasm', 'guppy-garden.js', 'save-lock.mjs'):
-            digest.update((dist / name).read_bytes())
-        bundle_version = digest.hexdigest()[:16]
+        bundle_version = page_bundle_version(dist)
     for name in ['index.html', 'favicon.svg', *media_files(SOURCE, include_clips=not args.pages)]:
         destination = dist / name
         destination.parent.mkdir(parents=True, exist_ok=True)
