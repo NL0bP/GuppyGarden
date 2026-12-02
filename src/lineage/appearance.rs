@@ -1,7 +1,11 @@
 use super::*;
-use guppy_garden::localization::text as tr;
+use guppy_garden::localization::{pick, text as tr};
 
 mod dam_palette;
+mod variation;
+use variation::FinVariation;
+pub(crate) use variation::FinCopyChange;
+pub use variation::{BirthVariation, FlankSpot, TailNotch};
 
 /// Observed outlines carried by the separate caudal and dorsal stock copies.
 /// A single copy can contribute to the outline of an outcross.
@@ -79,13 +83,18 @@ pub struct Appearance {
     pub fin: [u8; 3],
     pub fin_accent: Option<[u8; 3]>,
     pub dorsal: Option<[u8; 3]>,
+    pub dorsal_tint: i8,
+    pub flank_spot: Option<FlankSpot>,
     pub pectoral: Option<[u8; 3]>,
     pub ornaments: u32,
     pub tail_form: TailForm,
     pub tail_length: u8,
+    /// Change to the adult tail length in percentage points of body length.
+    pub tail_length_delta: i16,
     pub tail_angle: u8,
     pub tail_edge: i8,
     pub tail_quality: u8,
+    pub tail_notch: Option<TailNotch>,
     pub blond: bool,
     pub body_length_mm: u8,
     pub body_depth_pct: u8,
@@ -94,6 +103,69 @@ pub struct Appearance {
 }
 
 impl Appearance {
+    pub fn dorsal_pigment(self) -> Option<[u8; 3]> {
+        if self.dorsal_tint == 0 {
+            return self.dorsal;
+        }
+        let base = self.dorsal.unwrap_or(self.fin);
+        let target = if self.dorsal_tint > 0 { [248, 156, 91] } else { [92, 161, 250] };
+        let strength = u16::from(self.dorsal_tint.unsigned_abs().min(100));
+        Some(std::array::from_fn(|i| {
+            ((u16::from(base[i]) * (100 - strength) + target[i] * strength + 50) / 100) as u8
+        }))
+    }
+
+    fn has_visible_dorsal_tint(self) -> bool {
+        self.dorsal_tint != 0 && self.dorsal_pigment() != Some(self.dorsal.unwrap_or(self.fin))
+    }
+
+    pub fn has_visible_variation(self) -> bool {
+        self.tail_length_delta != 0
+            || self.has_visible_dorsal_tint()
+            || self.tail_notch.is_some()
+            || self.flank_spot.is_some()
+    }
+
+    pub fn inherited_variation_labels(self) -> Vec<String> {
+        let mut labels = Vec::new();
+        let delta = self.tail_length_delta;
+        if delta != 0 {
+            labels.push(guppy_garden::localized_format!(
+                "Длина хвоста {delta:+} п. п.",
+                "Tail length {delta:+} pp"
+            ));
+        }
+        if self.has_visible_dorsal_tint() {
+            let label = if self.dorsal_tint > 0 {
+                pick("Оттенок спинного плавника теплее", "Warmer dorsal fin tint")
+            } else {
+                pick("Оттенок спинного плавника холоднее", "Cooler dorsal fin tint")
+            };
+            labels.push(label.to_owned());
+        }
+        if let Some(notch) = self.tail_notch {
+            let label = if notch.ray < 0 {
+                pick("Верхняя выемка на хвосте", "Upper tail notch")
+            } else {
+                pick("Нижняя выемка на хвосте", "Lower tail notch")
+            };
+            labels.push(label.to_owned());
+        }
+        if let Some(spot) = self.flank_spot {
+            let position = match spot.center[0] {
+                ..=39 => pick("ближе к хвосту", "near the tail"),
+                60.. => pick("ближе к голове", "near the head"),
+                _ => pick("посередине корпуса", "mid-body"),
+            };
+            let colour = colour_word(spot.rgb);
+            labels.push(guppy_garden::localized_format!(
+                "Пятно на боку {position} ({colour} цвет)",
+                "Flank spot {position} ({colour})"
+            ));
+        }
+        labels
+    }
+
     pub fn body_colour_label(self) -> &'static str { colour_word(self.body) }
 
     pub fn tail_colour_label(self) -> &'static str {
@@ -171,9 +243,13 @@ impl Appearance {
             description.push_str(tr(". Отлив на боку — "));
             description.push_str(colour_word(accent));
         }
-        if let Some(dorsal) = self.dorsal {
+        if let Some(dorsal) = self.dorsal_pigment() {
             description.push_str(tr(". Спинной плавник — "));
-            description.push_str(grass.map_or_else(|| colour_word(dorsal), GrassColour::fin_label));
+            description.push_str(if self.dorsal_tint == 0 {
+                grass.map_or_else(|| colour_word(dorsal), GrassColour::fin_label)
+            } else {
+                colour_word(dorsal)
+            });
         }
         description
     }
@@ -354,6 +430,8 @@ pub(super) struct Selection {
     angle: Pair<u8>,
     edge: Pair<i8>,
     quality: Pair<u8>,
+    #[serde(default, skip_serializing_if = "FinVariation::is_neutral")]
+    fin_variation: FinVariation,
     #[serde(default, skip_serializing_if = "FinDetails::is_plain")]
     fin_details: FinDetails,
     #[serde(default = "empty_markings", skip_serializing_if = "no_markings")]
@@ -376,6 +454,28 @@ pub(super) struct Selection {
 }
 
 impl Selection {
+    pub(super) fn vary_fins(&mut self, rng: &mut impl Rng) -> FinCopyChange {
+        self.fin_variation.change(rng)
+    }
+
+    pub(super) fn restore_birth_copy(&mut self, change: FinCopyChange) -> bool {
+        self.fin_variation.restore_birth_copy(change)
+    }
+
+    pub(super) fn variation_copies(&self, locus: BirthVariation) -> [i8; 2] {
+        self.fin_variation.copies(locus)
+    }
+
+    pub(super) fn exchange_version(self) -> u8 {
+        if self.fin_variation.has_pattern() {
+            3
+        } else if self.fin_variation.is_neutral() {
+            1
+        } else {
+            2
+        }
+    }
+
     pub(super) fn has_same_markers(self, reference: Self) -> bool {
         let [sheer, red_flank, grass] = self.surface_patterns;
         let [reference_sheer, reference_red_flank, reference_grass] = reference.surface_patterns;
@@ -395,6 +495,7 @@ impl Selection {
             && red_flank == reference_red_flank
             && grass == reference_grass
             && self.workshop_coat == reference.workshop_coat
+            && self.fin_variation == reference.fin_variation
     }
 
     pub(super) fn founder(strain: Strain, sex: Sex) -> Self {
@@ -540,6 +641,7 @@ impl Selection {
             angle: Pair::same(angle),
             edge: Pair::same(edge),
             quality: Pair(72, 88),
+            fin_variation: FinVariation::default(),
             fin_details: FinDetails {
                 markings: FIN_MOTIFS.map(fixed_marking),
                 caudal_accent: no_fin_accent(),
@@ -756,10 +858,11 @@ impl Selection {
             } else {
                 self.workshop_coat.cross(sire.workshop_coat, rng)
             },
+            fin_variation: self.fin_variation.cross(sire.fin_variation, rng),
         }
     }
 
-    pub(super) fn inherited(self, dam: Self, sire: Self) -> bool {
+    pub(super) fn inherited(self, dam: Self, sire: Self, recorded: Option<FinCopyChange>) -> bool {
         self.body.inherited(dam.body, sire.body)
             && self.fin.inherited(dam.fin, sire.fin)
             && self.contrast.inherited(dam.contrast, sire.contrast)
@@ -770,6 +873,9 @@ impl Selection {
             && self.angle.inherited(dam.angle, sire.angle)
             && self.edge.inherited(dam.edge, sire.edge)
             && self.quality.inherited(dam.quality, sire.quality)
+            && self
+                .fin_variation
+                .possible_child(dam.fin_variation, sire.fin_variation, recorded)
             && self
                 .fin_details
                 .dorsal
@@ -837,6 +943,7 @@ impl Selection {
             && self.extensions.into_iter().all(valid_locus)
             && self.surface_patterns.into_iter().all(valid_locus)
             && self.regional_markings.into_iter().all(valid_locus)
+            && self.fin_variation.valid()
     }
 
     pub(super) fn express(
@@ -1100,7 +1207,7 @@ impl Selection {
         };
         let tail_angle = dim(self.angle, 92 - u16::from(berlin_dose) * 7);
         let tail_angle = (u16::from(tail_angle) + (37 * red_sword_dose).div_ceil(2) + white_mosaic_dose * 14).min(120) as u8;
-        let [tail_length, tail_angle, dorsal_height_pct, dorsal_length_pct] =
+        let [base_tail_length, tail_angle, dorsal_height_pct, dorsal_length_pct] =
             regional::fin_proportions::expressed(
                 sex,
                 grass,
@@ -1109,6 +1216,10 @@ impl Selection {
                 self.fin_details.dorsal,
                 [tail_length, tail_angle, dorsal_height_pct, dorsal_length_pct],
             );
+        let tail_length = self.fin_variation.tail_length(base_tail_length);
+        // Use the same length limits as the caudal renderer for both tails.
+        let tail_length_delta =
+            i16::from(tail_length.clamp(12, 120)) - i16::from(base_tail_length.clamp(12, 120));
         let tail_form =
             if compact_dam || (sword_female && matches!(tail_form, TailForm::DoubleSword | TailForm::LowerSword)) {
                 TailForm::Round
@@ -1149,13 +1260,17 @@ impl Selection {
             fin: paint_fin(fin, caudal_warm),
             fin_accent: accent.map(|rgb| paint_fin(rgb, caudal_warm)),
             dorsal,
+            dorsal_tint: self.fin_variation.dorsal_tint(),
+            flank_spot: self.fin_variation.flank_spot(),
             pectoral,
             ornaments,
             tail_form,
             tail_length,
+            tail_length_delta,
             tail_angle,
             tail_edge: (edge_a + edge_b).signum(),
             tail_quality: mean(self.quality),
+            tail_notch: self.fin_variation.tail_notch(),
             blond,
             body_length_mm,
             body_depth_pct,

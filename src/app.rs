@@ -54,6 +54,13 @@ pub(super) struct Nursery {
 }
 
 impl Nursery {
+    #[cfg(all(feature = "variation-preview", debug_assertions, not(target_arch = "wasm32")))]
+    pub(super) fn open_variation_preview() -> Self {
+        let mut nursery = Self::open(None, None, String::new());
+        nursery.lines.enable_variation_preview();
+        nursery
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn open_in(dir: Option<&Path>) -> Self {
         let (writer, notice) = match dir.map(storage::lock_directory) {

@@ -50,6 +50,14 @@ pub(super) struct Location {
     moscow_aquarium: Option<usize>,
 }
 
+#[derive(Clone, Copy)]
+struct VariantReturn {
+    source: FishId,
+    offspring: FishId,
+    family: usize,
+    tab: Tab,
+}
+
 pub(super) struct LineSession {
     pub(super) book: BreedingRoom,
     file: Option<storage::Slot>,
@@ -58,6 +66,7 @@ pub(super) struct LineSession {
     tab: Tab,
     guide: field_guide::GuidePage,
     focus: Option<FishId>,
+    variant_return: Option<VariantReturn>,
     shown_brood: Option<usize>,
     growth_views: growth::BroodViews,
     birth_player: BirthPlayer,
@@ -75,6 +84,8 @@ pub(super) struct LineSession {
     editing: bool,
     punnett_view: punnett::PunnettView,
     litter_size: Option<u8>,
+    #[cfg(all(feature = "variation-preview", debug_assertions, not(target_arch = "wasm32")))]
+    variation_preview: bool,
     compact: bool,
     workbench: workbench::Workbench,
     family_panels: crate::panels::Panels,
@@ -123,6 +134,7 @@ impl LineSession {
             tab: Tab::Tank,
             guide: Default::default(),
             focus: None,
+            variant_return: None,
             shown_brood: None,
             growth_views: Default::default(),
             birth_player: Default::default(),
@@ -140,6 +152,8 @@ impl LineSession {
             editing: false,
             punnett_view,
             litter_size: None,
+            #[cfg(all(feature = "variation-preview", debug_assertions, not(target_arch = "wasm32")))]
+            variation_preview: false,
             compact: true,
             workbench: Default::default(),
             family_panels: Default::default(),
@@ -167,6 +181,7 @@ impl LineSession {
     }
 
     pub(super) fn leave(&mut self) {
+        self.clear_variant_return();
         self.birth_player.stop();
         self.close_brood_aquarium();
     }
@@ -224,6 +239,7 @@ impl LineSession {
     }
 
     fn change_family(&mut self) {
+        self.clear_variant_return();
         self.birth_player.stop();
         self.tab = Tab::Tank;
         self.shown_brood = None;
@@ -232,6 +248,38 @@ impl LineSession {
         self.focus = None;
         self.feedback.clear();
         self.store();
+    }
+
+    fn open_variant_offspring(&mut self, source: FishId, offspring: FishId) {
+        self.variant_return = Some(VariantReturn {
+            source,
+            offspring,
+            family: self.book.active,
+            tab: self.tab,
+        });
+        self.focus = Some(offspring);
+    }
+
+    fn variant_return_source(&self, offspring: FishId) -> Option<FishId> {
+        let route = self.variant_return?;
+        (self.focus == Some(offspring)
+            && route.offspring == offspring
+            && route.family == self.book.active)
+            .then_some(route.source)
+    }
+
+    fn return_to_birth_variant(&mut self, offspring: FishId) {
+        if let Some(route) = self.variant_return
+            && self.variant_return_source(offspring).is_some()
+        {
+            self.clear_variant_return();
+            self.tab = route.tab;
+            self.focus = Some(route.source);
+        }
+    }
+
+    fn clear_variant_return(&mut self) {
+        self.variant_return = None;
     }
 
     pub(super) fn location(&self) -> Location {
@@ -257,6 +305,7 @@ impl LineSession {
     }
 
     pub(super) fn restore_location(&mut self, page: Location, time: f32) {
+        self.clear_variant_return();
         if self.location() == page {
             return;
         }
@@ -315,6 +364,7 @@ impl LineSession {
     }
 
     pub(super) fn open_tab(&mut self, tab: Tab) {
+        self.clear_variant_return();
         self.birth_player.stop();
         self.tab = tab;
         if tab == Tab::Mendel {
@@ -344,6 +394,11 @@ impl LineSession {
             self.show_records(ui, t);
         } else {
             self.show_page(ui, t);
+        }
+        if let Some(route) = self.variant_return
+            && self.variant_return_source(route.offspring).is_none()
+        {
+            self.clear_variant_return();
         }
     }
 
@@ -570,7 +625,41 @@ impl LineSession {
         self.tank_details(ui, study, t);
     }
 
+    #[cfg(all(feature = "variation-preview", debug_assertions, not(target_arch = "wasm32")))]
+    pub(super) fn enable_variation_preview(&mut self) {
+        self.file = None;
+        self.tab = Tab::Tank;
+        self.variation_preview = true;
+    }
+
+    #[cfg(all(feature = "variation-preview", debug_assertions, not(target_arch = "wasm32")))]
+    fn is_variation_preview(&self) -> bool {
+        self.variation_preview
+    }
+
+    #[cfg(not(all(feature = "variation-preview", debug_assertions, not(target_arch = "wasm32"))))]
+    fn is_variation_preview(&self) -> bool {
+        false
+    }
+
+    fn cross_selected(&mut self, rng: &mut impl rand::Rng) -> Result<usize, &'static str> {
+        #[cfg(all(feature = "variation-preview", debug_assertions, not(target_arch = "wasm32")))]
+        if self.variation_preview {
+            return self.book.cross_for_variation_preview(self.litter_size, rng);
+        }
+        match self.litter_size {
+            Some(n) => self.book.cross_with_count(n, rng),
+            None => self.book.cross(rng),
+        }
+    }
+
     fn breeding_controls(&mut self, ui: &mut Ui) {
+        if self.is_variation_preview() {
+            ui.label(guppy_garden::localization::pick(
+                "Тестовый питомник · 50% · без сохранения и экспорта",
+                "Preview nursery · 50% · saving and export disabled",
+            ));
+        }
         let stacked = ui.available_width() < 380.;
         ui.horizontal_wrapped(|ui| {
             let (action, hint) = match self.book.family().mating {
@@ -590,10 +679,7 @@ impl LineSession {
                 .clicked()
             {
                 let mut rng = rand::rng();
-                let result = match self.litter_size {
-                    Some(n) => self.book.cross_with_count(n, &mut rng),
-                    None => self.book.cross(&mut rng),
-                };
+                let result = self.cross_selected(&mut rng);
                 match result {
                     Ok(index) => {
                         self.shown_brood = Some(index);

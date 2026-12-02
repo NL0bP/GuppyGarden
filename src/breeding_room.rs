@@ -1,9 +1,9 @@
 //! The register records what the breeder knows about a family. In group and stored
 //! matings the sampled gamete does not turn a candidate into an identified father.
-use crate::lineage::{Appearance, Genome, Strain, TailForm};
+use crate::lineage::{Appearance, FinCopyChange, Genome, Strain, TailForm};
 use crate::{Locus, Sex};
 use guppy_garden::localization::text as tr;
-use rand::Rng;
+use rand::{Rng, SeedableRng, rngs::SmallRng};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -16,10 +16,11 @@ mod import;
 mod kinship;
 mod roe;
 mod studies;
+pub use crate::lineage::BirthVariation;
 pub use fish_files::{FishFile, FishImage, FshExchange, LegacyFsh, LegacyRoe};
+pub use kinship::{AncestryCertainty, CommonAncestor, PairAncestry};
 pub use roe::{RoeError, RoeExchange, RoeSource};
 pub use studies::Study;
-pub use kinship::{AncestryCertainty, CommonAncestor, PairAncestry};
 
 pub type FishId = u32;
 const MIN_LITTER: u8 = 1;
@@ -61,10 +62,9 @@ impl Origin {
             Self::WorkshopDragonDamA | Self::WorkshopDragonDamB => {
                 Genome::founder(Strain::WorkshopDragonImport, sex)
             }
-            Self::WorkshopEarlierDragonModel => Genome::founder(
-                Strain::Zeke(crate::lineage::ZekeLine::RedDragon),
-                sex,
-            ),
+            Self::WorkshopEarlierDragonModel => {
+                Genome::founder(Strain::Zeke(crate::lineage::ZekeLine::RedDragon), sex)
+            }
         }
     }
 }
@@ -91,12 +91,12 @@ pub struct Specimen {
 }
 
 impl Specimen {
-    fn unrecorded_sire_model(self) -> Genome {
+    fn unrecorded_sire_model(self) -> Result<Genome, &'static str> {
         // The imported dam is a wild-line founder. Use her saved line template
         // for the unrecorded mate, including the measurements in old saves.
         let mut hypothetical = self.genome.genotype();
         hypothetical.set_sex(Sex::Sire);
-        hypothetical.build().expect("imported wild-line phenotype")
+        hypothetical.build()
     }
     pub fn look(self) -> Appearance {
         self.genome.appearance(self.sex)
@@ -118,10 +118,9 @@ impl Specimen {
                 "Custom founder #{id}"
             ),
             Birth::Litter(_) => guppy_garden::localized_format!("Гуппи №{id}", "Guppy #{id}"),
-            Birth::Exchange(_) => guppy_garden::localized_format!(
-                "Гуппи из обмена №{id}",
-                "Exchanged guppy #{id}"
-            ),
+            Birth::Exchange(_) => {
+                guppy_garden::localized_format!("Гуппи из обмена №{id}", "Exchanged guppy #{id}")
+            }
         }
     }
 }
@@ -159,6 +158,56 @@ pub struct Litter {
     pub stored: bool,
     pub first: FishId,
     pub count: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    birth_variations: Option<Vec<FryBirthVariation>>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+struct FryBirthVariation {
+    offset: u8,
+    #[serde(flatten)]
+    change: FinCopyChange,
+}
+
+/// Transmission of the recorded copy's new value, before any changes in the offspring.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BirthVariationTransmission {
+    /// Chance of sampling this value from the parent, as 50 or 100 percent.
+    pub chance_percent: u8,
+    /// Direct offspring whose copy from this parent can be checked.
+    pub checked_offspring: usize,
+    /// Checked offspring whose inherited copy matched the recorded value.
+    pub inherited_offspring: usize,
+}
+
+/// Forecast for the recorded value in one offspring of the active family's planned parents.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BirthVariationPairForecast {
+    pub dam: FishId,
+    pub sire: FishId,
+    /// Percentages for zero, one, and two inherited copies, before changes at birth.
+    pub copy_percent: [u8; 3],
+}
+
+/// Observed inheritance in the latest recorded brood of the active family's planned parents.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BirthVariationPairObservation {
+    pub brood_index: usize,
+    /// Numbers of offspring that inherited zero, one, and two copies of the recorded value.
+    pub copy_counts: [u8; 3],
+    /// Offspring with two current copies of the recorded value, in fish ID order.
+    pub current_two_copy_ids: Vec<FishId>,
+}
+
+/// Direct offspring that inherited the recorded value from the fish being examined.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BirthVariationRecipient {
+    pub id: FishId,
+    pub brood_index: usize,
+    /// Whether the copy inherited from this parent still has the recorded value.
+    pub same_copy_retained: bool,
+    /// Number of current copies of the recorded value, from zero to two.
+    pub current_value_copies: u8,
 }
 
 impl Family {
@@ -185,6 +234,11 @@ impl Family {
 impl Litter {
     pub fn ids(&self) -> Range<FishId> {
         self.first..self.first.saturating_add(u32::from(self.count))
+    }
+
+    /// Old and archived litters lack a history, while newly recorded litters may have no changes.
+    pub fn records_birth_variations(&self) -> bool {
+        self.birth_variations.is_some()
     }
 }
 
@@ -234,7 +288,10 @@ impl BreedingRoom {
     }
 
     pub fn set_marked(&mut self, id: FishId, marked: bool) {
-        if let Some(fish) = id.checked_sub(1).and_then(|i| self.stock.get_mut(i as usize)) {
+        if let Some(fish) = id
+            .checked_sub(1)
+            .and_then(|i| self.stock.get_mut(i as usize))
+        {
             fish.marked = marked;
         }
     }
@@ -253,6 +310,226 @@ impl BreedingRoom {
             Birth::Founder(_) | Birth::Designed | Birth::Exchange(_) => None,
             Birth::Litter(index) => self.broods.get(index),
         }
+    }
+
+    /// Returns the recorded change for this fish, if its birth supplied one.
+    pub fn birth_variation(&self, id: FishId) -> Option<BirthVariation> {
+        Self::recorded_birth_copy(self.birth(id)?, id)?.map(|change| change.locus)
+    }
+
+    /// Models the same fish with its recorded birth change reverted.
+    pub fn appearance_before_birth_variation(&self, id: FishId) -> Option<Appearance> {
+        let (fish, change) = self.validated_birth_change(id)?;
+        Some(
+            fish.genome
+                .before_birth_variation(change)?
+                .appearance(fish.sex),
+        )
+    }
+
+    /// Counts the new value in the parent's copies and in offspring with a known parent role.
+    pub fn birth_variation_transmission(&self, id: FishId) -> Option<BirthVariationTransmission> {
+        let (fish, change) = self.validated_birth_change(id)?;
+        let [maternal, paternal] = fish.genome.variation_copies(change.locus);
+        let mut transmission = BirthVariationTransmission {
+            chance_percent: 50
+                * (u8::from(maternal == change.after) + u8::from(paternal == change.after)),
+            checked_offspring: 0,
+            inherited_offspring: 0,
+        };
+        self.observe_birth_variation_offspring(id, fish.sex, change, |recipient| {
+            transmission.checked_offspring += 1;
+            transmission.inherited_offspring += usize::from(recipient.is_some());
+        });
+        Some(transmission)
+    }
+
+    /// Forecasts the recorded value in the planned cross when the sire is known.
+    pub fn birth_variation_pair_forecast(&self, id: FishId) -> Option<BirthVariationPairForecast> {
+        let (_, change) = self.validated_birth_change(id)?;
+        let [dam, sire] = self.known_planned_pair()?;
+        let dam_copies = self.fish(dam)?.genome.variation_copies(change.locus);
+        let sire_copies = self.fish(sire)?.genome.variation_copies(change.locus);
+        let mut copy_percent = [0; 3];
+        for dam_copy in dam_copies {
+            for sire_copy in sire_copies {
+                let matches =
+                    usize::from(dam_copy == change.after) + usize::from(sire_copy == change.after);
+                copy_percent[matches] += 25;
+            }
+        }
+        Some(BirthVariationPairForecast {
+            dam,
+            sire,
+            copy_percent,
+        })
+    }
+
+    /// Counts inherited copies and identifies current two-copy offspring in the latest matching brood.
+    pub fn birth_variation_pair_observation(
+        &self,
+        id: FishId,
+    ) -> Option<BirthVariationPairObservation> {
+        let (_, change) = self.validated_birth_change(id)?;
+        let [dam, sire] = self.known_planned_pair()?;
+        let (brood_index, litter) = self.family_broods(self.active).rev().find(|(_, litter)| {
+            litter.dam == dam
+                && litter.father == Parentage::Known(sire)
+                && litter.records_birth_variations()
+        })?;
+        self.litter_parents(litter)?;
+        let offspring = litter.ids();
+        if !(MIN_LITTER..=MAX_LITTER).contains(&litter.count)
+            || offspring.len() != usize::from(litter.count)
+            || litter
+                .birth_variations
+                .as_ref()?
+                .iter()
+                .any(|entry| entry.offset >= litter.count)
+        {
+            return None;
+        }
+
+        let mut copy_counts = [0; 3];
+        let mut current_two_copy_ids = Vec::new();
+        for id in offspring {
+            let (child, genome) = self.offspring_at_inheritance(brood_index, litter, id)?;
+            let [maternal, paternal] = genome.variation_copies(change.locus);
+            let copies =
+                usize::from(maternal == change.after) + usize::from(paternal == change.after);
+            copy_counts[copies] += 1;
+            if child.genome.variation_copies(change.locus) == [change.after; 2] {
+                current_two_copy_ids.push(id);
+            }
+        }
+        Some(BirthVariationPairObservation {
+            brood_index,
+            copy_counts,
+            current_two_copy_ids,
+        })
+    }
+
+    fn known_planned_pair(&self) -> Option<[FishId; 2]> {
+        let dam = self.families.get(self.active)?.pair[0];
+        let Parentage::Known(sire) = self.planned_father()? else {
+            return None;
+        };
+        Some([dam, sire])
+    }
+
+    /// Lists recipients in brood order and then by fish ID.
+    pub fn birth_variation_recipients(&self, id: FishId) -> Vec<BirthVariationRecipient> {
+        let mut recipients = Vec::new();
+        if let Some((fish, change)) = self.validated_birth_change(id) {
+            self.observe_birth_variation_offspring(id, fish.sex, change, |recipient| {
+                recipients.extend(recipient);
+            });
+        }
+        recipients
+    }
+
+    /// Calls `observe` for each checked offspring, with its record if it inherited the value.
+    fn observe_birth_variation_offspring(
+        &self,
+        id: FishId,
+        sex: Sex,
+        change: FinCopyChange,
+        mut observe: impl FnMut(Option<BirthVariationRecipient>),
+    ) {
+        let slot = sex.slot();
+        for (index, litter) in self.broods.iter().enumerate() {
+            let known_parent = match sex {
+                Sex::Dam => litter.dam == id,
+                Sex::Sire => litter.father == Parentage::Known(id),
+            };
+            if !known_parent || litter.first <= id || !litter.records_birth_variations() {
+                continue;
+            }
+            for offspring in litter.ids() {
+                let Some((child, genome)) = self.offspring_at_inheritance(index, litter, offspring)
+                else {
+                    continue;
+                };
+                let inherited = genome.variation_copies(change.locus)[slot] == change.after;
+                observe(inherited.then(|| {
+                    let current_copies = child.genome.variation_copies(change.locus);
+                    BirthVariationRecipient {
+                        id: offspring,
+                        brood_index: index,
+                        same_copy_retained: current_copies[slot] == change.after,
+                        current_value_copies: u8::from(current_copies[0] == change.after)
+                            + u8::from(current_copies[1] == change.after),
+                    }
+                }));
+            }
+        }
+    }
+
+    fn offspring_at_inheritance(
+        &self,
+        brood_index: usize,
+        litter: &Litter,
+        id: FishId,
+    ) -> Option<(Specimen, Genome)> {
+        let child = self
+            .fish(id)
+            .filter(|child| child.birth == Birth::Litter(brood_index))?;
+        let genome = match Self::recorded_birth_copy(litter, id)? {
+            Some(change) => child.genome.before_birth_variation(change)?,
+            None => child.genome,
+        };
+        Some((child, genome))
+    }
+
+    fn validated_birth_change(&self, id: FishId) -> Option<(Specimen, FinCopyChange)> {
+        let fish = self.fish(id)?;
+        let litter = self.birth(id)?;
+        let change = Self::recorded_birth_copy(litter, id)??;
+        if self.is_archived_blond_litter(litter) {
+            return None;
+        }
+        let (dam, sires) = self.litter_parents(litter)?;
+        if !sires.into_iter().any(|sire| {
+            fish.genome
+                .possible_child_with_variation(dam.genome, sire, fish.sex, Some(change))
+        }) {
+            return None;
+        }
+        Some((fish, change))
+    }
+
+    // The outer option distinguishes a missing or inconsistent history from no change.
+    fn recorded_birth_copy(litter: &Litter, id: FishId) -> Option<Option<FinCopyChange>> {
+        let offset = id.checked_sub(litter.first)?;
+        if offset >= u32::from(litter.count) {
+            return None;
+        }
+        let mut records = litter
+            .birth_variations
+            .as_ref()?
+            .iter()
+            .filter(|variation| u32::from(variation.offset) == offset);
+        let change = records.next().map(|variation| variation.change);
+        records.next().is_none().then_some(change)
+    }
+
+    fn litter_parents(&self, litter: &Litter) -> Option<(Specimen, [Genome; 2])> {
+        let parent = |id, sex| {
+            self.fish(id)
+                .filter(|fish| id < litter.first && fish.sex == sex && fish.kept)
+        };
+        let dam = parent(litter.dam, Sex::Dam)?;
+        let sires = match litter.father {
+            Parentage::Known(id) => [parent(id, Sex::Sire)?.genome; 2],
+            Parentage::Candidates([a, b]) if a != b => {
+                [parent(a, Sex::Sire)?.genome, parent(b, Sex::Sire)?.genome]
+            }
+            Parentage::Unrecorded if litter.stored && self.import_dam(litter.dam) => {
+                [dam.unrecorded_sire_model().ok()?; 2]
+            }
+            _ => return None,
+        };
+        Some((dam, sires))
     }
 
     pub fn founders(&self, origin: Origin, sex: Sex) -> Option<FishId> {
@@ -397,7 +674,10 @@ impl BreedingRoom {
     pub fn workshop_dragon_candidates(&self, dam: FishId) -> Option<Parentage> {
         let specimen = self.fish(dam)?;
         if specimen.sex != Sex::Dam
-            || !matches!(specimen.birth, Birth::Founder(Origin::WorkshopDragonDamA | Origin::WorkshopDragonDamB))
+            || !matches!(
+                specimen.birth,
+                Birth::Founder(Origin::WorkshopDragonDamA | Origin::WorkshopDragonDamB)
+            )
         {
             return None;
         }
@@ -495,6 +775,29 @@ impl BreedingRoom {
         count: u8,
         rng: &mut impl Rng,
     ) -> Result<usize, &'static str> {
+        self.cross_with_variation_rate(count, 2, rng)
+    }
+
+    #[cfg(all(
+        feature = "variation-preview",
+        debug_assertions,
+        not(target_arch = "wasm32")
+    ))]
+    pub fn cross_for_variation_preview(
+        &mut self,
+        count: Option<u8>,
+        rng: &mut impl Rng,
+    ) -> Result<usize, &'static str> {
+        let count = count.unwrap_or_else(|| rng.random_range(18..=32));
+        self.cross_with_variation_rate(count, 50, rng)
+    }
+
+    fn cross_with_variation_rate(
+        &mut self,
+        count: u8,
+        percent: u32,
+        rng: &mut impl Rng,
+    ) -> Result<usize, &'static str> {
         if !(MIN_LITTER..=MAX_LITTER).contains(&count) {
             return Err("Для опыта задайте от 1 до 120 мальков");
         }
@@ -507,7 +810,10 @@ impl BreedingRoom {
             .planned_father()
             .ok_or("Для этой самки ещё нет предыдущего спаривания")?;
         let genomes = match father {
-            Parentage::Unrecorded => [dam.unrecorded_sire_model(); 2],
+            Parentage::Unrecorded => {
+                [dam.unrecorded_sire_model()
+                    .expect("imported wild-line phenotype"); 2]
+            }
             Parentage::Known(id) => [self.fish(id).ok_or("Самец не найден")?.genome; 2],
             Parentage::Candidates([a, b]) => [
                 self.fish(a).ok_or("Самец не найден")?.genome,
@@ -532,6 +838,17 @@ impl BreedingRoom {
                 blond_id: None,
             });
         }
+        // Draw the decorative changes after normal inheritance for the whole brood.
+        let mut fin_variation = SmallRng::seed_from_u64(rng.random());
+        let mut birth_variations = Vec::new();
+        for (offset, fish) in (0..count).zip(&mut self.stock[(first - 1) as usize..]) {
+            if fin_variation.random_ratio(percent, 100) {
+                birth_variations.push(FryBirthVariation {
+                    offset,
+                    change: fish.genome.vary_fins(&mut fin_variation),
+                });
+            }
+        }
         self.broods.push(Litter {
             family: self.active,
             dam: dam_id,
@@ -539,8 +856,15 @@ impl BreedingRoom {
             stored,
             first,
             count,
+            birth_variations: Some(birth_variations),
         });
         Ok(index)
+    }
+
+    pub fn has_inherited_patterns(&self) -> bool {
+        self.stock
+            .iter()
+            .any(|fish| fish.genome.exchange_version() >= 3)
     }
 
     pub fn valid(&self) -> bool {
@@ -589,9 +913,10 @@ impl BreedingRoom {
                             || f.generation.is_some()
                             || f.blond_id.is_some()
                             || f.sex != f.genome.sex()
-                            || self.roe_imports.get(index).is_none_or(|source| {
-                                !source.ids().contains(&(i as FishId + 1))
-                            })
+                            || self
+                                .roe_imports
+                                .get(index)
+                                .is_none_or(|source| !source.ids().contains(&(i as FishId + 1)))
                     }
                 }
         }) {
@@ -607,28 +932,11 @@ impl BreedingRoom {
                 || b.first
                     .checked_add(u32::from(b.count))
                     .is_none_or(|end| end as usize > self.stock.len() + 1)
-                || b.dam >= b.first
-                || !is_sex(b.dam, Sex::Dam)
             {
                 return false;
             }
-            let dam = self.fish(b.dam).unwrap();
-            let father_genomes = match b.father {
-                Parentage::Known(id) if id < b.first && is_sex(id, Sex::Sire) => {
-                    [self.fish(id).unwrap().genome; 2]
-                }
-                Parentage::Candidates([a, c])
-                    if a != c
-                        && [a, c]
-                            .iter()
-                            .all(|id| *id < b.first && is_sex(*id, Sex::Sire)) =>
-                {
-                    [self.fish(a).unwrap().genome, self.fish(c).unwrap().genome]
-                }
-                Parentage::Unrecorded if b.stored && self.import_dam(b.dam) => {
-                    [dam.unrecorded_sire_model(); 2]
-                }
-                _ => return false,
+            let Some((dam, father_genomes)) = self.litter_parents(b) else {
+                return false;
             };
             let prior = last
                 .get(&b.dam)
@@ -639,18 +947,38 @@ impl BreedingRoom {
                 return false;
             }
             if self.is_archived_blond_litter(b) {
+                if b.records_birth_variations() {
+                    return false;
+                }
                 last_archived.insert(b.dam, b.father);
             } else {
                 last.insert(b.dam, b.father);
             }
+            let mut changes = [None; MAX_LITTER as usize];
+            if let Some(recorded) = &b.birth_variations {
+                for entry in recorded {
+                    if entry.offset >= b.count
+                        || changes[usize::from(entry.offset)]
+                            .replace(entry.change)
+                            .is_some()
+                    {
+                        return false;
+                    }
+                }
+            }
             let generation = self.generation(dam, b.father);
-            if b.ids().any(|id| {
+            if b.ids().enumerate().any(|(offset, id)| {
                 self.fish(id).is_none_or(|f| {
                     f.birth != Birth::Litter(index)
                         || f.generation != generation
-                        || !father_genomes
-                            .iter()
-                            .any(|s| f.genome.possible_child(dam.genome, *s, f.sex))
+                        || !father_genomes.iter().any(|s| {
+                            f.genome.possible_child_with_variation(
+                                dam.genome,
+                                *s,
+                                f.sex,
+                                changes[offset],
+                            )
+                        })
                 })
             }) {
                 return false;

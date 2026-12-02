@@ -12,6 +12,7 @@ use guppy_garden::{
 use std::sync::Arc;
 mod growth;
 mod translucency;
+mod variation;
 
 #[test]
 fn cobalt_has_an_indigo_margin_around_a_lighter_blue_caudal_membrane() {
@@ -174,13 +175,17 @@ fn stock() -> Appearance {
         fin: [76, 160, 150],
         fin_accent: None,
         dorsal: None,
+        dorsal_tint: 0,
+        flank_spot: None,
         pectoral: None,
         ornaments: 0,
         tail_form: TailForm::Triangle,
         tail_length: 62,
+        tail_length_delta: 0,
         tail_angle: 68,
         tail_edge: 0,
         tail_quality: 90,
+        tail_notch: None,
         blond: false,
         body_length_mm: 28,
         body_depth_pct: 22,

@@ -7,7 +7,7 @@ use std::io::{self, Cursor};
 mod legacy;
 pub use legacy::{LegacyFsh, LegacyRoe};
 
-const FSH_HEADER: &[u8] = b"GGFSH 1\n";
+const FSH_HEADERS: [&[u8]; 3] = [b"GGFSH 1\n", b"GGFSH 2\n", b"GGFSH 3\n"];
 const MAX_SNAPSHOT_SIDE: usize = 512;
 const MAX_PNG_BYTES: usize = 256 * 1024;
 
@@ -32,10 +32,13 @@ impl FishFile {
         if bytes.len() > Self::MAX_BYTES {
             return Err(RoeError::TooLarge);
         }
-        if let Some(json) = bytes.strip_prefix(FSH_HEADER) {
+        if let Some((version, json)) = super::roe::versioned_payload(bytes, FSH_HEADERS) {
             let file: FshExchange =
                 serde_json::from_slice(json).map_err(|_| RoeError::InvalidFile)?;
             file.validate()?;
+            if version < file.genome.exchange_version() {
+                return Err(RoeError::Version);
+            }
             return Ok(Self::Fsh(file));
         }
         if bytes.starts_with(b"GGFSH ") {
@@ -136,7 +139,7 @@ impl FshExchange {
 
     pub fn encode(&self) -> Result<Vec<u8>, RoeError> {
         self.validate()?;
-        let mut bytes = FSH_HEADER.to_vec();
+        let mut bytes = FSH_HEADERS[2].to_vec();
         serde_json::to_writer(&mut bytes, self).map_err(|_| RoeError::InvalidFile)?;
         if bytes.len() > FishFile::MAX_BYTES {
             return Err(RoeError::TooLarge);

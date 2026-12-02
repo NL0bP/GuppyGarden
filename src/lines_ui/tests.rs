@@ -5,6 +5,78 @@ use guppy_garden::localization::{Language, with_language};
 use rand::{SeedableRng, rngs::StdRng};
 
 #[test]
+fn returning_to_a_birth_variant_restores_pair_brood_and_keeps_the_new_pair() {
+    let mut session = LineSession::load(None, false);
+    let parents = session
+        .book
+        .cross_with_count(24, &mut StdRng::seed_from_u64(0))
+        .unwrap();
+    let source = session.book.broods[parents].first + 5;
+    assert!(session.book.birth_variation(source).is_some());
+    session.book.select(source).unwrap();
+    let brood = session
+        .book
+        .cross_with_count(4, &mut StdRng::seed_from_u64(42))
+        .unwrap();
+    let offspring = session.book.broods[brood].first;
+    let offspring_sex = session.book.fish(offspring).unwrap().sex;
+
+    session.open_tab(Tab::PairBrood);
+    session.focus = Some(source);
+    session.open_variant_offspring(source, offspring);
+    assert_eq!(session.variant_return_source(offspring), Some(source));
+    assert_eq!(session.variant_return_source(source), None);
+
+    session.select(offspring);
+    assert!(matches!(session.tab, Tab::Brood));
+    assert_eq!(session.shown_brood, Some(brood));
+    let new_pair = session.book.family().pair;
+    assert_eq!(new_pair[offspring_sex.slot()], offspring);
+
+    session.return_to_birth_variant(offspring);
+    assert_eq!(session.focus, Some(source));
+    assert!(matches!(session.tab, Tab::PairBrood));
+    assert_eq!(session.book.family().pair, new_pair);
+    assert!(session.variant_return.is_none());
+    assert!(session.brood_aquarium.is_none());
+}
+
+#[cfg(all(feature = "variation-preview", debug_assertions, not(target_arch = "wasm32")))]
+#[test]
+fn preview_cross_has_more_variants_with_no_save_or_export_controls() {
+    let mut session = LineSession::load(None, false);
+    session.open_start_page();
+    session.enable_variation_preview();
+    assert!(matches!(session.tab, Tab::Tank));
+    session.litter_size = Some(120);
+    let index = session.cross_selected(&mut StdRng::seed_from_u64(42)).unwrap();
+    let changes_in = |book: &BreedingRoom, index: usize| {
+        book.broods[index].ids().filter(|&id| {
+            let genome = book.fish(id).unwrap().genome;
+            !serde_json::to_value(genome).unwrap()["selection"]["fin_variation"].is_null()
+        }).count()
+    };
+    assert!((45..=75).contains(&changes_in(&session.book, index)));
+    let mut regular = BreedingRoom::default();
+    let regular_index = regular.cross_with_count(120, &mut StdRng::seed_from_u64(42)).unwrap();
+    assert!(changes_in(&regular, regular_index) < 10);
+    assert!(session.book.has_inherited_patterns());
+    assert!(session.book.valid());
+    assert!(session.file.is_none());
+
+    let id = session.book.broods[index].ids().next().unwrap();
+    assert!(session.book.can_export_fsh(id));
+    let ctx = egui::Context::default();
+    let output = ctx.run(Default::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            session.fsh_export(ui, id);
+            session.roe_export(ui, index, 0);
+        });
+    });
+    assert!(!output.shapes.iter().any(|shape| matches!(shape.shape, egui::Shape::Text(_))));
+}
+
+#[test]
 fn roe_export_allows_entering_the_first_owner_name() {
     let mut session = LineSession::load(None, true);
     let ctx = egui::Context::default();

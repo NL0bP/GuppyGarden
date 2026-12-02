@@ -34,7 +34,11 @@ fn round_trip_transfers_the_marked_genomes_and_the_source_owner() {
     source.set_marked(first + 3, true);
     let expected = [first + 1, first + 3].map(|id| source.fish(id).unwrap().genome);
     let packet = source.export_roe(brood, true).unwrap();
-    let packet = RoeExchange::decode(&packet.encode().unwrap()).unwrap();
+    let mut bytes = packet.encode().unwrap();
+    assert!(bytes.starts_with(b"GGROE 3\n"));
+    let packet = RoeExchange::decode(&bytes).unwrap();
+    bytes[6] = b'1';
+    assert_eq!(RoeExchange::decode(&bytes).unwrap().count(), 2);
     assert_eq!(packet.owner(), "Марина");
     assert_eq!(packet.count(), 2);
 
@@ -86,7 +90,7 @@ fn file_decoder_distinguishes_legacy_wrong_version_and_invalid_content() {
         RoeError::LegacyElFish
     );
     assert_eq!(
-        RoeExchange::decode(b"GGROE 2\n{}").unwrap_err(),
+        RoeExchange::decode(b"GGROE 4\n{}").unwrap_err(),
         RoeError::Version
     );
     assert_eq!(

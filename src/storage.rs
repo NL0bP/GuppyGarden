@@ -164,7 +164,10 @@ impl ScreensaverSettings {
 
 pub fn load_lines(slot: &Slot) -> io::Result<(BreedingRoom, ScreensaverSettings)> {
     let save: LineSave<BreedingRoom> = serde_json::from_slice(&read_bytes(slot)?)?;
-    if save.version != 1 || !save.room.valid() {
+    if !matches!(save.version, 1 | 2)
+        || (save.version == 1 && save.room.has_inherited_patterns())
+        || !save.room.valid()
+    {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "Нарушена структура родословной",
@@ -181,7 +184,7 @@ pub fn save_lines(
     write_json(
         slot,
         &LineSave {
-            version: 1,
+            version: 2,
             legacy_open: true,
             room,
             screensaver: screensaver.normalized(),
@@ -201,6 +204,7 @@ pub(super) const LEGACY_SAMPLE: &str = r#"{"version":1,"garden":{"stock":[
 mod tests {
     use super::*;
     use guppy_garden::{BodyColor, ColorModel, Sex};
+    use rand::{SeedableRng, rngs::StdRng};
     use std::fs;
 
     #[test]
@@ -219,6 +223,106 @@ mod tests {
         };
         save_lines(&path, &loaded, custom).unwrap();
         assert_eq!(load_lines(&path).unwrap().1, custom);
+    }
+
+    #[test]
+    fn line_saves_reopen_the_same_new_fin_variant() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lines.json");
+        let mut room = BreedingRoom::default();
+        let mut rng = StdRng::seed_from_u64(42);
+        let mut varied = None;
+        for _ in 0..16 {
+            let index = room.cross_with_count(24, &mut rng).unwrap();
+            varied = room.broods[index].ids().find_map(|id| {
+                let fish = room.fish(id).unwrap();
+                (fish.look().dorsal_tint != 0).then_some((id, fish))
+            });
+            if varied.is_some() {
+                break;
+            }
+        }
+        let (id, fish) = varied.expect("the seeded nursery produces a dorsal shade");
+        save_lines(&path, &room, ScreensaverSettings::default()).unwrap();
+        let (reopened, _) = load_lines(&path).unwrap();
+        assert_eq!(reopened.fish(id).unwrap().genome, fish.genome);
+        assert_eq!(reopened.fish(id).unwrap().look(), fish.look());
+    }
+
+    #[test]
+    fn line_saves_reopen_inherited_patterns_and_keep_older_saves_readable() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lines.json");
+        let mut room = BreedingRoom::default();
+        save_lines(&path, &room, Default::default()).unwrap();
+        let mut old: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(old["version"], 2);
+        old["version"] = 1.into();
+        std::fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
+        assert!(load_lines(&path).unwrap().0.valid());
+
+        let brood = room.cross_with_count(6, &mut StdRng::seed_from_u64(42)).unwrap();
+        let first = room.broods[brood].first;
+        let expected = [(first, "flank_spot", [0, 4]), (first + 1, "tail_notch", [3, 0])].map(
+            |(id, field, copies)| {
+                let fish = &mut room.stock[id as usize - 1];
+                let mut data = serde_json::to_value(fish.genome).unwrap();
+                let variation = &mut data["selection"]["fin_variation"];
+                *variation = serde_json::json!({"tail_length": [0, 0], "dorsal_tint": [0, 0]});
+                variation[field] = serde_json::json!(copies);
+                fish.genome = serde_json::from_value(data).unwrap();
+                (id, *fish)
+            },
+        );
+        save_lines(&path, &room, Default::default()).unwrap();
+        let mut saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["version"], 2);
+        let (reopened, _) = load_lines(&path).unwrap();
+        for (id, fish) in expected {
+            let loaded = reopened.fish(id).unwrap();
+            assert_eq!(loaded.genome, fish.genome);
+            assert_eq!(loaded.look(), fish.look());
+        }
+        saved["version"] = 1.into();
+        std::fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
+        assert_eq!(load_lines(&path).err().unwrap().kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn line_saves_reopen_birth_changes_and_read_broods_without_the_record() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lines.json");
+        let mut room = BreedingRoom::default();
+        let (index, id, change) = (0..8)
+            .find_map(|seed| {
+                let index = room
+                    .cross_with_count(24, &mut StdRng::seed_from_u64(seed))
+                    .unwrap();
+                let id = room.broods[index]
+                    .ids()
+                    .find(|&id| room.birth_variation(id).is_some())?;
+                Some((index, id, room.birth_variation(id).unwrap()))
+            })
+            .expect("seeded broods contain a change at birth");
+        let genome = room.fish(id).unwrap().genome;
+        save_lines(&path, &room, Default::default()).unwrap();
+
+        let (reopened, _) = load_lines(&path).unwrap();
+        assert!(reopened.broods[index].records_birth_variations());
+        assert_eq!(reopened.birth_variation(id), Some(change));
+        assert_eq!(reopened.fish(id).unwrap().genome, genome);
+
+        let mut stored: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(stored["version"], 2);
+        assert!(stored["room"]["broods"][index]
+            .as_object_mut().unwrap().remove("birth_variations").is_some());
+        fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
+        let (older, _) = load_lines(&path).unwrap();
+        assert!(!older.broods[index].records_birth_variations());
+        assert_eq!(older.birth_variation(id), None);
+        assert_eq!(older.fish(id).unwrap().genome, genome);
     }
 
     #[test]

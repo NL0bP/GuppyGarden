@@ -3,7 +3,13 @@ use crate::{lineage::Genome, localization::pick};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
 
-const HEADER: &[u8] = b"GGROE 1\n";
+const HEADERS: [&[u8]; 3] = [b"GGROE 1\n", b"GGROE 2\n", b"GGROE 3\n"];
+
+pub(super) fn versioned_payload<'a>(bytes: &'a [u8], headers: [&[u8]; 3]) -> Option<(u8, &'a [u8])> {
+    headers.into_iter().zip(1..).find_map(|(header, version)| {
+        bytes.strip_prefix(header).map(|payload| (version, payload))
+    })
+}
 pub const OWNER_NAME_LIMIT: usize = 48;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -85,7 +91,7 @@ impl RoeExchange {
 
     pub fn encode(&self) -> Result<Vec<u8>, RoeError> {
         self.validate()?;
-        let mut bytes = HEADER.to_vec();
+        let mut bytes = HEADERS[2].to_vec();
         serde_json::to_writer(&mut bytes, self).map_err(|_| RoeError::InvalidFile)?;
         if bytes.len() > Self::MAX_BYTES {
             return Err(RoeError::TooLarge);
@@ -97,7 +103,7 @@ impl RoeExchange {
         if bytes.len() > Self::MAX_BYTES {
             return Err(RoeError::TooLarge);
         }
-        let json = bytes.strip_prefix(HEADER).ok_or_else(|| {
+        let (version, json) = versioned_payload(bytes, HEADERS).ok_or_else(|| {
             if bytes.starts_with(b"GGROE ") {
                 RoeError::Version
             } else if bytes.len() == 1548 && matches!(bytes[..2], [0 | 32, 0]) {
@@ -108,7 +114,14 @@ impl RoeExchange {
         })?;
         let exchange: Self = serde_json::from_slice(json).map_err(|_| RoeError::InvalidFile)?;
         exchange.validate()?;
+        if version < exchange.exchange_version() {
+            return Err(RoeError::Version);
+        }
         Ok(exchange)
+    }
+
+    fn exchange_version(&self) -> u8 {
+        self.fry.iter().map(|genome| genome.exchange_version()).max().unwrap_or(1)
     }
 
     fn validate(&self) -> Result<(), RoeError> {

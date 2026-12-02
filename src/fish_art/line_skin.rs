@@ -5,7 +5,7 @@ use guppy_garden::{
     lineage::{
         ALBINO, Appearance, BLUE_CAP, BOLD_RAYS, CARPET, COBRA, DARK_RIM, DUMBO, ENDLER_PATCHES,
         FIN_SPOTS, FINE_LACE, GOLD_PEDUNCLE, GRASS_STIPPLE, HALF_BLACK, KOI_CAP, LUTINO, MACULATUS,
-        GrassColour, MALINKA, METAL_HEAD, MOSAIC, PEARL, RED_FLANK, SADDLEBACK_BAND, SHEER_BODY, SHEER_FINS, STREAKS, TIGER_BANDS, VAR, WILD_PATCHES,
+        FlankSpot, GrassColour, MALINKA, METAL_HEAD, MOSAIC, PEARL, RED_FLANK, SADDLEBACK_BAND, SHEER_BODY, SHEER_FINS, STREAKS, TIGER_BANDS, VAR, WILD_PATCHES,
     },
 };
 use image::RgbaImage;
@@ -39,6 +39,7 @@ struct Pigment {
     sex: usize,
     body: [u8; 3],
     body_accent: Option<[u8; 3]>,
+    flank_spot: Option<FlankSpot>,
     half_black_strength: u8,
     silverado_red: bool,
     show_sail: Option<show_sails::Sail>,
@@ -127,12 +128,13 @@ fn pigments(sex: Sex, look: Appearance, small: bool, age: BroodAge) -> Pigment {
         sex: sex.slot(),
         body: if uncoloured { [165, 166, 151] } else { look.body },
         body_accent: look.body_accent.filter(|_| !uncoloured),
+        flank_spot: look.flank_spot.filter(|_| !uncoloured),
         half_black_strength: look.half_black_strength,
         silverado_red: look.silverado_red && !uncoloured,
         show_sail: if sex == Sex::Sire { show_sails::Sail::select(look, age) } else { None },
         fin: if uncoloured { [205, 212, 192] } else { look.fin },
         fin_accent: look.fin_accent.filter(|_| !uncoloured),
-        dorsal: look.dorsal.filter(|_| !uncoloured),
+        dorsal: look.dorsal_pigment().filter(|_| !uncoloured),
         pectoral: look.pectoral.filter(|_| !uncoloured),
         marks: if uncoloured { look.ornaments & (ALBINO | LUTINO) } else { look.ornaments },
         caudal_cobra_strength: look.caudal_cobra_strength,
@@ -890,6 +892,20 @@ impl Template {
                 (byte(tissue), byte(0.19 + 0.24 * stem), byte(stem))
             }).collect()
         };
+        let flank_spot = dye.flank_spot.map(|spot| {
+            let root = tail_root(if female { Sex::Dam } else { Sex::Sire });
+            let trunk = self.width as f32 * (1. - root);
+            let height = self.height as f32;
+            let center = [
+                root * self.width as f32 + trunk * f32::from(spot.center[0]) / 100.,
+                height * f32::from(spot.center[1]) / 100.,
+            ];
+            let radius = [
+                trunk * f32::from(spot.radii[0]) / 100.,
+                height * f32::from(spot.radii[1]) / 100.,
+            ];
+            (spot.rgb, center, radius)
+        });
         for (y, row) in self.samples.chunks_exact(self.width).enumerate() {
             let target = &mut main[y * width..(y + 1) * width];
             for (x, t) in row.iter().enumerate() {
@@ -1055,6 +1071,15 @@ impl Template {
                         let free = mix_channel(0, t.lower_fin, growth);
                         rgb = mix(rgb, colour, free);
                         alpha = mix_channel(alpha, mix_channel(0, t.body_alpha, density), free);
+                    }
+                    if let Some((colour, [cx, cy], [rx, ry])) = flank_spot {
+                        let dx = (x as f32 + 0.5 - cx) / rx;
+                        let dy = (y as f32 + 0.5 - cy) / ry;
+                        let coverage = byte(0.78 * (1. - smooth(0.45, 1., dx * dx + dy * dy)));
+                        if coverage > 0 {
+                            let shade = mix(colour, [207, 183, 166], t.tone / 3);
+                            rgb = mix(rgb, shade, mix_channel(0, coverage, 255 - t.lower_fin));
+                        }
                     }
                     if let Some(&(tissue, _, _)) = young_columns.get(x) {
                         rgb = mix(fry_body(t.tone), rgb, growth);

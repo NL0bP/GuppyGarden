@@ -9,18 +9,29 @@ mod tests;
 pub(super) struct BroodView {
     pub age: BroodAge,
     pub marked_only: bool,
+    pub variation_only: bool,
+    pub birth_variation_only: bool,
+}
+
+impl BroodView {
+    pub(super) fn filters_variation(&self) -> bool {
+        self.age.is_adult() && self.variation_only
+    }
 }
 
 #[derive(Default)]
-pub(super) struct BroodViews(std::collections::HashMap<usize, BroodView>);
+pub(super) struct BroodViews {
+    views: std::collections::HashMap<usize, BroodView>,
+    pub(super) inspection: Option<(Tab, usize, FishId)>,
+}
 
 impl BroodViews {
     pub(super) fn age(&self, index: usize) -> BroodAge {
-        self.0.get(&index).map(|view| view.age).unwrap_or_default()
+        self.views.get(&index).map(|view| view.age).unwrap_or_default()
     }
 
     pub(super) fn view_mut(&mut self, index: usize) -> &mut BroodView {
-        self.0.entry(index).or_default()
+        self.views.entry(index).or_default()
     }
 }
 

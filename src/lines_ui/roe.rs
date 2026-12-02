@@ -241,7 +241,7 @@ impl LineSession {
     }
 
     pub(super) fn fsh_export(&mut self, ui: &mut Ui, id: FishId) {
-        if !self.book.can_export_fsh(id) {
+        if self.is_variation_preview() || !self.book.can_export_fsh(id) {
             return;
         }
         if ui
@@ -286,6 +286,9 @@ impl LineSession {
     }
 
     pub(super) fn roe_export(&mut self, ui: &mut Ui, index: usize, marked: usize) {
+        if self.is_variation_preview() {
+            return;
+        }
         let button = ui.button(pick("Экспорт икры (.roe)", "Export roe (.roe)"));
         egui::Popup::menu(&button)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -330,6 +333,9 @@ impl LineSession {
     }
 
     fn save_fish_file(&mut self, name: &str, bytes: &[u8]) {
+        if self.is_variation_preview() {
+            return;
+        }
         match files::save(name, bytes) {
             Ok(Some(label)) => {
                 self.feedback =

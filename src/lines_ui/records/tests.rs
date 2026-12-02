@@ -3,10 +3,14 @@ use guppy_garden::lineage::GenotypeSpec;
 use guppy_garden::localization::{Language, with_language};
 use rand::{SeedableRng, rngs::StdRng};
 
-fn expanded_text(language: Language, mut draw: impl FnMut(&mut Ui)) -> String {
+fn expanded_text(language: Language, draw: impl FnMut(&mut Ui)) -> String {
+    rendered_text(language, true, draw)
+}
+
+fn rendered_text(language: Language, expanded: bool, mut draw: impl FnMut(&mut Ui)) -> String {
     with_language(language, || {
         let ctx = egui::Context::default();
-        ctx.memory_mut(|memory| memory.set_everything_is_visible(true));
+        ctx.memory_mut(|memory| memory.set_everything_is_visible(expanded));
         let mut render = || {
             ctx.run(
                 egui::RawInput {
@@ -32,6 +36,507 @@ fn expanded_text(language: Language, mut draw: impl FnMut(&mut Ui)) -> String {
             .collect::<Vec<_>>()
             .join("\n")
     })
+}
+
+#[test]
+fn adult_brood_filters_intersect_and_pause_at_younger_ages() {
+    let mut session = LineSession::load(None, false);
+    session.tab = Tab::Journal;
+    let index = session
+        .book
+        .cross_with_count(3, &mut StdRng::seed_from_u64(42))
+        .unwrap();
+    let first = session.book.broods[index].first;
+    for (offset, flank) in [(0, 0), (1, 2), (2, 4)] {
+        let fish = &mut session.book.stock[first as usize - 1 + offset];
+        let mut genome = serde_json::to_value(fish.genome).unwrap();
+        genome["selection"]["fin_variation"] = serde_json::json!({
+            "tail_length": [0, 0], "dorsal_tint": [0, 0], "flank_spot": [flank, 0],
+        });
+        fish.genome = serde_json::from_value(genome).unwrap();
+    }
+    session.book.set_marked(first, true);
+    session.book.set_marked(first + 2, true);
+    let names = with_language(Language::English, || {
+        [first, first + 1, first + 2].map(|id| session.book.name(id))
+    });
+    let adults = expanded_text(Language::English, |ui| session.litter(ui, index, 0.));
+    assert!(adults.lines().any(|label| label == "Variations only · 2"));
+    assert_eq!(
+        adults.lines().filter(|label| *label == "Variation").count(),
+        2
+    );
+    let view = session.growth_views.view_mut(index);
+    view.variation_only = true;
+    view.marked_only = true;
+    let adults = expanded_text(Language::English, |ui| session.litter(ui, index, 0.));
+    let visible = |text: &str| names.each_ref().map(|name| text.lines().any(|label| label == name));
+    assert_eq!(visible(&adults), [false, false, true]);
+
+    session.growth_views.view_mut(index).age = fish_art::BroodAge::JUVENILE;
+    let juveniles = expanded_text(Language::English, |ui| session.litter(ui, index, 0.));
+    assert_eq!(visible(&juveniles), [true, false, true]);
+    assert!(!juveniles.lines().any(|label| label.starts_with("Variation")));
+
+    session.growth_views.view_mut(index).age = fish_art::BroodAge::ADULT;
+    let adults = expanded_text(Language::English, |ui| session.litter(ui, index, 0.));
+    assert_eq!(visible(&adults), [false, false, true]);
+
+    session.growth_views.inspection = Some((Tab::Journal, index, first + 2));
+    let inspection = expanded_text(Language::English, |ui| session.inspector(ui, first + 2, 0.));
+    assert!(inspection.lines().any(|label| label == "1 / 1"));
+    assert!(inspection.lines().any(|label| label == "Inherited variations"));
+    let ordinary = expanded_text(Language::English, |ui| session.inspector(ui, first, 0.));
+    assert!(ordinary.lines().any(|label| label == "1 / 3"));
+    assert!(!ordinary.lines().any(|label| label == "Inherited variations"));
+
+    session.book.set_marked(first + 2, false);
+    let empty = expanded_text(Language::English, |ui| session.litter(ui, index, 0.));
+    assert_eq!(visible(&empty), [false, false, false]);
+    assert!(empty.contains("None of the marked fish have visible variations."));
+}
+
+#[test]
+fn newborn_brood_can_filter_and_inspect_changes_recorded_at_birth() {
+    let mut session = LineSession::load(None, false);
+    session.tab = Tab::Journal;
+    let (index, changed, other) = (0..100)
+        .find_map(|seed| {
+            let index = session
+                .book
+                .cross_with_count(3, &mut StdRng::seed_from_u64(seed))
+                .unwrap();
+            let brood = &session.book.broods[index];
+            let changed: Vec<_> = brood
+                .ids()
+                .filter(|&id| session.book.birth_variation(id).is_some())
+                .collect();
+            if changed.len() == 1 {
+                let id = changed[0];
+                Some((index, id, brood.ids().find(|&other| other != id).unwrap()))
+            } else {
+                None
+            }
+        })
+        .expect("one seeded brood has exactly one recorded change");
+    session.book.set_marked(changed, true);
+    session.book.set_marked(other, true);
+    let [changed_name, other_name] =
+        with_language(Language::English, || [changed, other].map(|id| session.book.name(id)));
+    let view = session.growth_views.view_mut(index);
+    view.age = fish_art::BroodAge::NEWBORN;
+    view.marked_only = true;
+    view.birth_variation_only = true;
+
+    let cards = expanded_text(Language::English, |ui| session.litter(ui, index, 0.));
+    assert!(cards.lines().any(|label| label == "New changes only · 1"));
+    assert!(cards.lines().any(|label| label == "Change at birth"));
+    assert!(cards.lines().any(|label| label == changed_name));
+    assert!(!cards.lines().any(|label| label == other_name));
+    assert!(!cards.lines().any(|label| label.starts_with("Variations only")));
+    let transmission = "Transmission to offspring";
+    assert!(!cards.lines().any(|label| label == transmission));
+
+    session.growth_views.inspection = Some((Tab::Journal, index, changed));
+    let inspection = expanded_text(Language::English, |ui| session.inspector(ui, changed, 0.));
+    assert!(inspection.lines().any(|label| label == "1 / 1"));
+    assert!(inspection.lines().any(|label| label == "Change at birth"));
+    let toggle = "Compare before and after the change";
+    let chance = "Chance of passing on the recorded value · 50%";
+    let no_offspring = "No direct offspring with eligible records yet.";
+    for label in [
+        toggle,
+        "Original copy",
+        "After the change",
+        transmission,
+        chance,
+        no_offspring,
+    ] {
+        assert!(inspection.lines().any(|text| text == label), "{label}");
+    }
+
+    let collapsed = rendered_text(Language::English, false, |ui| {
+        session.inspector(ui, changed, 0.);
+    });
+    assert!(collapsed.lines().any(|label| label == toggle));
+    assert!(!collapsed.lines().any(|label| label == "Original copy"));
+    assert!(collapsed.lines().any(|label| label == transmission));
+    assert!(!collapsed.lines().any(|label| label == chance || label == no_offspring));
+
+    let sibling = expanded_text(Language::English, |ui| session.inspector(ui, other, 0.));
+    assert!(!sibling.lines().any(|label| label == toggle));
+    assert!(!sibling.lines().any(|label| label == transmission));
+
+    session.book.select(changed).unwrap();
+    session
+        .book
+        .cross_with_count(6, &mut StdRng::seed_from_u64(202))
+        .unwrap();
+    let parent = expanded_text(Language::English, |ui| session.inspector(ui, changed, 0.));
+    assert!(parent.lines().any(|label| label == "Inherited · 2 of 6"));
+    assert!(!parent.lines().any(|label| label == no_offspring));
+}
+
+#[test]
+fn current_pair_forecast_follows_the_selected_breeders() {
+    let mut session = LineSession::load(None, false);
+    let brood = session
+        .book
+        .cross_with_count(24, &mut StdRng::seed_from_u64(0))
+        .unwrap();
+    // At this seed, fry 5 has one paternal tail-length copy changed from 0 to 8.
+    let changed = session.book.broods[brood].first + 5;
+    assert!(
+        session
+            .book
+            .appearance_before_birth_variation(changed)
+            .is_some()
+    );
+    let original_pair = session.book.family().pair;
+    session.book.select(changed).unwrap();
+    let selected_pair = session.book.family().pair;
+
+    let assert_forecast = |session: &mut LineSession, pair: [FishId; 2], odds: [u8; 3]| {
+        let text = expanded_text(Language::English, |ui| session.inspector(ui, changed, 0.));
+        let [dam, sire] = with_language(Language::English, || pair.map(|id| session.book.name(id)));
+        for expected in [
+            "Current pair forecast".to_owned(),
+            format!("Mother · {dam}"),
+            format!("Father · {sire}"),
+            format!("0 copies · {}%", odds[0]),
+            format!("1 copy · {}%", odds[1]),
+            format!("2 copies · {}%", odds[2]),
+        ] {
+            assert!(
+                text.lines().any(|label| label == expected),
+                "missing {expected}"
+            );
+        }
+    };
+
+    assert_forecast(&mut session, selected_pair, [50, 50, 0]);
+    let no_brood = "This pair has no recorded brood to compare yet.";
+    let text = expanded_text(Language::English, |ui| session.inspector(ui, changed, 0.));
+    assert!(text.lines().any(|label| label == no_brood));
+    session
+        .book
+        .select(original_pair[session.book.fish(changed).unwrap().sex.slot()])
+        .unwrap();
+    assert_forecast(&mut session, original_pair, [100, 0, 0]);
+
+    let candidate = session
+        .book
+        .introduce(Origin::Stock(Strain::Wild), Sex::Sire);
+    session.book.set_group(candidate).unwrap();
+    let text = expanded_text(Language::English, |ui| session.inspector(ui, changed, 0.));
+    assert!(text.contains("The forecast requires one known sire."));
+    assert!(!text.contains("0 copies ·"));
+    assert!(!text.contains(no_brood));
+}
+
+#[test]
+fn current_pair_forecast_shows_recorded_brood_counts_before_birth_changes() {
+    let mut session = LineSession::load(None, false);
+    let parents = session
+        .book
+        .cross_with_count(24, &mut StdRng::seed_from_u64(0))
+        .unwrap();
+    // Fry 5 has a recorded paternal tail-length change from 0 to 8.
+    let changed = session.book.broods[parents].first + 5;
+    session.book.select(changed).unwrap();
+    let brood = session
+        .book
+        .cross_with_count(3, &mut StdRng::seed_from_u64(42))
+        .unwrap();
+    let first = session.book.broods[brood].first as usize - 1;
+    let mut save = serde_json::to_value(&session.book).unwrap();
+    for (offset, copies) in [[0, 8], [0, 0], [0, 0]].into_iter().enumerate() {
+        save["stock"][first + offset]["genome"]["selection"]["fin_variation"] =
+            serde_json::json!({"tail_length": copies, "dorsal_tint": [0, 0]});
+    }
+    save["broods"][brood]["birth_variations"] = serde_json::json!([
+        {"offset": 1, "locus": "tail_length", "side": "paternal", "before": 8, "after": 0},
+    ]);
+    session.book = serde_json::from_value(save).unwrap();
+    assert!(session.book.valid());
+
+    let text = expanded_text(Language::English, |ui| session.inspector(ui, changed, 0.));
+    for expected in [
+        "Observed in brood #2 · 3 fry",
+        "0 copies · 1",
+        "1 copy · 2",
+        "2 copies · 0",
+    ] {
+        assert!(
+            text.lines().any(|label| label == expected),
+            "missing {expected}"
+        );
+    }
+    assert!(!text.contains("This pair has no recorded brood to compare yet."));
+    assert!(text.contains("No fry in this brood currently have two copies."));
+    assert!(!text.contains("Fry with two copies now"));
+}
+
+#[test]
+fn current_pair_forecast_opens_fry_with_two_current_copies() {
+    let mut session = LineSession::load(None, false);
+    let parents = session
+        .book
+        .cross_with_count(24, &mut StdRng::seed_from_u64(0))
+        .unwrap();
+    // Fry 5 has a recorded paternal tail-length change from 0 to 8.
+    let parent = session.book.broods[parents].first + 5;
+    let other_parent = session.book.broods[parents]
+        .ids()
+        .find(|&id| {
+            session.book.fish(id).unwrap().sex != session.book.fish(parent).unwrap().sex
+                && session.book.birth_variation(id).is_none()
+        })
+        .unwrap();
+    let mut save = serde_json::to_value(&session.book).unwrap();
+    save["stock"][other_parent as usize - 1]["genome"]["selection"]["fin_variation"] =
+        serde_json::json!({"tail_length": [0, 8], "dorsal_tint": [0, 0]});
+    save["broods"][parents]["birth_variations"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "offset": other_parent - session.book.broods[parents].first,
+            "locus": "tail_length", "side": "paternal", "before": 0, "after": 8,
+        }));
+    session.book = serde_json::from_value(save).unwrap();
+    session.book.select(parent).unwrap();
+    session.book.select(other_parent).unwrap();
+    let pair = session.book.family().pair;
+    let brood = session
+        .book
+        .cross_with_count(3, &mut StdRng::seed_from_u64(42))
+        .unwrap();
+    let first = session.book.broods[brood].first;
+    let mut save = serde_json::to_value(&session.book).unwrap();
+    for (offset, copies) in [[0, 8], [8, 8], [8, 8]].into_iter().enumerate() {
+        save["stock"][first as usize - 1 + offset]["genome"]["selection"]["fin_variation"] =
+            serde_json::json!({"tail_length": copies, "dorsal_tint": [0, 0]});
+    }
+    save["broods"][brood]["birth_variations"] = serde_json::json!([
+        {"offset": 0, "locus": "tail_length", "side": "maternal", "before": 8, "after": 0},
+        {"offset": 1, "locus": "tail_length", "side": "maternal", "before": 0, "after": 8},
+    ]);
+    session.book = serde_json::from_value(save).unwrap();
+    assert!(session.book.valid());
+    session.tab = Tab::Journal;
+    session.focus = Some(parent);
+
+    with_language(Language::English, || {
+        let [lost, gained, retained] =
+            [first, first + 1, first + 2].map(|id| session.book.name(id));
+        let saved_book = serde_json::to_value(&session.book).unwrap();
+        let ctx = egui::Context::default();
+        ctx.style_mut(|style| style.animation_time = 0.);
+        let _ = inspector_frame(&ctx, &mut session, vec![]);
+        click_inspector_label(&ctx, &mut session, "Transmission to offspring");
+        click_inspector_label(&ctx, &mut session, "Current pair forecast");
+        let forecast = inspector_frame(&ctx, &mut session, vec![]);
+        let heading = "Fry with two copies now · 2";
+        assert!(text_position(&forecast, "2 copies · 2").is_some());
+        assert!(text_position(&forecast, heading).is_some());
+        for name in [&lost, &gained, &retained] {
+            assert!(text_position(&forecast, name).is_none());
+        }
+
+        click_inspector_label(&ctx, &mut session, heading);
+        let expanded = inspector_frame(&ctx, &mut session, vec![]);
+        assert!(text_position(&expanded, &lost).is_none());
+        assert!(text_position(&expanded, &gained).is_some());
+        assert!(text_position(&expanded, &retained).is_some());
+        click_inspector_label(&ctx, &mut session, &retained);
+        assert_eq!(session.focus, Some(first + 2));
+        let opened = inspector_frame(&ctx, &mut session, vec![]);
+        assert!(text_position(&opened, &retained).is_some());
+        assert!(text_position(&opened, "Close inspection").is_some());
+        click_inspector_label(&ctx, &mut session, "Back to fish with change");
+        assert_eq!(session.focus, Some(parent));
+        let returned = inspector_frame(&ctx, &mut session, vec![]);
+        assert!(text_position(&returned, heading).is_some());
+        assert!(text_position(&returned, &retained).is_some());
+        assert_eq!(session.book.family().pair, pair);
+        assert_eq!(serde_json::to_value(&session.book).unwrap(), saved_book);
+    });
+}
+
+fn inspector_frame(
+    ctx: &egui::Context,
+    session: &mut LineSession,
+    events: Vec<egui::Event>,
+) -> egui::FullOutput {
+    ctx.run(
+        egui::RawInput {
+            events,
+            ..Default::default()
+        },
+        |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                session.show(ui, 0.);
+            });
+        },
+    )
+}
+
+fn text_position(out: &egui::FullOutput, label: &str) -> Option<egui::Pos2> {
+    out.shapes.iter().find_map(|entry| match &entry.shape {
+        egui::Shape::Text(t) if t.galley.text() == label => Some(t.pos + t.galley.size() * 0.5),
+        _ => None,
+    })
+}
+
+fn click_inspector_label(ctx: &egui::Context, session: &mut LineSession, label: &str) {
+    let pos = text_position(&inspector_frame(ctx, session, vec![]), label)
+        .unwrap_or_else(|| panic!("missing {label}"));
+    for pressed in [true, false] {
+        inspector_frame(
+            ctx,
+            session,
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    pressed,
+                    button: egui::PointerButton::Primary,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+}
+
+#[test]
+fn transmission_filters_recipients_by_current_copies_and_opens_the_selected_fish() {
+    let mut session = LineSession::load(None, false);
+    let parents = session
+        .book
+        .cross_with_count(24, &mut StdRng::seed_from_u64(0))
+        .unwrap();
+    // At this seed, fry 5 has a paternal tail-length change from 0 to 8.
+    let parent = session.book.broods[parents].first + 5;
+    session.book.select(parent).unwrap();
+    let brood = session
+        .book
+        .cross_with_count(4, &mut StdRng::seed_from_u64(42))
+        .unwrap();
+    let first = session.book.broods[brood].first;
+    let first_index = first as usize - 1;
+    let mut save = serde_json::to_value(&session.book).unwrap();
+    for (offset, copies) in [[0, 8], [0, 0], [8, 8], [0, 0]].into_iter().enumerate() {
+        save["stock"][first_index + offset]["genome"]["selection"]["fin_variation"] =
+            serde_json::json!({"tail_length": copies, "dorsal_tint": [0, 0]});
+    }
+    let changed_copy =
+        serde_json::json!({"offset": 1, "locus": "tail_length", "side": "paternal", "before": 8, "after": 0});
+    save["broods"][brood]["birth_variations"] = serde_json::json!([
+        changed_copy,
+        {"offset": 2, "locus": "tail_length", "side": "maternal", "before": 0, "after": 8},
+    ]);
+    session.book = serde_json::from_value(save.clone()).unwrap();
+    assert!(session.book.valid());
+    session.tab = Tab::Journal;
+    session.shown_brood = Some(parents);
+    session.focus = Some(parent);
+    let origin = session.location();
+
+    with_language(Language::English, || {
+        let [retained, changed, two_copies, other] =
+            [first, first + 1, first + 2, first + 3].map(|id| session.book.name(id));
+        let ctx = egui::Context::default();
+        ctx.style_mut(|style| style.animation_time = 0.);
+        let frame = |session: &mut LineSession| inspector_frame(&ctx, session, vec![]);
+        let position = text_position;
+        let click = |session: &mut LineSession, label| click_inspector_label(&ctx, session, label);
+
+        let _ = frame(&mut session);
+        click(&mut session, "Transmission to offspring");
+        let summary = frame(&mut session);
+        assert!(position(&summary, "Inherited · 3 of 4").is_some());
+        assert!(position(&summary, &retained).is_none());
+        click(&mut session, "Who inherited it");
+
+        let recipients = frame(&mut session);
+        let heading = format!(
+            "Family “{}” · brood #{}",
+            session.book.family().display_name(),
+            brood + 1
+        );
+        let retained_y = position(&recipients, &retained).unwrap().y;
+        let changed_y = position(&recipients, &changed).unwrap().y;
+        assert!(position(&recipients, &heading).unwrap().y < retained_y && retained_y < changed_y);
+        for (copies, name) in [(1, &retained), (0, &changed), (2, &two_copies)] {
+            let value = format!("Current copies · {copies}");
+            let label_y = position(&recipients, &value)
+                .unwrap_or_else(|| panic!("missing {value}"))
+                .y;
+            let child_y = position(&recipients, name).unwrap().y;
+            assert!((label_y - child_y).abs() <= 2.);
+        }
+        assert!(position(&recipients, "The inherited copy changed").is_some());
+        assert!(position(&recipients, &other).is_none());
+        click(&mut session, &changed);
+        assert_eq!(session.focus, Some(first + 1));
+
+        session.select(first + 1);
+        let selected_pair = session.book.family().pair;
+        assert!(selected_pair.contains(&(first + 1)));
+        let close = "Close inspection";
+        let back = "Back to fish with change";
+        let offspring = frame(&mut session);
+        assert_eq!(
+            position(&offspring, close).unwrap().y,
+            position(&offspring, back).expect("missing return after selecting offspring").y
+        );
+        click(&mut session, back);
+        assert!(session.location() == origin);
+        assert_eq!(session.book.family().pair, selected_pair);
+        let returned = frame(&mut session);
+        assert!(position(&returned, &changed).is_some());
+        assert!(position(&returned, back).is_none());
+
+        click(&mut session, "Two copies only");
+        let filtered = frame(&mut session);
+        for label in [&retained, &changed, &other] {
+            assert!(position(&filtered, label).is_none());
+        }
+        assert!(position(&filtered, &heading).is_some());
+        assert!(position(&filtered, "Inherited · 3 of 4").is_some());
+        click(&mut session, &two_copies);
+        assert_eq!(session.focus, Some(first + 2));
+
+        click(&mut session, "←");
+        assert_eq!(session.focus, Some(first + 1));
+        assert!(position(&frame(&mut session), back).is_none());
+        click(&mut session, "→");
+        assert_eq!(session.focus, Some(first + 2));
+        assert!(position(&frame(&mut session), back).is_none());
+
+        session.focus = Some(parent);
+        click(&mut session, &two_copies);
+        assert!(position(&frame(&mut session), back).is_some());
+        click(&mut session, close);
+        assert_eq!(session.focus, None);
+        session.focus = Some(first + 2);
+        assert!(position(&frame(&mut session), back).is_none());
+
+        session.focus = Some(parent);
+        save["stock"][first_index + 2]["genome"]["selection"]["fin_variation"]["tail_length"] =
+            serde_json::json!([0, 8]);
+        save["broods"][brood]["birth_variations"] = serde_json::json!([changed_copy]);
+        session.book = serde_json::from_value(save).unwrap();
+        assert!(session.book.valid());
+        let filtered = frame(&mut session);
+        let empty = "No recipients currently have two copies.";
+        assert!(position(&filtered, empty).is_some());
+        assert!(position(&filtered, &heading).is_none());
+        click(&mut session, "Two copies only");
+        let recipients = frame(&mut session);
+        assert!(position(&recipients, empty).is_none());
+        assert!(position(&recipients, &two_copies).is_some());
+    });
 }
 
 #[test]

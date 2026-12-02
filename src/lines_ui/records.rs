@@ -1,8 +1,11 @@
 use super::*;
-use guppy_garden::lineage::{CARPET, MACULATUS, MALINKA, PEARL, VAR};
+use guppy_garden::breeding_room::BirthVariation;
+use guppy_garden::lineage::{Appearance, CARPET, MACULATUS, MALINKA, PEARL, VAR};
 use guppy_garden::localization::{pick, text as tr};
 
 mod advice;
+mod birth_comparison;
+mod birth_transmission;
 #[cfg(test)]
 mod tests;
 
@@ -45,6 +48,7 @@ impl LineSession {
     }
 
     pub(super) fn litter(&mut self, ui: &mut Ui, index: usize, t: f32) {
+        self.growth_views.inspection = None;
         let brood = self.book.broods[index].clone();
         let age = self.growth_views.age(index);
         let daughters = brood
@@ -112,36 +116,100 @@ impl LineSession {
         } else {
             small(ui, pick("Для отбора в пару откройте стадию «Взрослые».", "Choose Adults to select fish for the breeding pair."));
         }
-        let marked = brood.ids().filter(|&id| self.book.fish(id).unwrap().marked).count();
-        let view = self.growth_views.view_mut(index);
-        if marked == 0 {
-            view.marked_only = false;
-        } else {
-            ui.checkbox(&mut view.marked_only, guppy_garden::localized_format!(
-                "Только отмеченные · {marked}", "Marked only · {marked}"
-            ));
+        let mut marked = 0;
+        let mut variations = 0;
+        let mut birth_variations = 0;
+        let mut cards = Vec::with_capacity(usize::from(brood.count));
+        for id in brood.ids() {
+            let fish = self.book.fish(id).unwrap();
+            let look = age.is_adult().then(|| fish.look());
+            let has_variation = look.is_some_and(Appearance::has_visible_variation);
+            let has_birth_variation = self.book.birth_variation(id).is_some();
+            marked += usize::from(fish.marked);
+            variations += usize::from(has_variation);
+            birth_variations += usize::from(has_birth_variation);
+            cards.push((id, fish, look, has_variation, has_birth_variation));
         }
+        let view = self.growth_views.view_mut(index);
+        ui.horizontal_wrapped(|ui| {
+            if marked == 0 {
+                view.marked_only = false;
+            } else {
+                ui.checkbox(&mut view.marked_only, guppy_garden::localized_format!(
+                    "Только отмеченные · {marked}", "Marked only · {marked}"
+                ));
+            }
+            if age.is_adult() {
+                ui.checkbox(
+                    &mut view.variation_only,
+                    format!("{} · {variations}", pick("Только с особенностями", "Variations only")),
+                );
+            }
+            if brood.records_birth_variations() {
+                ui.checkbox(
+                    &mut view.birth_variation_only,
+                    guppy_garden::localized_format!(
+                        "Только новые изменения · {birth_variations}",
+                        "New changes only · {birth_variations}"
+                    ),
+                )
+                .on_hover_text(pick(
+                    "Изменения генотипа, записанные при рождении. Их проявление может стать заметно по мере роста.",
+                    "Genetic changes recorded at birth. Their effects may become visible as the fish grow.",
+                ));
+            }
+        });
         let marked_only = view.marked_only;
-        let ids: Vec<_> = brood.ids().filter(|&id| !marked_only || self.book.fish(id).unwrap().marked).collect();
+        let variation_only = view.filters_variation();
+        let birth_variation_only = brood.records_birth_variations() && view.birth_variation_only;
+        cards.retain(|(_, fish, _, has_variation, has_birth_variation)| {
+            (!marked_only || fish.marked) && (!variation_only || *has_variation)
+                && (!birth_variation_only || *has_birth_variation)
+        });
         self.roe_export(ui, index, marked);
+        if cards.is_empty() {
+            ui.weak(if birth_variation_only && (marked_only || variation_only) {
+                pick(
+                    "Ни одна рыба с новым изменением не подходит под выбранные фильтры.",
+                    "No fish with a new change match the selected filters.",
+                )
+            } else if birth_variation_only {
+                pick(
+                    "В этом выводке нет записанных изменений при рождении.",
+                    "This brood has no recorded changes at birth.",
+                )
+            } else if marked_only && variation_only {
+                pick(
+                    "Среди отмеченных рыб нет рыб с особенностями.",
+                    "None of the marked fish have visible variations.",
+                )
+            } else {
+                pick(
+                    "В этом выводке нет рыб с видимыми особенностями.",
+                    "This brood has no fish with visible variations.",
+                )
+            });
+            return;
+        }
         let width = ui.available_width();
         let card_width = if self.compact { 142. } else { 235. };
         let columns = ((width / card_width) as usize).clamp(1, usize::from(brood.count));
         let fill_rows = self.tab == Tab::Journal;
-        let row_count = ids.len().div_ceil(columns);
+        let row_count = cards.len().div_ceil(columns);
         let mut start = 0;
         for row_index in 0..row_count {
             let count = if fill_rows {
-                ids.len() / row_count + usize::from(row_index < ids.len() % row_count)
+                cards.len() / row_count + usize::from(row_index < cards.len() % row_count)
             } else {
-                (ids.len() - start).min(columns)
+                (cards.len() - start).min(columns)
             };
-            let row = &ids[start..start + count];
+            let row = &cards[start..start + count];
             start += count;
             ui.columns(if fill_rows { count } else { columns }, |cols| {
-                for (ui, &id) in cols.iter_mut().zip(row) {
-                    let fish = self.book.fish(id).unwrap();
-                    let look = fish.look();
+                for (ui, &(id, fish, look, has_variation, has_birth_variation)) in
+                    cols.iter_mut().zip(row)
+                {
+                    let look = look.unwrap_or_else(|| fish.look());
                     egui::Frame::new()
                         .fill(ui.visuals().window_fill())
                         .stroke(if fish.marked { egui::Stroke::new(1_f32, crate::appearance::accent(ui)) } else { egui::Stroke::NONE })
@@ -165,16 +233,16 @@ impl LineSession {
                                     age,
                                 );
                             }
-                            if response.on_hover_text(tr("Рассмотреть рыбу")).clicked()
-                            {
-                                self.focus = Some(id);
-                            }
-                            ui.horizontal_wrapped(|ui| {
-                                if ui.small_button(self.book.name(id)).clicked() {
-                                    self.focus = Some(id);
-                                }
+                            let portrait_clicked = response.on_hover_text(tr("Рассмотреть рыбу")).clicked();
+                            let name_clicked = ui.horizontal_wrapped(|ui| {
+                                let clicked = ui.small_button(self.book.name(id)).clicked();
                                 small(ui, growth::sex_label(age, fish.sex));
-                            });
+                                clicked
+                            }).inner;
+                            if portrait_clicked || name_clicked {
+                                self.focus = Some(id);
+                                self.growth_views.inspection = Some((self.tab, index, id));
+                            }
                             small(
                                 ui,
                                 &if !age.is_adult() {
@@ -197,6 +265,14 @@ impl LineSession {
                                     )
                                 },
                             );
+                            if has_variation {
+                                ui.label(RichText::new(pick("Особенность", "Variation"))
+                                    .small().strong().color(crate::appearance::accent(ui)));
+                            }
+                            if has_birth_variation {
+                                ui.label(RichText::new(pick("Изменение при рождении", "Change at birth"))
+                                    .small().strong().color(crate::appearance::accent(ui)));
+                            }
                             self.growth_mark(ui, id, fish.marked);
                             if self.book.family().pair.contains(&id) {
                                 ui.colored_label(crate::appearance::accent(ui), tr("В родительской паре"));
@@ -216,28 +292,94 @@ impl LineSession {
         }
     }
 
+    fn browse_litter_fish(
+        &mut self,
+        ui: &mut Ui,
+        index: usize,
+        id: FishId,
+        scoped_brood: Option<usize>,
+    ) -> (FishId, Option<Appearance>) {
+        let brood = &self.book.broods[index];
+        if scoped_brood == Some(index) {
+            let view = self.growth_views.view_mut(index);
+            let variation_only = view.filters_variation();
+            let birth_variation_only = brood.records_birth_variations() && view.birth_variation_only;
+            if view.marked_only || variation_only || birth_variation_only {
+                let mut candidates = Vec::new();
+                for candidate in brood.ids() {
+                    let fish = self.book.fish(candidate).unwrap();
+                    if candidate != id
+                        && ((view.marked_only && !fish.marked)
+                            || (birth_variation_only && self.book.birth_variation(candidate).is_none()))
+                    {
+                        continue;
+                    }
+                    let look = variation_only.then(|| fish.look());
+                    // Keep the open fish as the pager's starting point if its mark or age changed.
+                    if candidate == id || look.is_none_or(Appearance::has_visible_variation) {
+                        candidates.push((candidate, look));
+                    }
+                }
+                let mut position = candidates.binary_search_by_key(&id, |(id, _)| *id).unwrap();
+                crate::navigation::pager(ui, &mut position, candidates.len(), |_, _| {});
+                return candidates[position];
+            }
+        }
+        let mut position = (id - brood.first) as usize;
+        crate::navigation::pager(ui, &mut position, usize::from(brood.count), |_, _| {});
+        (brood.first + position as FishId, None)
+    }
+
     pub(super) fn inspector(&mut self, ui: &mut Ui, id: FishId, t: f32) {
+        let inspection = self.growth_views.inspection.take();
         let Some(fish) = self.book.fish(id) else {
+            self.clear_variant_return();
             self.focus = None;
             return;
         };
-        if ui.button(pick("Закрыть осмотр", "Close inspection")).clicked() {
+        let close = pick("Закрыть осмотр", "Close inspection");
+        let close_clicked = if let Some(source) = self.variant_return_source(id) {
+            let (close_clicked, return_clicked) = ui
+                .horizontal_wrapped(|ui| {
+                    let close_clicked = ui.button(close).clicked();
+                    let return_clicked = ui
+                        .button(pick("К рыбе с изменением", "Back to fish with change"))
+                        .on_hover_text(self.book.name(source))
+                        .clicked();
+                    (close_clicked, return_clicked)
+                })
+                .inner;
+            if return_clicked {
+                self.return_to_birth_variant(id);
+                return;
+            }
+            close_clicked
+        } else {
+            ui.button(close).clicked()
+        };
+        if close_clicked {
+            self.clear_variant_return();
             self.focus = None;
             return;
         }
-        let mut selected = if self.tab == Tab::Selection {
+        let scoped_brood = inspection
+            .filter(|&(tab, index, focused)| {
+                self.tab == tab && id == focused && fish.birth == Birth::Litter(index)
+            })
+            .map(|(_, index, _)| index);
+        let selected = if self.tab == Tab::Selection {
             self.selection.browse_fish(ui, id)
         } else { None };
-        if selected.is_none() && let Birth::Litter(i) = fish.birth {
-            let brood = &self.book.broods[i];
-            let mut position = (id - brood.first) as usize;
-            crate::navigation::pager(ui, &mut position, usize::from(brood.count), |_, _| {});
-            selected = Some(brood.first + position as FishId);
-        }
-        let id = selected.unwrap_or(id);
+        let (id, cached_look) = if let Some(selected) = selected {
+            (selected, None)
+        } else if let Birth::Litter(index) = fish.birth {
+            self.browse_litter_fish(ui, index, id, scoped_brood)
+        } else {
+            (id, None)
+        };
         self.focus = Some(id);
         let fish = self.book.fish(id).expect("browsed fish belongs to this room");
-        let look = fish.look();
+        let look = cached_look.unwrap_or_else(|| fish.look());
         let birth_index = if let Birth::Litter(i) = fish.birth { Some(i) } else { None };
         let age = birth_index.map(|i| self.growth_controls(ui, i)).unwrap_or_default();
         ui.horizontal_wrapped(|ui| {
@@ -321,6 +463,11 @@ impl LineSession {
             }
             self.fsh_export(ui, id);
         });
+        self.birth_appearance_comparison(ui, id, fish.sex, look, age, t);
+        let birth_variation = self.book.birth_variation(id);
+        if birth_variation.is_some() {
+            self.birth_variation_transmission(ui, id);
+        }
         let w = ui.available_width();
         let (rect, response) = ui.allocate_exact_size(
             vec2(w, (w * 0.32).clamp(180., 340.)),
@@ -349,8 +496,34 @@ impl LineSession {
                 ui.strong(format!("{} · {}", colour.label(), colour.genotype()));
             }
             ui.label(look.description());
+            let variations = look.inherited_variation_labels();
+            if !variations.is_empty() {
+                ui.strong(pick("Наследуемые особенности", "Inherited variations"));
+                ui.label(variations.join(" · "));
+            }
         } else {
             ui.label(growth::stage_notes(age, look));
+        }
+        if let Some(variation) = birth_variation {
+            ui.strong(pick("Изменение при рождении", "Change at birth"));
+            ui.label(match variation {
+                BirthVariation::TailLength => pick(
+                    "Изменился вариант гена, влияющего на длину хвостового плавника.",
+                    "A gene variant affecting tail fin length changed.",
+                ),
+                BirthVariation::DorsalTint => pick(
+                    "Изменился вариант гена, влияющего на оттенок спинного плавника.",
+                    "A gene variant affecting dorsal fin tint changed.",
+                ),
+                BirthVariation::TailNotch => pick(
+                    "Изменился вариант гена, влияющего на выемку на краю хвоста.",
+                    "A gene variant affecting a notch in the tail edge changed.",
+                ),
+                BirthVariation::FlankSpot => pick(
+                    "Изменился вариант гена, влияющего на пятно на боку.",
+                    "A gene variant affecting a spot on the flank changed.",
+                ),
+            });
         }
         ui.label(guppy_garden::localized_format!(
             "Корпус {} мм · высота {}% его длины. Спинной плавник · высота {}%, длина {}%.",
@@ -388,6 +561,9 @@ impl LineSession {
                 ));
                 field_guide::standard_inspector(ui, look, body_mm);
             });
+        }
+        if let Some(index) = scoped_brood && self.focus == Some(id) {
+            self.growth_views.inspection = Some((self.tab, index, id));
         }
     }
 

@@ -167,6 +167,30 @@ Choose Newborns for one brood and Adults for another. Open the fullscreen aquari
 
 Body length excludes the tail and is shown in millimeters. Body depth and dorsal height and length are percentages of body length. For a fish with a 30 mm body, a dorsal height of 15% means 4.5 mm. The tail card shows length relative to body, opening angle, shape, rear edge and in-game strength from 0 to 100. Siblings can differ in these traits.
 
+Each fry in line breeding has a 2% chance of one new heritable change. It can affect tail length, dorsal fin shade, a notch on one half of the tail, or a flank spot. Spots differ in color, shape, size, and position. At 24 fry per brood, this averages about one change every two broods. Compare adults of the same sex from the side. Mark a fish that interests you and choose Keep in pair to check its offspring.
+
+Each parent contributes one of its two copies in the next generation. Changes to length or shade can reinforce or cancel each other. A fish shows one spot or notch variant per trait and can pass either inherited copy on. Color and proportions develop with age. The notch is part of the fin's inherited shape. The 2% rate is a game parameter for decorative traits.
+
+To find these fish, open the brood in the Journal, select Adults, and turn on Variations only. Matching fish have a label in the brood list, and their expressed traits are listed in the inspector. The filter also finds variants passed down from the parents. Turn on Marked only as well to see matching fish you have marked. To export selected fish, mark them and choose to export the marked fish.
+
+New changes only finds fish whose inherited copy changed at birth. You can use it even for newborns. The inspector names the trait that changed. Switch to Adults to see which traits are expressed. A new copy can remain hidden. Broods created before these records were added can still be filtered by expressed traits.
+
+For fish with a recorded change, open Compare before and after the change in the inspector. The first portrait shows the calculated appearance with the original copy, and the second shows the appearance after the change. Both use the selected age and keep the same scale as you change ages. Switch to Adults if the differences are hard to see in newborns.
+
+Transmission to offspring shows the chance that this fish will pass on the recorded variant. One matching copy gives a 50% chance, and two matching copies give 100%. The summary includes direct offspring with a birth record and a confirmed parental role for this fish. It checks which copy the fry inherited before any change of its own. The visible result depends on the combination of copies.
+
+Open Who inherited it to see the fish grouped by brood. Select an offspring's name to inspect it and decide whether to keep it in the pair. The inherited copy changed marks a fish that received the variant and then had that copy altered by a change of its own.
+
+The number next to each name shows how many copies of the variant the offspring currently carries (0 to 2). Turn on Two copies only to find fish that will pass the value to every fry before any new changes. The fry's appearance also depends on the copy from its other parent.
+
+After choosing breeders, return to the fish with the original recorded change and open Current pair forecast. The names identify the parents used in the calculation. The chances of 0, 1, and 2 copies apply to each fry before any change of its own. For example, with two copies in the dam and one in the sire, about half the fry will receive two copies and half will receive one. The forecast requires one known sire.
+
+Below the probabilities, see how many fry received zero, one, or two copies in the latest eligible brood in the active family. An eligible brood has the same parents and a record of changes at birth. If a fry had a change of its own, the count uses the value it received from its parents. The proportions in one brood can differ from the forecast.
+
+Open Fry with two copies now to see candidates from that brood. The list uses their current genomes, so a change at birth can affect whether a fry appears. Select a name to inspect the fish. If you want to breed it, choose Keep in pair in the Adults view.
+
+Choose Back to fish with change after inspecting a fry opened from Who inherited it or Fry with two copies now. If you kept the fry in the pair, the forecast uses the new pair when you return.
+
 <!-- tip:brood -->
 ### How do I choose a fish and check its brood against the forecast?
 
@@ -367,6 +391,8 @@ In a card for one of your broods, open **Export roe (.roe)**, save your name or 
 
 Inspect a fish from one of your broods and choose **Export fish (.fsh)** beside **Side view**. The file carries the guppy's name and genome. If a received `.fsh` includes a snapshot, the nursery saves it and shows it when you inspect that fish.
 
+Both file types carry inherited tail length, dorsal shade, tail notches, and flank spots. New exports use `GGFSH 3` and `GGROE 3`. Existing version 1 and 2 files also open in the game.
+
 Under **Fish and roe exchange**, choose **Open file (.fsh, .roe)**, check the preview and select **Add to nursery**. On desktop you can also drop a file onto the window while the section is open. An individual guppy opens in inspection and remains available under **Received guppies**. Open a fry from **Received roe** to inspect it or select it for breeding. The parents and generations of received fry are unknown.
 
 Original El-Fish files open for preview in the same section. `.FSH` shows the saved side view, and `.ROE` shows the author and fish details. Guppy Garden files can be added to the nursery.
@@ -407,7 +433,7 @@ In **Magazines and shows**, choose **Magazines** for reading notes or **Competit
 
 In **WGCV-2024 · results**, choose **Open results and clips**. The page lists the overall placings and the classes shown in the report. Names and places follow the video captions, so this is not the complete official contest protocol. Select **Clip** beside an entry to see the fish with its original captions. The report does not name the class 28 winner, and labels both class 29 clips first place. The browser package includes the clips for offline viewing.
 
-In **Moscow Guppies · 2023**, the upper tank shows 24 Berlin guppies. Watch them swim or click the water to feed brine shrimp. Use **Strain from the video** below the tank to see the female and male of any of the 17 strains. The video link opens its close-up. **Use female** and **Use male** add the chosen fish to your pair and open Breeding. The menu follows the breeder’s title cards, so HB White appears in the collection as Half Black White (Canada).
+In **Moscow Guppies · 2023**, the tank shows 24 guppies of the selected strain. It starts with Berlin guppies. Choose one of the 17 strains under **Strain from the video** in the **Variants** panel to change the fish in the tank and see the female and male portraits. Click the water to feed the fish brine shrimp. The video link opens a close-up of the selected strain. **Use female** and **Use male** add the chosen fish to your pair and open Breeding. The menu follows the breeder’s title cards, so HB White appears in the collection as Half Black White (Canada).
 
 **Fullscreen aquarium** opens the line currently selected in the list. Change the line from the top panel; click the water to release brine shrimp. Choose **Screensaver** to cycle through all 17 lines. Its panel lets you set how often the fish and background change, enable compressor sound, and start or apply the settings. Choose **Return to atlas** or press Esc to leave. Move the pointer to the top edge to reveal the panel if it is hidden.
 
@@ -436,9 +462,9 @@ Use Back and Next to browse. Compare body and fin colours in the still and the g
 Choose a group or search for a name you know. Compare the European, Russian and Asian names on the card. A dash marks a region for which the video gives no separate name.
 
 <!-- tip:moscow-collection -->
-### How do I use the Berlin guppy tank?
+### How do I use the strain aquarium?
 
-The tank at the top shows Berlin guppies. Click the water to feed them brine shrimp. Use Strain from the video below the tank to inspect another strain and open its clip.
+The aquarium shows fish of the selected strain. To change them, use Strain from the video in the Variants panel or click one of the arrows below the list. Click the water to feed the fish brine shrimp.
 
 Fullscreen aquarium shows your selected strain. Screensaver cycles through all 17 strains. Move the pointer to the top edge to reveal the toolbar during playback.
 

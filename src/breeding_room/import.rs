@@ -136,6 +136,7 @@ impl BreedingRoom {
                 stored: false,
                 first,
                 count: BROOD_SIZE as u8,
+                birth_variations: None,
             });
         }
         for fish in &source.stock {

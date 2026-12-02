@@ -154,9 +154,13 @@ impl Caudal {
         };
         // Unequal ray ends show up on the trailing edge when fin quality is low.
         let scallop = (0.5 + 0.5 * (q * 39. + 0.75 * (q * 7.).sin()).cos()).powi(2);
-        let wear = (1. - f32::from(self.look.tail_quality.min(100)) / 100.) * 0.16 * scallop;
+        let scalloped = (1. - f32::from(self.look.tail_quality.min(100)) / 100.) * 0.16 * scallop;
+        let notch = self.look.tail_notch.map_or(0., |notch| {
+            let distance = (q - f32::from(notch.ray) / 100.).abs();
+            (1. - smooth(0., 0.26, distance)) * f32::from(notch.depth) / 100.
+        });
         let grown = self.age.fins();
-        let adult = (length * (1. + bow - wear)).clamp(0.1, 1.);
+        let adult = (length * (1. + bow - scalloped - notch)).clamp(0.1, 1.);
         let early = 0.66 + 0.34 * arc;
         let dose = fan::opening_dose(&self.look);
         let (adult, tip_y) = if dose > 0. {
@@ -164,7 +168,7 @@ impl Caudal {
             // The arc spans the actual opening even when it exceeds 120 degrees.
             let half = fan::half_opening(&self.look);
             let (vertical, axial) = (q * half).sin_cos();
-            let radius = 1. - wear - 0.018 * s * s - 0.013 * q - 0.14 * smooth(0.82, 1., s);
+            let radius = 1. - scalloped - notch - 0.018 * s * s - 0.013 * q - 0.14 * smooth(0.82, 1., s);
             (egui::lerp(adult..=radius * axial, dose),
              egui::lerp(q * height..=radius * vertical / half.sin(), dose))
         } else {

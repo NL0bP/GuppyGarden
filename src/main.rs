@@ -38,8 +38,23 @@ const MUTED: Color32 = Color32::from_rgb(164, 192, 190);
 const ACCENT: Color32 = Color32::from_rgb(135, 224, 192);
 
 #[cfg(not(target_arch = "wasm32"))]
-fn main() {
+fn main() -> std::process::ExitCode {
+    use std::process::ExitCode;
+
+    if std::env::args_os().skip(1).any(|arg| arg == "--variation-preview") {
+        #[cfg(all(feature = "variation-preview", debug_assertions))]
+        {
+            run(Nursery::open_variation_preview());
+            return ExitCode::SUCCESS;
+        }
+        #[cfg(not(all(feature = "variation-preview", debug_assertions)))]
+        {
+            eprintln!("The variation preview requires a Debug build with --features variation-preview.");
+            return ExitCode::from(2);
+        }
+    }
     run(Nursery::open_in(storage::directory().as_deref()));
+    ExitCode::SUCCESS
 }
 
 #[cfg(target_arch = "wasm32")]

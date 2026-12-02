@@ -107,7 +107,7 @@ fn native_fsh_reopens_with_exact_genome_and_translucent_snapshot() {
     let png = sample_png();
     let packet = FshExchange::new("Молочная", genome, Some(&png)).unwrap();
     let bytes = packet.encode().unwrap();
-    assert!(bytes.starts_with(b"GGFSH 1\n"));
+    assert!(bytes.starts_with(b"GGFSH 3\n"));
     let FishFile::Fsh(decoded) = FishFile::decode(&bytes).unwrap() else {
         panic!("expected a Guppy Garden fsh");
     };
@@ -116,6 +116,12 @@ fn native_fsh_reopens_with_exact_genome_and_translucent_snapshot() {
     let image = decoded.image().unwrap().unwrap();
     assert_eq!(image.size(), [2, 1]);
     assert_eq!(image.rgba(), &[245, 239, 226, 255, 20, 132, 197, 91]);
+    let mut previous_bytes = bytes.clone();
+    previous_bytes[6] = b'1';
+    let FishFile::Fsh(previous) = FishFile::decode(&previous_bytes).unwrap() else {
+        panic!("expected a version 1 fish");
+    };
+    assert_eq!(previous.genome(), genome);
 
     let mut room = BreedingRoom::default();
     let pair = room.family().pair;
@@ -178,7 +184,7 @@ fn native_fsh_rejects_bad_snapshot_and_wrong_version() {
     let genome = distinctive_genome();
     assert!(FshExchange::new("A", genome, Some(b"not a PNG")).is_err());
     assert!(matches!(
-        FishFile::decode(b"GGFSH 2\n{}"),
+        FishFile::decode(b"GGFSH 4\n{}"),
         Err(RoeError::Version)
     ));
     let mut png = sample_png();

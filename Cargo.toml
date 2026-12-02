@@ -5,6 +5,7 @@ edition = "2024"
 
 [features]
 default = ["desktop"]
+variation-preview = ["desktop"]
 desktop = ["dep:bevy", "dep:bevy_egui", "dep:image", "dep:directories", "dep:tempfile", "dep:wasm-bindgen", "dep:web-sys", "dep:windows-sys"]
 
 [dependencies]

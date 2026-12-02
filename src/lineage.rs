@@ -18,7 +18,9 @@ pub use morphology::BodyMeasure;
 use morphology::Morphology;
 
 use appearance::Selection;
+pub(crate) use appearance::FinCopyChange;
 pub use appearance::{
+    BirthVariation, FlankSpot, TailNotch,
     ALBINO, Appearance, FinFolds, CROWNTAIL, SPARSE_TAIL_SPOTS, BOLD_RAYS, CARPET, COBRA, DARK_RIM, ENDLER_PATCHES, FIN_SPOTS,
     DUMBO, FINE_LACE, GOLD_PEDUNCLE, GRASS_STIPPLE, HALF_BLACK, KOI_CAP, LUTINO, MACULATUS, MALINKA,
     RIBBON, SWALLOW, METAL_HEAD, MOSAIC, PEARL, RED_FLANK, SHEER_BODY, SHEER_FINS, STREAKS, TIGER_BANDS, VAR, WILD_PATCHES,
@@ -890,6 +892,22 @@ pub struct Genome {
 }
 
 impl Genome {
+    pub(crate) fn vary_fins(&mut self, rng: &mut impl Rng) -> FinCopyChange {
+        self.selection.vary_fins(rng)
+    }
+
+    pub(crate) fn before_birth_variation(mut self, change: FinCopyChange) -> Option<Self> {
+        self.selection.restore_birth_copy(change).then_some(self)
+    }
+
+    pub(crate) fn variation_copies(&self, locus: BirthVariation) -> [i8; 2] {
+        self.selection.variation_copies(locus)
+    }
+
+    pub(crate) fn exchange_version(self) -> u8 {
+        self.selection.exchange_version()
+    }
+
     pub fn founder(strain: Strain, sex: Sex) -> Self {
         let grass = matches!(strain, Strain::BlueGrass | Strain::RedGrass | Strain::SmoothBlue);
         let x = SexMarks {
@@ -1003,6 +1021,16 @@ impl Genome {
     }
 
     pub fn possible_child(self, dam: Self, sire: Self, sex: Sex) -> bool {
+        self.possible_child_with_variation(dam, sire, sex, None)
+    }
+
+    pub(crate) fn possible_child_with_variation(
+        self,
+        dam: Self,
+        sire: Self,
+        sex: Sex,
+        recorded: Option<FinCopyChange>,
+    ) -> bool {
         self.sex == sex
             && dam.sex == Sex::Dam
             && sire.sex == Sex::Sire
@@ -1020,7 +1048,7 @@ impl Genome {
             && [sire.chromosomes.0.var, sire.chromosomes.1.var].contains(&self.chromosomes.1.var)
             && self.y_maculatus == (sex == Sex::Sire && sire.y_maculatus)
             && self.y_silverado_red == (sex == Sex::Sire && sire.y_silverado_red)
-            && self.selection.inherited(dam.selection, sire.selection)
+            && self.selection.inherited(dam.selection, sire.selection, recorded)
             && self.morphology.inherited(dam.morphology, sire.morphology)
     }
 

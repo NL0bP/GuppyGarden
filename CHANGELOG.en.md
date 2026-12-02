@@ -2,6 +2,24 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 87
+
+- Return from an offspring's inspection to the fish with the recorded change and check the forecast after changing the pair.
+- Inspect fry that currently carry two copies of the recorded variant directly from the current pair forecast.
+- Compare the current pair forecast with the number of fry that received zero, one, or two copies in the latest eligible brood.
+- See the chance that each fry from the current pair will receive zero, one, or two copies of a recorded value.
+- See how many copies of a variant each recipient currently carries. Use Two copies only to find breeding candidates that always pass the variant on.
+- Open each offspring that received a variant from the transmission summary and see whether the inherited copy changed.
+- See the chance of passing on a recorded variant and how many direct offspring received it.
+- Compare the same fish before and after a recorded birth change at the same age and scale.
+- New broods record changes that occurred at birth and can be filtered by those changes at any age.
+- Filter an adult brood by visible heritable variants and see which traits are expressed in the selected fish.
+- Fry can inherit a flank spot or a notch on one half of the tail. New exchange files use `GGFSH 3` and `GGROE 3`. A separate desktop preview nursery uses a 50% variation rate and runs without saving or exporting.
+
+## Build 86
+
+- Each fry has a 2% chance of one new heritable change to tail length or dorsal fin shade. These traits stay with the fish after a reload and travel in `.fsh` and `.roe` files.
+
 ## Build 85
 
 - **Export fish (.fsh)** is available when inspecting fish born in one of your broods. Received fish and embedded snapshots remain available for inspection.
