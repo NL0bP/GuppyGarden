@@ -285,7 +285,8 @@
         if (location.hash === '#help') open_help();
       });
       withSaveLock(navigator.locks, writable => {
-        start_browser(writable, language);
+        const screensaver = new URLSearchParams(location.search).get('screensaver') === '1';
+        start_browser(writable, language, screensaver);
         status.hidden = true;
         document.getElementById('aquarium').focus();
         return new Promise(() => {});

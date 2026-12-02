@@ -369,6 +369,14 @@ impl GuidePage {
         self.moscow_collection.close_fullscreen();
     }
 
+    pub(super) fn start_moscow_screensaver(
+        &mut self,
+        book: &guppy_garden::breeding_room::BreedingRoom,
+        settings: crate::storage::ScreensaverSettings,
+    ) {
+        self.moscow_collection.start_fullscreen(book, settings, 0.);
+    }
+
     pub(super) fn moscow_compressor_playing(&self) -> bool {
         self.moscow_collection.compressor_playing()
     }

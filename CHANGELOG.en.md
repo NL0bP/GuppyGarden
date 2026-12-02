@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 98
+
+- Launch directly into the Atlas screensaver with saved settings by passing `--screensaver` to the desktop app or opening the web app with `?screensaver=1`.
+
 ## Build 97
 
 - The screensaver uses a continuous field recording of aquarium bubbles with a smoothed loop boundary. [Recording by CHallSmith, CC0](https://freesound.org/people/CHallSmith/sounds/870769/)

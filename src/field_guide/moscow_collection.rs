@@ -339,9 +339,20 @@ impl Page {
     }
 
     pub(super) fn open_fullscreen(&mut self, index: usize, book: &BreedingRoom, time: f32) {
+        self.fullscreen = Some(self.fullscreen_view(index, book, time));
+    }
+
+    pub(super) fn start_fullscreen(&mut self, book: &BreedingRoom, settings: ScreensaverSettings, time: f32) {
+        let mut view = self.fullscreen_view(CATALOGUE, book, time);
+        view.start(book, settings, time);
+        view.panel = crate::aquarium::ToolbarSlide::hidden(time);
+        self.fullscreen = Some(view);
+    }
+
+    fn fullscreen_view(&self, index: usize, book: &BreedingRoom, time: f32) -> MoscowAquarium {
         let mut rng = rand::rng();
         let backdrop = Backdrop::choose(self.previous_backdrop, &mut rng);
-        self.fullscreen = Some(MoscowAquarium::new(index, book, backdrop, time));
+        MoscowAquarium::new(index, book, backdrop, time)
     }
 
     pub(super) fn close_fullscreen(&mut self) {
@@ -703,6 +714,30 @@ impl MoscowAquarium {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn direct_screensaver_start_plays_the_catalogue_with_the_saved_options() {
+        let book = BreedingRoom::default();
+        let mut page = Page::default();
+        let settings = ScreensaverSettings {
+            background_seconds: 15,
+            brood_seconds: 20,
+            atlas_fish_count: 48,
+            atlas_sex: AtlasSex::Males,
+            compressor_sound: false,
+            ..Default::default()
+        };
+
+        page.start_fullscreen(&book, settings, 3.);
+        let view = page.fullscreen.as_mut().unwrap();
+        let playback = view.playback.as_ref().unwrap();
+        assert_eq!(view.index, CATALOGUE);
+        assert_eq!(view.fish.len(), 48);
+        assert!(view.fish.iter().all(|(sex, _)| *sex == Sex::Sire));
+        assert!(!playback.settings.compressor_sound);
+        assert_eq!(playback.next_background, 18.);
+        assert_eq!(playback.next_group, 23.);
+    }
 
     #[test]
     fn screensaver_visits_the_whole_catalogue_before_wrapping() {

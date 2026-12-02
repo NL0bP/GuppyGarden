@@ -456,6 +456,28 @@ fn help_opens_the_presentation_and_can_switch_the_game_to_english() {
 }
 
 #[test]
+fn direct_screensaver_start_opens_the_atlas_without_controls_and_escape_returns() {
+    let ctx = egui::Context::default();
+    let mut game = Nursery::open_in(None);
+    assert!(!game.lines.fullscreen_aquarium_open());
+
+    game.lines.start_atlas_screensaver();
+    assert!(game.lines.fullscreen_aquarium_open());
+    let first = labels(&ctx, &mut game);
+    assert!(!first.iter().any(|label| label == "Во весь экран" || label == "Вернуться в атлас"));
+
+    frame(&ctx, &mut game, vec![Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    assert!(!game.lines.fullscreen_aquarium_open());
+    assert!(labels(&ctx, &mut game).iter().any(|label| label == "Во весь экран"));
+}
+
+#[test]
 fn screen_history_restores_atlas_tabs_and_replaces_the_forward_path_after_a_new_visit() {
     let ctx = egui::Context::default();
     let mut game = Nursery::open_in(None);

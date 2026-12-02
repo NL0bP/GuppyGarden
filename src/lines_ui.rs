@@ -169,6 +169,11 @@ impl LineSession {
         self.guide.topic = field_guide::Topic::MoscowCollection;
     }
 
+    pub(super) fn start_atlas_screensaver(&mut self) {
+        self.open_start_page();
+        self.guide.start_moscow_screensaver(&self.book, self.screensaver);
+    }
+
     pub(super) fn store(&mut self) {
         if let Some(path) = &self.file {
             self.notice = match storage::save_lines(path, &self.book, self.screensaver) {

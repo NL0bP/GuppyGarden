@@ -95,6 +95,10 @@ impl ToolbarSlide {
         }
     }
 
+    pub(super) fn hidden(time: f32) -> Self {
+        Self { shown_until: time, progress: 0., ..Self::new(time) }
+    }
+
     pub(super) fn offset(
         &mut self,
         viewport: Rect,

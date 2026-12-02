@@ -53,7 +53,11 @@ fn main() -> std::process::ExitCode {
             return ExitCode::from(2);
         }
     }
-    run(Nursery::open_in(storage::directory().as_deref()));
+    let mut nursery = Nursery::open_in(storage::directory().as_deref());
+    if std::env::args_os().skip(1).any(|arg| arg == "--screensaver") {
+        nursery.lines.start_atlas_screensaver();
+    }
+    run(nursery);
     ExitCode::SUCCESS
 }
 
@@ -95,20 +99,31 @@ pub fn open_help() {
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub fn start_browser(writable: bool, code: &str) {
+pub fn start_browser(writable: bool, code: &str, screensaver: bool) {
     let language = Language::from_code(code);
-    let nursery = with_language(language, || Nursery::open_browser(writable));
+    let mut nursery = with_language(language, || Nursery::open_browser(writable));
+    if screensaver {
+        nursery.lines.start_atlas_screensaver();
+    }
     run(nursery);
 }
 
 fn run(nursery: Nursery) {
     let title = with_language(nursery.language, || tr("Питомник гуппи").into());
+    #[cfg(not(target_arch = "wasm32"))]
+    let mode = if nursery.lines.fullscreen_aquarium_open() {
+        WindowMode::BorderlessFullscreen(MonitorSelection::Current)
+    } else {
+        WindowMode::Windowed
+    };
     App::new()
         .insert_resource(nursery)
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title,
                 resolution: WindowResolution::new(1080, 820),
+                #[cfg(not(target_arch = "wasm32"))]
+                mode,
                 #[cfg(target_arch = "wasm32")]
                 canvas: Some("#aquarium".into()),
                 #[cfg(target_arch = "wasm32")]
@@ -188,8 +203,13 @@ fn screen(
     #[cfg(not(target_arch = "wasm32"))]
     match (fullscreen, *previous_mode) {
         (true, None) => {
-            *previous_mode = Some(window.mode);
-            window.mode = WindowMode::BorderlessFullscreen(MonitorSelection::Current);
+            let fullscreen_mode = WindowMode::BorderlessFullscreen(MonitorSelection::Current);
+            *previous_mode = Some(if window.mode == fullscreen_mode {
+                WindowMode::Windowed
+            } else {
+                window.mode
+            });
+            window.mode = fullscreen_mode;
         }
         (false, Some(mode)) => {
             window.mode = mode;
