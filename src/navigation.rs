@@ -11,17 +11,25 @@ pub(crate) fn pager(
     middle: impl FnOnce(&mut Ui, &mut usize),
 ) {
     if count == 0 { return; }
+    appearance::control_row(ui, |ui| pager_controls(ui, index, count, middle));
+}
+
+pub(crate) fn pager_controls(
+    ui: &mut Ui,
+    index: &mut usize,
+    count: usize,
+    middle: impl FnOnce(&mut Ui, &mut usize),
+) {
+    if count == 0 { return; }
     *index = (*index).min(count - 1);
-    appearance::control_row(ui, |ui| {
-        if page_arrow(ui, "←", pick("Назад", "Previous"), *index > 0) {
-            *index -= 1;
-        }
-        middle(ui, index);
-        if page_arrow(ui, "→", pick("Далее", "Next"), *index + 1 < count) {
-            *index += 1;
-        }
-        ui.weak(format!("{} / {count}", *index + 1));
-    });
+    if page_arrow(ui, "←", pick("Назад", "Previous"), *index > 0) {
+        *index -= 1;
+    }
+    middle(ui, index);
+    if page_arrow(ui, "→", pick("Далее", "Next"), *index + 1 < count) {
+        *index += 1;
+    }
+    ui.weak(format!("{} / {count}", *index + 1));
 }
 
 fn page_arrow(ui: &mut Ui, arrow: &str, label: &str, enabled: bool) -> bool {

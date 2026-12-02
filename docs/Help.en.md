@@ -167,6 +167,8 @@ Choose Newborns for one brood and Adults for another. Open the fullscreen aquari
 
 ### Read the measurements
 
+From game week 7, brood inspection offers **All**, **Males only**, and **Females only** beside the arrows. The arrows move through the selected group, and the counter shows its size. Sex filters are hidden at earlier ages.
+
 Body length excludes the tail and is shown in millimeters. Body depth and dorsal height and length are percentages of body length. For a fish with a 30 mm body, a dorsal height of 15% means 4.5 mm. The tail card shows length relative to body, opening angle, shape, rear edge and in-game strength from 0 to 100. Siblings can differ in these traits.
 
 Each fry in line breeding has a 2% chance of one new heritable change. It can affect tail length, dorsal fin shade, a notch on one half of the tail, or a flank spot. Spots differ in color, shape, size, and position. At 24 fry per brood, this averages about one change every two broods. Compare adults of the same sex from the side. Mark a fish that interests you and choose Keep in pair to check its offspring.

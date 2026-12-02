@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 100
+
+- From game week 7, brood inspection offers All, Males only, and Females only. The arrows and counter follow the selected group.
+
 ## Build 99
 
 - Open the fullscreen aquarium from any Atlas section and return to the same section when you exit.

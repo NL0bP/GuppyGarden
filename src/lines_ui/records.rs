@@ -321,36 +321,56 @@ impl LineSession {
         index: usize,
         id: FishId,
         scoped_brood: Option<usize>,
-    ) -> (FishId, Option<Appearance>) {
+    ) -> Option<(FishId, Option<Appearance>)> {
         let brood = &self.book.broods[index];
-        if scoped_brood == Some(index) {
-            let view = self.growth_views.view_mut(index);
-            let variation_only = view.filters_variation();
-            let birth_variation_only = brood.records_birth_variations() && view.birth_variation_only;
-            if view.marked_only || variation_only || birth_variation_only {
-                let mut candidates = Vec::new();
-                for candidate in brood.ids() {
-                    let fish = self.book.fish(candidate).unwrap();
-                    if candidate != id
-                        && ((view.marked_only && !fish.marked)
-                            || (birth_variation_only && self.book.birth_variation(candidate).is_none()))
-                    {
-                        continue;
-                    }
-                    let look = variation_only.then(|| fish.look());
-                    // Keep the open fish as the pager's starting point if its mark or age changed.
-                    if candidate == id || look.is_none_or(Appearance::has_visible_variation) {
-                        candidates.push((candidate, look));
-                    }
+        let view = self.growth_views.view_mut(index);
+        crate::appearance::control_row(ui, |ui| {
+            let mut sex = None;
+            if view.age.sex_visible() {
+                for (choice, label) in [
+                    (None, pick("Все", "All")),
+                    (Some(Sex::Sire), pick("Только самцы", "Males only")),
+                    (Some(Sex::Dam), pick("Только самки", "Females only")),
+                ] {
+                    ui.selectable_value(&mut view.inspection_sex, choice, label);
                 }
-                let mut position = candidates.binary_search_by_key(&id, |(id, _)| *id).unwrap();
-                crate::navigation::pager(ui, &mut position, candidates.len(), |_, _| {});
-                return candidates[position];
+                sex = view.inspection_sex;
             }
-        }
-        let mut position = (id - brood.first) as usize;
-        crate::navigation::pager(ui, &mut position, usize::from(brood.count), |_, _| {});
-        (brood.first + position as FishId, None)
+            let scoped = scoped_brood == Some(index);
+            let marked_only = scoped && view.marked_only;
+            let variation_only = scoped && view.filters_variation();
+            let birth_variation_only = scoped && brood.records_birth_variations()
+                && view.birth_variation_only;
+            if sex.is_none() && !marked_only && !variation_only && !birth_variation_only {
+                let mut position = (id - brood.first) as usize;
+                crate::navigation::pager_controls(ui, &mut position, usize::from(brood.count), |_, _| {});
+                return Some((brood.first + position as FishId, None));
+            }
+            let mut candidates = Vec::new();
+            for candidate in brood.ids() {
+                let fish = self.book.fish(candidate).unwrap();
+                // In the unfiltered-by-sex view, keep the open fish after changes to its mark or age.
+                let keep_current = candidate == id && sex.is_none();
+                if !keep_current && (sex.is_some_and(|sex| sex != fish.sex)
+                    || (marked_only && !fish.marked)
+                    || (birth_variation_only && self.book.birth_variation(candidate).is_none()))
+                {
+                    continue;
+                }
+                let look = variation_only.then(|| fish.look());
+                if keep_current || look.is_none_or(Appearance::has_visible_variation) {
+                    candidates.push((candidate, look));
+                }
+            }
+            if candidates.is_empty() {
+                ui.weak("0 / 0");
+                ui.weak(pick("Нет рыб, подходящих под фильтры.", "No fish match the filters."));
+                return None;
+            }
+            let mut position = candidates.binary_search_by_key(&id, |(id, _)| *id).unwrap_or(0);
+            crate::navigation::pager_controls(ui, &mut position, candidates.len(), |_, _| {});
+            Some(candidates[position])
+        }).inner
     }
 
     pub(super) fn inspector(&mut self, ui: &mut Ui, id: FishId, t: f32) {
@@ -396,7 +416,15 @@ impl LineSession {
         let (id, cached_look) = if let Some(selected) = selected {
             (selected, None)
         } else if let Birth::Litter(index) = fish.birth {
-            self.browse_litter_fish(ui, index, id, scoped_brood)
+            let Some(browsed) = self.browse_litter_fish(ui, index, id, scoped_brood) else {
+                self.growth_controls(ui, index);
+                self.focus = Some(id);
+                if scoped_brood.is_some() {
+                    self.growth_views.inspection = Some((self.tab, index, id));
+                }
+                return;
+            };
+            browsed
         } else {
             (id, None)
         };

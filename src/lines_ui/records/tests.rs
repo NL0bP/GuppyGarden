@@ -39,6 +39,78 @@ fn rendered_text(language: Language, expanded: bool, mut draw: impl FnMut(&mut U
 }
 
 #[test]
+fn brood_inspection_arrows_browse_only_the_chosen_sex() {
+    with_language(Language::English, || {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(crate::game_fonts());
+        let mut session = LineSession::load(None, false);
+        let index = session.book.cross_with_count(3, &mut StdRng::seed_from_u64(42)).unwrap();
+        let first = session.book.broods[index].first;
+        for (offset, sex) in [Sex::Sire, Sex::Dam, Sex::Sire].into_iter().enumerate() {
+            session.book.stock[first as usize - 1 + offset].sex = sex;
+        }
+        session.tab = Tab::Tank;
+        session.focus = Some(first + 2);
+
+        click_inspector_label(&ctx, &mut session, "Males only");
+        assert_eq!(session.focus, Some(first + 2));
+        assert!(text_position(&inspector_frame(&ctx, &mut session, vec![]), "2 / 2").is_some());
+        click_inspector_label(&ctx, &mut session, "←");
+        assert_eq!(session.focus, Some(first));
+        click_inspector_label(&ctx, &mut session, "→");
+        assert_eq!(session.focus, Some(first + 2));
+
+        click_inspector_label(&ctx, &mut session, "Females only");
+        assert_eq!(session.focus, Some(first + 1));
+        assert!(text_position(&inspector_frame(&ctx, &mut session, vec![]), "1 / 1").is_some());
+
+        click_inspector_label(&ctx, &mut session, "Newborns");
+        let newborns = inspector_frame(&ctx, &mut session, vec![]);
+        assert!(text_position(&newborns, "Males only").is_none());
+        assert!(text_position(&newborns, "Females only").is_none());
+        assert!(text_position(&newborns, "2 / 3").is_some());
+        click_inspector_label(&ctx, &mut session, "Adults");
+        assert!(text_position(&inspector_frame(&ctx, &mut session, vec![]), "1 / 1").is_some());
+        click_inspector_label(&ctx, &mut session, "All");
+        assert_eq!(session.focus, Some(first + 1));
+        assert!(text_position(&inspector_frame(&ctx, &mut session, vec![]), "2 / 3").is_some());
+
+        session.focus = Some(session.book.broods[index].dam);
+        let founder = inspector_frame(&ctx, &mut session, vec![]);
+        assert!(text_position(&founder, "Males only").is_none());
+        assert!(text_position(&founder, "Females only").is_none());
+    });
+}
+
+#[test]
+fn brood_inspection_sex_filter_cannot_bypass_card_filters() {
+    with_language(Language::English, || {
+        let ctx = egui::Context::default();
+        let mut session = LineSession::load(None, false);
+        let index = session.book.cross_with_count(2, &mut StdRng::seed_from_u64(42)).unwrap();
+        let first = session.book.broods[index].first;
+        session.book.stock[first as usize - 1].sex = Sex::Sire;
+        session.book.stock[first as usize].sex = Sex::Dam;
+        session.book.set_marked(first, true);
+        session.growth_views.view_mut(index).marked_only = true;
+        session.tab = Tab::Journal;
+        session.focus = Some(first);
+        session.growth_views.inspection = Some((Tab::Journal, index, first));
+
+        click_inspector_label(&ctx, &mut session, "Females only");
+        let empty = inspector_frame(&ctx, &mut session, vec![]);
+        assert!(text_position(&empty, "0 / 0").is_some());
+        assert!(text_position(&empty, "No fish match the filters.").is_some());
+        assert!(text_position(&empty, &session.book.name(first)).is_none());
+        assert!(text_position(&empty, &session.book.name(first + 1)).is_none());
+
+        click_inspector_label(&ctx, &mut session, "All");
+        assert_eq!(session.focus, Some(first));
+        assert!(text_position(&inspector_frame(&ctx, &mut session, vec![]), "1 / 1").is_some());
+    });
+}
+
+#[test]
 fn adult_brood_filters_intersect_and_pause_at_younger_ages() {
     let mut session = LineSession::load(None, false);
     session.tab = Tab::Journal;
