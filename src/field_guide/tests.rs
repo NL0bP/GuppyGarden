@@ -83,6 +83,39 @@ fn aquarium_mesh_textures<T: FromIterator<egui::TextureId>>(ctx: &egui::Context,
 }
 
 #[test]
+fn each_atlas_section_draws_one_localized_fullscreen_action() {
+    use guppy_garden::localization::{Language, with_language};
+    use Topic::*;
+
+    let book = guppy_garden::breeding_room::BreedingRoom::default();
+    let topics = [
+        Photos, VideoStrains, AquaParadise, MoscowCollection, ShortsCharts, DatGuppy, Zeke,
+        FishUa, FishKeepingTips, Workshop, ShowLibrary, Popular, RegionalNames, Pedigrees,
+        Standards, Sources,
+    ];
+    for (language, label) in [
+        (Language::Russian, "Во весь экран"),
+        (Language::English, "Fullscreen aquarium"),
+    ] {
+        with_language(language, || {
+            let ctx = egui::Context::default();
+            let mut page = GuidePage::default();
+            for topic in topics {
+                page.topic = topic;
+                let output = frame(&ctx, vec![], |ui| {
+                    show(ui, &mut page, &book);
+                });
+                let visible = output.shapes.iter().filter(|entry| {
+                    matches!(&entry.shape, egui::Shape::Text(text)
+                        if text.galley.text() == label && entry.clip_rect.contains(text.pos))
+                });
+                assert_eq!(visible.count(), 1, "section must show one {label:?} button");
+            }
+        });
+    }
+}
+
+#[test]
 fn moscow_aquarium_changes_fish_on_the_frame_that_selects_a_strain() {
     let ctx = egui::Context::default();
     let book = guppy_garden::breeding_room::BreedingRoom::default();

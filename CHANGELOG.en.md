@@ -2,6 +2,11 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 99
+
+- Open the fullscreen aquarium from any Atlas section and return to the same section when you exit.
+- The web screensaver plays a loop of a small waterfall. Use the **Water sound** checkbox to control it. [Recording by Tom Kaszuba, CC0](https://freesound.org/people/Tom_Kaszuba/sounds/660259/)
+
 ## Build 98
 
 - Launch directly into the Atlas screensaver with saved settings by passing `--screensaver` to the desktop app or opening the web app with `?screensaver=1`.

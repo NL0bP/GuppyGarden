@@ -147,7 +147,7 @@ impl BroodAquarium {
                         .suffix(pick(" с", " s")),
                 );
                 #[cfg(target_arch = "wasm32")]
-                ui.checkbox(&mut settings.compressor_sound, tr("Звук компрессора"));
+                ui.checkbox(&mut settings.compressor_sound, pick("Звук воды", "Water sound"));
                 let action = if self.playback.is_some() {
                     tr("Применить настройки")
                 } else {

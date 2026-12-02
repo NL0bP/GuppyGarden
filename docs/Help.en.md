@@ -153,7 +153,7 @@ Watch the female when an adult male spreads his fins in front of her. She may tu
 
 Left-click or tap the water to release a small cloud of brine shrimp nauplii (larvae). Nearby guppies turn toward the cloud, dart forward and pick off the moving shrimp one at a time. Try dropping a second portion near the opposite end of the tank. Feeding works in the parents’ aquarium, the fullscreen brood and the screensaver.
 
-The toolbar hides when idle. Move the pointer to the top edge to reveal it and choose any of the 37 backgrounds. The game chooses a crop for the aquarium’s current proportions. Before an automatic change, the screensaver preloads the next background at the size needed for the screen; the current image stays visible until the new one is ready. Manual selection uses the same staged loading. Open Screensaver to set separate timers for each background and brood. The defaults are 30 seconds for backgrounds and 60 for broods. Start screensaver cycles through backgrounds and saved broods. Compressor sound controls the bubbles. Apply settings saves the chosen values.
+The toolbar hides when idle. Move the pointer to the top edge to reveal it and choose any of the 37 backgrounds. The game chooses a crop for the aquarium’s current proportions. Before an automatic change, the screensaver preloads the next background at the size needed for the screen; the current image stays visible until the new one is ready. Manual selection uses the same staged loading. Open Screensaver to set separate timers for each background and brood. The defaults are 30 seconds for backgrounds and 60 for broods. Start screensaver cycles through backgrounds and saved broods. **Water sound** controls the sound of flowing water in the web version. Apply settings saves the chosen values.
 
 ### How did this fish look as a fry?
 
@@ -401,6 +401,8 @@ Original El-Fish files open for preview in the same section. `.FSH` shows the sa
 
 ## Guppy atlas, strain names and sources
 
+Use **Fullscreen aquarium** from any Atlas section. Press Esc or choose **Return to atlas** to go back to that section.
+
 In **Atlas → Guppy Workshop**, compare video stills and game models for Purple Dragon, Albino Red Rose fry at five weeks and the founder lines of Cross 12. **Ivory Mosaic × Metal Snakeskin** compares an F1 male with a video still and offers both parent stocks for breeding. The clips are available offline.
 
 Open C11, C16 or C15 for Guppy Workshop Update #14. C11 shows the backcross group at 6:49. C16 traces the three founder lines. C15 shows the green sheen of F1 males and the first backcross pairing. The buttons below the models add founders to your family.
@@ -441,7 +443,7 @@ In **Moscow Guppies · 2023**, the tank shows 24 guppies of the selected strain.
 
 The top panel opens with the strain or brood selector and the screensaver settings. Choose **Start screensaver** to change fish automatically. Select **Males only** or **Females only** to show one sex. Clear the selected checkbox to see both. **Random mix** combines fish from the Atlas and saved broods. Select **Another mix** to refresh the selection manually. Reopen the aquarium after a new cross to refresh the list of broods.
 
-The settings let you choose how often the fish and background change and turn on compressor sound. Click the water to feed the fish brine shrimp. Choose **Return to atlas** or press Esc to leave. Move the pointer to the top edge to reveal the panel if it is hidden.
+The settings let you choose how often the fish and background change and enable **Water sound**. Click the water to feed the fish brine shrimp. Choose **Return to atlas** or press Esc to leave. Move the pointer to the top edge to reveal the panel if it is hidden.
 
 In Aqua Paradise, four fish from the short swim together. Click the water to feed them brine shrimp. Choose a colour below the tank and click Use female or Use male to add the fish to your pair. Snow White represents the platinum-white fish.
 

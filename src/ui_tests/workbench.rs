@@ -478,6 +478,33 @@ fn direct_screensaver_start_opens_the_atlas_without_controls_and_escape_returns(
 }
 
 #[test]
+fn atlas_fullscreen_returns_to_the_section_it_was_opened_from() {
+    let ctx = egui::Context::default();
+    let mut game = Nursery::open_in(None);
+    open_test_panel(&ctx, &mut game, "РАЗДЕЛЫ АТЛАСА");
+    click_label(&ctx, &mut game, "Популярные гуппи");
+    let popular = game.lines.location();
+
+    click_label(&ctx, &mut game, "Во весь экран");
+    assert!(game.lines.fullscreen_aquarium_open());
+    click_label(&ctx, &mut game, "Вернуться в атлас");
+    assert!(!game.lines.fullscreen_aquarium_open());
+    assert!(game.lines.location() == popular);
+
+    click_label(&ctx, &mut game, "←");
+    assert!(game.lines.fullscreen_aquarium_open());
+    frame(&ctx, &mut game, vec![Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    assert!(!game.lines.fullscreen_aquarium_open());
+    assert!(game.lines.location() == popular);
+}
+
+#[test]
 fn screen_history_restores_atlas_tabs_and_replaces_the_forward_path_after_a_new_visit() {
     let ctx = egui::Context::default();
     let mut game = Nursery::open_in(None);

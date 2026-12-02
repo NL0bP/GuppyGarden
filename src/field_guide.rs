@@ -215,6 +215,7 @@ pub(super) struct GuidePage {
     video_strain: usize,
     aqua_paradise: usize,
     moscow_collection: moscow_collection::Page,
+    fullscreen_requested: bool,
     short_aquarium: crate::fish_art::ParentAquarium,
     replay_started: Option<f64>,
     popular: usize,
@@ -269,6 +270,13 @@ pub(super) fn show(
     book: &guppy_garden::breeding_room::BreedingRoom,
 ) -> Option<BreederChoice> {
     use guppy_garden::localization::pick;
+    let fullscreen_row = vec2(ui.available_width(), crate::appearance::control_row_height(ui));
+    ui.allocate_ui_with_layout(fullscreen_row, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        crate::appearance::studio_type(ui);
+        if ui.button(pick("Во весь экран", "Fullscreen aquarium")).clicked() {
+            page.fullscreen_requested = true;
+        }
+    });
     let mut panels = std::mem::take(&mut page.panels);
     let result = ui.push_id("atlas-panels", |ui| panels.show(
         ui,
@@ -344,7 +352,7 @@ fn fish_keeping_tips(ui: &mut egui::Ui, controls: &mut egui::Ui, selection: &mut
 
 impl GuidePage {
     pub(super) fn take_moscow_aquarium_request(&mut self) -> Option<usize> {
-        self.moscow_collection.take_fullscreen_request()
+        std::mem::take(&mut self.fullscreen_requested).then_some(moscow_collection::CATALOGUE)
     }
 
     pub(super) fn moscow_aquarium_open(&self) -> bool {
@@ -361,7 +369,6 @@ impl GuidePage {
         book: &guppy_garden::breeding_room::BreedingRoom,
         time: f32,
     ) {
-        self.topic = Topic::MoscowCollection;
         self.moscow_collection.open_fullscreen(index, book, time);
     }
 

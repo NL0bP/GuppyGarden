@@ -19,7 +19,7 @@ use catalogue::{Catalogue, fill_strain};
 
 const SOURCE: &str = "hsfeVR3uhVk";
 const TANK_SIZE: usize = ScreensaverSettings::DEFAULT_ATLAS_FISH_COUNT as usize;
-const CATALOGUE: usize = LINES.len();
+pub(super) const CATALOGUE: usize = LINES.len();
 
 struct Entry {
     strain: Strain,
@@ -246,7 +246,6 @@ pub(super) struct Page {
     selected: usize,
     routes: Vec<BroodRoute>,
     artemia: Artemia,
-    fullscreen_requested: bool,
     previous_backdrop: Option<Backdrop>,
     fullscreen: Option<MoscowAquarium>,
 }
@@ -260,7 +259,6 @@ impl Default for Page {
                 .unwrap(),
             routes: Vec::new(),
             artemia: Artemia::default(),
-            fullscreen_requested: false,
             previous_backdrop: None,
             fullscreen: None,
         }
@@ -274,9 +272,6 @@ impl Page {
         let time = ui.input(|i| i.time) as f32;
         crate::appearance::control_row(ui, |ui| {
             ui.strong(pick("Аквариум линии", "Strain aquarium"));
-            if ui.button(pick("Во весь экран", "Fullscreen aquarium")).clicked() {
-                self.fullscreen_requested = true;
-            }
             crate::media::clip(ui, SOURCE, 140, pick("Общий план в ролике · 2:20", "Wide shot in the video · 2:20"), title());
         });
         // The scroll area's available height follows its viewport, even after scrolling.
@@ -324,10 +319,6 @@ impl Page {
             (e.strain, e.seconds, e.description[0], e.description[1]),
             SOURCE,
         )
-    }
-
-    pub(super) fn take_fullscreen_request(&mut self) -> Option<usize> {
-        std::mem::take(&mut self.fullscreen_requested).then_some(CATALOGUE)
     }
 
     pub(super) fn fullscreen_open(&self) -> bool {
@@ -694,7 +685,7 @@ impl MoscowAquarium {
                 .range(ScreensaverSettings::SECONDS).suffix(pick(" с", " s")));
             editing_settings |= [background, fish].iter().any(|field| field.has_focus() || field.dragged());
             #[cfg(target_arch = "wasm32")]
-            ui.checkbox(&mut settings.compressor_sound, tr("Звук компрессора"));
+            ui.checkbox(&mut settings.compressor_sound, pick("Звук воды", "Water sound"));
             let action = if self.playback.is_some() {
                 tr("Применить настройки")
             } else {

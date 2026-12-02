@@ -33,8 +33,8 @@ class BrowserAudioTests(unittest.TestCase):
         powers.sort()
         quiet, loud = powers[len(powers) // 10], powers[len(powers) * 9 // 10]
         self.assertGreater(quiet, 0)
-        # A spread of about 9 dB across 100 ms windows avoids sparse bursts.
-        self.assertLessEqual(loud, quiet * 8)
+        # Keep the middle 80% of 100 ms windows within roughly 4 dB.
+        self.assertLessEqual(loud, quiet * 2.5)
 
     def test_audio_only_change_updates_published_bundle_version(self):
         dist = Path('dist')
