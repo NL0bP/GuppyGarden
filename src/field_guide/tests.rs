@@ -106,7 +106,7 @@ fn moscow_aquarium_changes_fish_on_the_frame_that_selects_a_strain() {
 }
 
 #[test]
-fn fullscreen_atlas_opens_a_mixed_catalogue_and_can_browse_groups() {
+fn fullscreen_atlas_browses_one_strain_at_a_time_and_can_mix_filtered_fish() {
     let ctx = egui::Context::default();
     let book = guppy_garden::breeding_room::BreedingRoom::default();
     let mut page = GuidePage {
@@ -125,20 +125,22 @@ fn fullscreen_atlas_opens_a_mixed_catalogue_and_can_browse_groups() {
     page.open_moscow_aquarium(index, &book, 0.);
     let mut history = crate::navigation::History::default();
     let mut draw = |ui: &mut egui::Ui| {
-        page.show_moscow_aquarium(ui, &mut settings, 0., &mut history);
+        page.show_moscow_aquarium(ui, &book, &mut settings, 0., &mut history);
     };
 
     let initial = frame(&ctx, Vec::new(), &mut draw);
     let first_group = aquarium_textures(&ctx, &initial);
-    assert!(first_group.len() > 2, "fullscreen should show multiple catalogue strains");
-    assert!(has_text(&initial, "Группа 1"));
+    assert_eq!(first_group.len(), 2, "fullscreen should show one strain in both sexes");
+    assert!(has_text(&initial, Strain::MoscowBlue.label()));
     assert!(!has_text(&initial, "Остановить заставку"));
 
-    click(&ctx, "Группа 1", &mut draw);
-    click(&ctx, "Группа 2", &mut draw);
+    click(&ctx, Strain::MoscowBlue.label(), &mut draw);
+    click(&ctx, Strain::YellowPearl.label(), &mut draw);
     let second_group = frame(&ctx, Vec::new(), &mut draw);
-    assert!(has_text(&second_group, "Группа 2"));
-    assert_ne!(aquarium_textures(&ctx, &second_group), first_group);
+    assert!(has_text(&second_group, Strain::YellowPearl.label()));
+    let second_strain = aquarium_textures(&ctx, &second_group);
+    assert_eq!(second_strain.len(), 2);
+    assert_ne!(second_strain, first_group);
 
     click(&ctx, "Весь каталог", &mut draw);
     click(&ctx, "Красная черноголовка", &mut draw);
@@ -147,11 +149,57 @@ fn fullscreen_atlas_opens_a_mixed_catalogue_and_can_browse_groups() {
 
     click(&ctx, "Красная черноголовка", &mut draw);
     click(&ctx, "Весь каталог", &mut draw);
-    assert!(has_text(&frame(&ctx, Vec::new(), &mut draw), "Группа 2"));
+    assert!(has_text(&frame(&ctx, Vec::new(), &mut draw), Strain::YellowPearl.label()));
 
     click(&ctx, "Заставка", &mut draw);
+    click(&ctx, "Только самцы", &mut draw);
+    let males = aquarium_textures(&ctx, &frame(&ctx, Vec::new(), &mut draw));
+    assert_eq!(males.len(), 1);
+    assert!(males.is_subset(&second_strain));
+
+    click(&ctx, "Только самки", &mut draw);
+    let females = aquarium_textures(&ctx, &frame(&ctx, Vec::new(), &mut draw));
+    assert_eq!(females.len(), 1);
+    assert!(females.is_subset(&second_strain) && females.is_disjoint(&males));
+
+    click(&ctx, "Случайный набор", &mut draw);
+    let mixed = frame(&ctx, Vec::new(), &mut draw);
+    assert!(aquarium_textures(&ctx, &mixed).len() > 2);
+    assert!(has_text(&mixed, "Другой набор"));
     click(&ctx, "Запустить заставку", &mut draw);
     assert!(has_text(&frame(&ctx, Vec::new(), &mut draw), "Остановить заставку"));
+}
+
+#[test]
+fn fullscreen_atlas_can_jump_between_saved_broods_and_builtin_strains() {
+    let ctx = egui::Context::default();
+    let mut book = guppy_garden::breeding_room::BreedingRoom::default();
+    book.cross_with_count(2, &mut rand::rng()).unwrap();
+    let mut page = GuidePage {
+        topic: Topic::MoscowCollection,
+        panels: crate::panels::Panels::expanded_for_tests(),
+        ..Default::default()
+    };
+    click(&ctx, "Во весь экран", |ui| {
+        show(ui, &mut page, &book);
+    });
+    let index = page.take_moscow_aquarium_request().unwrap();
+    page.open_moscow_aquarium(index, &book, 0.);
+    let mut settings = crate::storage::ScreensaverSettings::default();
+    let mut history = crate::navigation::History::default();
+    let mut draw = |ui: &mut egui::Ui| {
+        page.show_moscow_aquarium(ui, &book, &mut settings, 0., &mut history);
+    };
+
+    click(&ctx, "К моим выводкам", &mut draw);
+    let brood = frame(&ctx, Vec::new(), &mut draw);
+    assert!(has_text(&brood, "Выводок №1"));
+    assert!(!aquarium_textures(&ctx, &brood).is_empty());
+
+    click(&ctx, "К линиям Атласа", &mut draw);
+    let atlas = frame(&ctx, Vec::new(), &mut draw);
+    assert!(has_text(&atlas, Strain::MoscowBlue.label()));
+    assert_eq!(aquarium_textures(&ctx, &atlas).len(), 2);
 }
 
 #[test]

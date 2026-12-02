@@ -673,6 +673,7 @@ fn reset_progress_clears_all_game_saves_only_after_confirmation() {
         background_seconds: 5,
         brood_seconds: 7,
         compressor_sound: false,
+        ..Default::default()
     };
     storage::save_lines(&lines, &room, settings).unwrap();
     let mut experiment = Garden::new();

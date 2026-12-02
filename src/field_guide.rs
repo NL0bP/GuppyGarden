@@ -376,12 +376,13 @@ impl GuidePage {
     pub(super) fn show_moscow_aquarium(
         &mut self,
         ui: &mut egui::Ui,
+        book: &guppy_garden::breeding_room::BreedingRoom,
         settings: &mut crate::storage::ScreensaverSettings,
         time: f32,
         history: &mut crate::navigation::History,
     ) -> (bool, bool) {
         self.moscow_collection
-            .show_fullscreen(ui, settings, time, history)
+            .show_fullscreen(ui, book, settings, time, history)
     }
 }
 

@@ -130,12 +130,22 @@ struct LineSave<T> {
     screensaver: ScreensaverSettings,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AtlasSex {
+    #[default]
+    Both,
+    Males,
+    Females,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ScreensaverSettings {
     pub background_seconds: u32,
     pub brood_seconds: u32,
     pub compressor_sound: bool,
+    pub atlas_sex: AtlasSex,
+    pub atlas_mixed: bool,
 }
 
 impl Default for ScreensaverSettings {
@@ -144,6 +154,8 @@ impl Default for ScreensaverSettings {
             background_seconds: 30,
             brood_seconds: 60,
             compressor_sound: true,
+            atlas_sex: AtlasSex::Both,
+            atlas_mixed: false,
         }
     }
 }
@@ -220,9 +232,45 @@ mod tests {
             background_seconds: 14,
             brood_seconds: 73,
             compressor_sound: false,
+            ..Default::default()
         };
         save_lines(&path, &loaded, custom).unwrap();
         assert_eq!(load_lines(&path).unwrap().1, custom);
+    }
+
+    #[test]
+    fn atlas_screensaver_options_default_for_old_saves_and_persist_new_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lines.json");
+        let room = BreedingRoom::default();
+        let mut save = serde_json::json!({
+            "version": 2,
+            "open": true,
+            "room": &room,
+            "screensaver": {
+                "background_seconds": 19,
+                "brood_seconds": 49,
+                "compressor_sound": false,
+            },
+        });
+        fs::write(&path, serde_json::to_vec(&save).unwrap()).unwrap();
+
+        let (room, settings) = load_lines(&path).unwrap();
+        save_lines(&path, &room, settings).unwrap();
+        let defaults: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(defaults["screensaver"]["atlas_sex"], "Both");
+        assert_eq!(defaults["screensaver"]["atlas_mixed"], false);
+        assert_eq!(defaults["screensaver"]["background_seconds"], 19);
+        assert_eq!(defaults["screensaver"]["brood_seconds"], 49);
+        assert_eq!(defaults["screensaver"]["compressor_sound"], false);
+
+        save["screensaver"]["atlas_sex"] = serde_json::json!("Females");
+        save["screensaver"]["atlas_mixed"] = serde_json::json!(true);
+        fs::write(&path, serde_json::to_vec(&save).unwrap()).unwrap();
+        let (room, settings) = load_lines(&path).unwrap();
+        save_lines(&path, &room, settings).unwrap();
+        let persisted: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(persisted["screensaver"], save["screensaver"]);
     }
 
     #[test]

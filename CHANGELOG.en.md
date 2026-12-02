@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 91
+
+- The fullscreen Atlas aquarium cycles through every built-in strain, with 24 fish per tank, then shows every fish from saved broods. Screensaver settings offer males only, females only, and a random mix from the Atlas and nursery.
+
 ## Build 90
 
 - Fish gently move their tails and fins during inspection. Use **Pause** and **Resume** to control the motion while keeping the selected viewing angle.

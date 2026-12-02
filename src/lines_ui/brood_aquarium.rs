@@ -224,7 +224,7 @@ impl LineSession {
         if self.guide.moscow_aquarium_open() {
             let (close, save) = self
                 .guide
-                .show_moscow_aquarium(ui, &mut self.screensaver, t, history);
+                .show_moscow_aquarium(ui, &self.book, &mut self.screensaver, t, history);
             if close {
                 self.guide.close_moscow_aquarium();
             }

@@ -2,7 +2,7 @@ use super::{Strain, video_strains};
 use crate::{
     aquarium::{Backdrop, full_water, prepare_background},
     fish_art::{Artemia, BroodAge, BroodRoute, BroodSkin, brood_routes, brood_swim_at_age},
-    storage::ScreensaverSettings,
+    storage::{AtlasSex, ScreensaverSettings},
 };
 use bevy_egui::egui::{self, Ui, vec2};
 use guppy_garden::{
@@ -11,8 +11,11 @@ use guppy_garden::{
     lineage::{Appearance, Genome},
     localization::{pick, text as tr},
 };
-use rand::{Rng, SeedableRng, rngs::SmallRng, seq::SliceRandom};
+use rand::{SeedableRng, rngs::SmallRng};
 use std::sync::LazyLock;
+
+mod catalogue;
+use catalogue::{Catalogue, fill_strain};
 
 const SOURCE: &str = "hsfeVR3uhVk";
 const TANK_SIZE: usize = 24;
@@ -236,25 +239,6 @@ fn tank_fish(index: usize) -> impl ExactSizeIterator<Item = (Sex, Appearance)> {
     (0..TANK_SIZE).map(move |i| looks[usize::from(i % 3 == 1)])
 }
 
-fn catalogue_fish(book: &BreedingRoom, rng: &mut impl Rng) -> Vec<(Sex, Appearance)> {
-    let mut strains = Strain::ALL.to_vec();
-    strains.shuffle(rng);
-    let mut fish = Vec::with_capacity(strains.len() + book.families.len());
-    fish.extend(strains.into_iter().enumerate().map(|(i, strain)| {
-        let sex = if i % 3 == 1 { Sex::Dam } else { Sex::Sire };
-        (sex, Genome::founder(strain, sex).appearance(sex))
-    }));
-
-    let mut latest = vec![None; book.families.len()];
-    for litter in &book.broods {
-        latest[litter.family] = Some(litter.first);
-    }
-    fish.extend(latest.into_iter().flatten().filter_map(|id| {
-        book.fish(id).map(|fish| (fish.sex, fish.look()))
-    }));
-    fish
-}
-
 pub(super) fn title() -> &'static str {
     pick("Московские гуппи · 2023", "Moscow Guppies · 2023")
 }
@@ -378,6 +362,7 @@ impl Page {
     pub(super) fn show_fullscreen(
         &mut self,
         ui: &mut Ui,
+        book: &BreedingRoom,
         settings: &mut ScreensaverSettings,
         time: f32,
         history: &mut crate::navigation::History,
@@ -385,7 +370,7 @@ impl Page {
         let Some(view) = &mut self.fullscreen else {
             return (false, false);
         };
-        let result = view.show(ui, settings, time, history);
+        let result = view.show(ui, book, settings, time, history);
         self.previous_backdrop = Some(view.backdrop);
         if result.0 {
             self.fullscreen = None;
@@ -414,8 +399,10 @@ struct MoscowAquarium {
     opened_index: usize,
     index: usize,
     group: usize,
-    catalogue: Vec<(Sex, Appearance)>,
+    catalogue: Catalogue,
     fish: Vec<(Sex, Appearance)>,
+    atlas_sex: AtlasSex,
+    atlas_mixed: bool,
     backdrop: Backdrop,
     pending_backdrop: Option<(Backdrop, f32)>,
     routes: Vec<BroodRoute>,
@@ -432,8 +419,10 @@ impl MoscowAquarium {
             opened_index: index,
             index,
             group: 0,
-            catalogue: catalogue_fish(book, &mut rand::rng()),
+            catalogue: Catalogue::new(book),
             fish: Vec::with_capacity(TANK_SIZE),
+            atlas_sex: AtlasSex::Both,
+            atlas_mixed: false,
             backdrop,
             pending_backdrop: None,
             routes: Vec::new(),
@@ -442,26 +431,23 @@ impl MoscowAquarium {
             playback: None,
             panel: crate::aquarium::ToolbarSlide::new(time),
         };
-        view.show_fish(index, 0, time);
+        view.show_fish(book, index, 0, time);
         view
     }
 
     fn group_count(&self) -> usize {
-        self.catalogue.len().div_ceil(TANK_SIZE)
+        self.catalogue.len()
     }
 
-    fn show_fish(&mut self, index: usize, group: usize, time: f32) {
+    fn show_fish(&mut self, book: &BreedingRoom, index: usize, group: usize, time: f32) {
         self.index = index;
         self.group = group;
-        self.fish.clear();
-        if index == CATALOGUE {
-            let start = group * TANK_SIZE;
-            let end = (start + TANK_SIZE).min(self.catalogue.len());
-            self.fish.extend_from_slice(&self.catalogue[start..end]);
-        } else {
-            self.fish.extend(tank_fish(index));
-        }
         let mut rng = rand::rng();
+        if index == CATALOGUE {
+            self.catalogue.fill(book, group, self.atlas_mixed, &mut rng, &mut self.fish);
+        } else {
+            fill_strain(LINES[index].strain, self.atlas_sex, &mut self.fish);
+        }
         self.routes = brood_routes(self.fish.len(), time, &mut rng);
         for (i, route) in self.routes.iter_mut().enumerate() {
             match i % 6 {
@@ -473,15 +459,32 @@ impl MoscowAquarium {
         self.artemia = Artemia::default();
     }
 
-    fn start(&mut self, settings: ScreensaverSettings, time: f32) {
+    fn start(&mut self, book: &BreedingRoom, settings: ScreensaverSettings, time: f32) {
+        self.update_population(book, settings, time);
         if self.playback.is_none() && self.index != CATALOGUE {
-            self.show_fish(CATALOGUE, self.group, time);
+            self.show_fish(book, CATALOGUE, self.group, time);
         }
         self.settings_open = false;
         self.playback = Some(Playback::new(settings.normalized(), time));
     }
 
-    fn advance(&mut self, time: f32) {
+    fn update_population(&mut self, book: &BreedingRoom, settings: ScreensaverSettings, time: f32) {
+        if self.atlas_sex == settings.atlas_sex && self.atlas_mixed == settings.atlas_mixed {
+            return;
+        }
+        let enable_mix = settings.atlas_mixed && !self.atlas_mixed;
+        if self.atlas_sex != settings.atlas_sex {
+            self.group = self.catalogue.set_filter(book, settings.atlas_sex, self.group);
+        }
+        self.atlas_sex = settings.atlas_sex;
+        self.atlas_mixed = settings.atlas_mixed;
+        self.show_fish(book, if enable_mix { CATALOGUE } else { self.index }, self.group, time);
+        if let Some(playback) = &mut self.playback {
+            playback.next_group = time + playback.settings.brood_seconds as f32;
+        }
+    }
+
+    fn advance(&mut self, book: &BreedingRoom, time: f32) {
         let Some(playback) = &mut self.playback else {
             return;
         };
@@ -492,13 +495,14 @@ impl MoscowAquarium {
         }
         if time >= playback.next_group {
             playback.next_group = time + playback.settings.brood_seconds as f32;
-            self.show_fish(CATALOGUE, (self.group + 1) % self.group_count(), time);
+            self.show_fish(book, CATALOGUE, (self.group + 1) % self.group_count(), time);
         }
     }
 
     fn show(
         &mut self,
         ui: &mut Ui,
+        book: &BreedingRoom,
         settings: &mut ScreensaverSettings,
         time: f32,
         history: &mut crate::navigation::History,
@@ -506,7 +510,8 @@ impl MoscowAquarium {
         if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
             return (true, false);
         }
-        self.advance(time);
+        self.update_population(book, *settings, time);
+        self.advance(book, time);
         let (available, response) =
             ui.allocate_exact_size(ui.available_size(), egui::Sense::click());
         if !available.is_positive() {
@@ -524,8 +529,9 @@ impl MoscowAquarium {
             }
         }
         let (levels, scenery) = full_water(&painter, available, time, self.backdrop);
-        // Keep all the different fish textures in the cache even on high-DPI screens.
-        let skin = if self.index == CATALOGUE {
+        // Keep the different textures of mixed tanks and saved broods in the cache.
+        let brood = self.catalogue.first_brood_group().is_some_and(|first| self.group >= first);
+        let skin = if self.index == CATALOGUE && (self.atlas_mixed || brood) {
             BroodSkin::Compact
         } else {
             BroodSkin::Auto
@@ -567,7 +573,7 @@ impl MoscowAquarium {
                         .fill(crate::BG.gamma_multiply(0.88))
                         .corner_radius(6)
                         .inner_margin(egui::Margin::symmetric(8, 6))
-                        .show(ui, |ui| self.toolbar(ui, settings, time, history));
+                        .show(ui, |ui| self.toolbar(ui, book, settings, time, history));
                     (panel.inner, panel.response.rect)
                 },
             )
@@ -584,6 +590,7 @@ impl MoscowAquarium {
     fn toolbar(
         &mut self,
         ui: &mut Ui,
+        book: &BreedingRoom,
         settings: &mut ScreensaverSettings,
         time: f32,
         history: &mut crate::navigation::History,
@@ -620,26 +627,44 @@ impl MoscowAquarium {
         }
         let mut index = self.index;
         let mut group = self.group;
-        let catalogue_label = pick("Весь каталог", "Entire catalogue");
-        let label = LINES.get(index).map_or(catalogue_label, Entry::name);
-        egui::ComboBox::from_id_salt("moscow-fullscreen-line")
-            .width(ui.available_width().clamp(80., 318.))
-            .height(360.)
-            .truncate()
-            .selected_text(label)
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut index, CATALOGUE, catalogue_label);
-                for (i, line) in LINES.iter().enumerate() {
-                    ui.selectable_value(&mut index, i, line.name());
+        if self.atlas_mixed {
+            if ui.button(pick("Другой набор", "Another mix")).clicked() {
+                group = (group + 1) % self.group_count();
+            }
+        } else {
+            let catalogue_label = pick("Весь каталог", "Entire catalogue");
+            let label = LINES.get(index).map_or(catalogue_label, Entry::name);
+            egui::ComboBox::from_id_salt("moscow-fullscreen-line")
+                .width(ui.available_width().clamp(80., 318.))
+                .height(360.)
+                .truncate()
+                .selected_text(label)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut index, CATALOGUE, catalogue_label);
+                    for (i, line) in LINES.iter().enumerate() {
+                        ui.selectable_value(&mut index, i, line.name());
+                    }
+                });
+            if index == CATALOGUE {
+                crate::navigation::picker(ui, "moscow-fullscreen-group", &mut group, self.group_count(), |i| {
+                    self.catalogue.label(book, i)
+                });
+            }
+            if let Some(first_brood) = self.catalogue.first_brood_group() {
+                let browsing_broods = index == CATALOGUE && group >= first_brood;
+                let jump = if browsing_broods {
+                    pick("К линиям Атласа", "Go to Atlas strains")
+                } else {
+                    pick("К моим выводкам", "Go to my broods")
+                };
+                if ui.button(jump).clicked() {
+                    index = CATALOGUE;
+                    group = if browsing_broods { 0 } else { first_brood };
                 }
-            });
-        if index == CATALOGUE {
-            crate::navigation::picker(ui, "moscow-fullscreen-group", &mut group, self.group_count(), |i| {
-                guppy_garden::localized_format!("Группа {}", "Group {}", i + 1)
-            });
+            }
         }
         if index != self.index || group != self.group {
-            self.show_fish(index, group, time);
+            self.show_fish(book, index, group, time);
             if let Some(playback) = &mut self.playback {
                 playback.next_group = time + playback.settings.brood_seconds as f32;
             }
@@ -647,10 +672,26 @@ impl MoscowAquarium {
         let mut save = false;
         if self.settings_open {
             ui.horizontal_wrapped(|ui| {
+                let old_sex = settings.atlas_sex;
+                let mut males = old_sex == AtlasSex::Males;
+                if ui.checkbox(&mut males, pick("Только самцы", "Males only")).changed() {
+                    settings.atlas_sex = if males { AtlasSex::Males } else { AtlasSex::Both };
+                }
+                let mut females = settings.atlas_sex == AtlasSex::Females;
+                if ui.checkbox(&mut females, pick("Только самки", "Females only")).changed() {
+                    settings.atlas_sex = if females { AtlasSex::Females } else { AtlasSex::Both };
+                }
+                let mix_changed = ui.checkbox(&mut settings.atlas_mixed, pick("Случайный набор", "Random mix")).changed();
+                if old_sex != settings.atlas_sex || mix_changed {
+                    self.update_population(book, *settings, time);
+                    ui.ctx().request_repaint();
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
                 ui.label(tr("Менять фон каждые"));
                 ui.add(egui::DragValue::new(&mut settings.background_seconds)
                     .range(ScreensaverSettings::SECONDS).suffix(pick(" с", " s")));
-                ui.label(pick("Менять группу каждые", "Change group every"));
+                ui.label(pick("Менять рыб каждые", "Change fish every"));
                 ui.add(egui::DragValue::new(&mut settings.brood_seconds)
                     .range(ScreensaverSettings::SECONDS).suffix(pick(" с", " s")));
                 #[cfg(target_arch = "wasm32")]
@@ -662,7 +703,7 @@ impl MoscowAquarium {
                 };
                 if ui.button(action).clicked() {
                     *settings = settings.normalized();
-                    self.start(*settings, time);
+                    self.start(book, *settings, time);
                     save = true;
                 }
             });
@@ -681,22 +722,22 @@ mod tests {
         let mut view = MoscowAquarium::new(CATALOGUE, &book, Backdrop::FIRST, 0.);
         let settings = ScreensaverSettings::default();
         let interval = settings.brood_seconds as f32;
-        view.start(settings, 0.);
+        view.start(&book, settings, 0.);
 
-        let mut displayed = Vec::new();
-        for group in 0..Strain::ALL.len().div_ceil(TANK_SIZE) {
-            view.advance(group as f32 * interval);
+        assert_eq!(view.group_count(), Strain::ALL.len());
+        let first = view.fish.clone();
+        for (group, &strain) in Strain::ALL.iter().enumerate() {
+            view.advance(&book, group as f32 * interval);
             assert_eq!(view.group, group);
-            assert_eq!(view.fish.len(), view.routes.len());
-            assert!(view.fish.len() <= TANK_SIZE);
-            displayed.extend_from_slice(&view.fish);
+            assert_eq!(view.fish.len(), TANK_SIZE);
+            assert_eq!(view.routes.len(), TANK_SIZE);
+            let female = Genome::founder(strain, Sex::Dam).appearance(Sex::Dam);
+            let male = Genome::founder(strain, Sex::Sire).appearance(Sex::Sire);
+            assert!(view.fish.iter().all(|&(sex, look)| look == [female, male][sex.slot()]));
         }
-        assert_eq!(displayed.len(), Strain::ALL.len());
-        assert_eq!(displayed, view.catalogue);
-
-        view.advance(view.group_count() as f32 * interval);
+        view.advance(&book, view.group_count() as f32 * interval);
         assert_eq!(view.group, 0);
-        assert_eq!(view.fish, view.catalogue[..TANK_SIZE]);
+        assert_eq!(view.fish, first);
     }
 
     #[test]
@@ -704,30 +745,30 @@ mod tests {
         let book = BreedingRoom::default();
         let mut view = MoscowAquarium::new(0, &book, Backdrop::FIRST, 0.);
         let settings = ScreensaverSettings::default();
-        view.start(settings, 0.);
+        view.start(&book, settings, 0.);
         assert_eq!(view.index, CATALOGUE);
-        assert_eq!(view.fish, view.catalogue[..TANK_SIZE]);
+        assert_eq!(view.fish[0], (Sex::Sire, Genome::founder(Strain::ALL[0], Sex::Sire).appearance(Sex::Sire)));
 
-        view.show_fish(0, 0, 1.);
-        view.advance(settings.brood_seconds as f32);
+        view.show_fish(&book, 0, 0, 1.);
+        view.advance(&book, settings.brood_seconds as f32);
         assert_eq!(view.index, CATALOGUE);
         assert_eq!(view.group, 1);
     }
 
     #[test]
-    fn a_full_catalogue_group_keeps_its_skins_cached_at_high_pixel_density() {
+    fn a_mixed_tank_keeps_its_skins_cached_at_high_pixel_density() {
         let book = BreedingRoom::default();
         let mut view = MoscowAquarium::new(CATALOGUE, &book, Backdrop::FIRST, 0.);
+        let mut settings = ScreensaverSettings { atlas_mixed: true, ..Default::default() };
+        view.start(&book, settings, 0.);
         let sex = Sex::Sire;
         let look = Genome::founder(Strain::BerlinHalfBlackRed, sex).appearance(sex);
-        for (i, fish) in view.catalogue.iter_mut().take(TANK_SIZE).enumerate() {
+        for (i, fish) in view.fish.iter_mut().enumerate() {
             *fish = (sex, Appearance { body: [80 + i as u8, 70, 90], ..look });
         }
-        view.show_fish(CATALOGUE, 0, 0.);
 
         let ctx = egui::Context::default();
         ctx.set_pixels_per_point(8.);
-        let mut settings = ScreensaverSettings::default();
         let mut history = crate::navigation::History::default();
         let mut frame = || {
             ctx.run(egui::RawInput {
@@ -735,7 +776,7 @@ mod tests {
                 ..Default::default()
             }, |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    view.show(ui, &mut settings, 0., &mut history);
+                    view.show(ui, &book, &mut settings, 0., &mut history);
                 });
             })
         };
@@ -751,22 +792,36 @@ mod tests {
     }
 
     #[test]
-    fn opening_the_catalogue_adds_one_fish_from_the_latest_litter_of_each_bred_family() {
+    fn screensaver_visits_every_saved_fry_after_the_builtin_strains() {
         let mut book = BreedingRoom::default();
         let mut rng = SmallRng::seed_from_u64(2023);
-        book.cross_with_count(1, &mut rng).unwrap();
-        let newest = book.cross_with_count(2, &mut rng).unwrap();
-        let original = book.fish(book.broods[newest].first).unwrap();
+        let earlier = book.cross_with_count(25, &mut rng).unwrap();
+        let latest = book.cross_with_count(3, &mut rng).unwrap();
         book.branch("Новая семья").unwrap();
-        let before = MoscowAquarium::new(CATALOGUE, &book, Backdrop::FIRST, 0.);
-        assert_eq!(&before.catalogue[Strain::ALL.len()..], &[(original.sex, original.look())]);
+        let branch = book.cross_with_count(2, &mut rng).unwrap();
+        let mut view = MoscowAquarium::new(CATALOGUE, &book, Backdrop::FIRST, 0.);
+        let first = Strain::ALL.len();
+        assert_eq!(view.group_count(), first + 4);
+        let settings = ScreensaverSettings::default();
+        view.show_fish(&book, CATALOGUE, first - 1, 0.);
+        view.start(&book, settings, 0.);
 
-        let latest = book.cross_with_count(1, &mut rng).unwrap();
-        let descendant = book.fish(book.broods[latest].first).unwrap();
-        let reopened = MoscowAquarium::new(CATALOGUE, &book, Backdrop::FIRST, 0.);
-        assert_eq!(
-            &reopened.catalogue[Strain::ALL.len()..],
-            &[(original.sex, original.look()), (descendant.sex, descendant.look())]
-        );
+        let batch = book.broods[earlier].first;
+        for (page, (ids, expected_group)) in [
+            (batch..batch + 24, first),
+            (batch + 24..batch + 25, first + 1),
+            (book.broods[latest].ids(), first + 2),
+            (book.broods[branch].ids(), first + 3),
+        ].into_iter().enumerate() {
+            view.advance(&book, (page + 1) as f32 * settings.brood_seconds as f32);
+            assert_eq!(view.group, expected_group);
+            let expected: Vec<_> = ids.map(|id| {
+                let fish = book.fish(id).unwrap();
+                (fish.sex, fish.look())
+            }).collect();
+            assert_eq!(view.fish, expected);
+        }
+        view.advance(&book, 5. * settings.brood_seconds as f32);
+        assert_eq!(view.group, 0);
     }
 }
