@@ -361,6 +361,16 @@ Click Start a new nursery in the top menu. Clear progress and start over deletes
 Cancel closes the confirmation and returns to your nursery. In the browser, the reset applies to the current game address and profile. Use the window or tab that can save to reset your progress.
 
 <!-- help:atlas -->
+### Fish and roe exchange
+
+Open **Families → Family actions → Fish and roe exchange** and save the nursery owner's name or nickname. In a brood card, choose **Export roe (.roe)** and save the entire brood or just the marked fry. The recipient will see your name and the source family.
+
+To share one guppy, open its inspection and choose **Export fish (.fsh)**. The file carries its name and genome. Any snapshot received with that fish is included when you export it again.
+
+Under **Fish and roe exchange**, choose **Open file (.fsh, .roe)**, check the preview and select **Add to nursery**. On desktop you can also drop a file onto the window while the section is open. An individual guppy opens in inspection and remains available under **Received guppies**. Open a fry from **Received roe** to inspect it or select it for breeding. The parents and generations of received fry are unknown.
+
+Original El-Fish files open for preview in the same section. `.FSH` shows the saved side view, and `.ROE` shows the author and fish details. Guppy Garden files can be added to the nursery.
+
 ## Guppy atlas, strain names and sources
 
 In **Atlas → Guppy Workshop**, compare video stills and game models for Purple Dragon, Albino Red Rose fry at five weeks and the founder lines of Cross 12. **Ivory Mosaic × Metal Snakeskin** compares an F1 male with a video still and offers both parent stocks for breeding. The clips are available offline.

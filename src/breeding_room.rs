@@ -11,9 +11,13 @@ use std::{
 };
 
 mod designer;
+mod fish_files;
 mod import;
 mod kinship;
+mod roe;
 mod studies;
+pub use fish_files::{FishFile, FishImage, FshExchange, LegacyFsh, LegacyRoe};
+pub use roe::{RoeError, RoeExchange, RoeSource};
 pub use studies::Study;
 pub use kinship::{AncestryCertainty, CommonAncestor, PairAncestry};
 
@@ -70,6 +74,7 @@ pub enum Birth {
     Founder(Origin),
     Designed,
     Litter(usize),
+    Exchange(usize),
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -113,6 +118,10 @@ impl Specimen {
                 "Custom founder #{id}"
             ),
             Birth::Litter(_) => guppy_garden::localized_format!("Гуппи №{id}", "Guppy #{id}"),
+            Birth::Exchange(_) => guppy_garden::localized_format!(
+                "Гуппи из обмена №{id}",
+                "Exchanged guppy #{id}"
+            ),
         }
     }
 }
@@ -189,6 +198,12 @@ pub struct BreedingRoom {
     blond_archive: Option<import::BlondArchive>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     designed_names: BTreeMap<FishId, String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    nursery_owner: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    roe_imports: Vec<RoeSource>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    fsh_imports: BTreeMap<FishId, Option<String>>,
 }
 
 impl Default for BreedingRoom {
@@ -200,6 +215,9 @@ impl Default for BreedingRoom {
             active: 0,
             blond_archive: None,
             designed_names: BTreeMap::new(),
+            nursery_owner: String::new(),
+            roe_imports: Vec::new(),
+            fsh_imports: BTreeMap::new(),
         };
         room.open_study(Study::Gulfstream);
         room
@@ -232,7 +250,7 @@ impl BreedingRoom {
 
     pub fn birth(&self, id: FishId) -> Option<&Litter> {
         match self.fish(id)?.birth {
-            Birth::Founder(_) | Birth::Designed => None,
+            Birth::Founder(_) | Birth::Designed | Birth::Exchange(_) => None,
             Birth::Litter(index) => self.broods.get(index),
         }
     }
@@ -526,7 +544,11 @@ impl BreedingRoom {
     }
 
     pub fn valid(&self) -> bool {
-        if self.active >= self.families.len() || self.stock.len() >= u32::MAX as usize {
+        if self.active >= self.families.len()
+            || self.stock.len() >= u32::MAX as usize
+            || !self.valid_roe_sources()
+            || !self.valid_fsh_imports()
+        {
             return false;
         }
         let is_sex = |id, sex| self.fish(id).is_some_and(|f| f.sex == sex && f.kept);
@@ -561,6 +583,15 @@ impl BreedingRoom {
                             || f.blond_id.is_some()
                             || f.sex != f.genome.sex()
                             || !self.designed_names.contains_key(&(i as FishId + 1))
+                    }
+                    Birth::Exchange(index) => {
+                        !f.kept
+                            || f.generation.is_some()
+                            || f.blond_id.is_some()
+                            || f.sex != f.genome.sex()
+                            || self.roe_imports.get(index).is_none_or(|source| {
+                                !source.ids().contains(&(i as FishId + 1))
+                            })
                     }
                 }
         }) {

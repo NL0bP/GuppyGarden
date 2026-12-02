@@ -123,6 +123,7 @@ impl LineSession {
         }
         let marked_only = view.marked_only;
         let ids: Vec<_> = brood.ids().filter(|&id| !marked_only || self.book.fish(id).unwrap().marked).collect();
+        self.roe_export(ui, index, marked);
         let width = ui.available_width();
         let card_width = if self.compact { 142. } else { 235. };
         let columns = ((width / card_width) as usize).clamp(1, usize::from(brood.count));
@@ -254,6 +255,8 @@ impl LineSession {
                 None => small(ui, tr("Поколение неизвестно")),
             }
         });
+        self.fsh_export(ui, id);
+        self.fsh_picture(ui, id);
         if let Some(brood) = self.book.birth(id).cloned() {
             ui.label(RichText::new(tr("Родители")).strong());
             ui.horizontal_wrapped(|ui| {
@@ -293,8 +296,16 @@ impl LineSession {
                 ui,
                 &guppy_garden::localized_format!("Источник · {}", "Source · {}", source.label()),
             );
+        } else if self.book.is_fsh_import(id) {
+            small(ui, pick("Загружена из файла .fsh.", "Imported from a .fsh file."));
         } else if fish.birth == Birth::Designed {
             small(ui, tr("Основатель создан в редакторе генотипа."));
+        } else if let Some(source) = self.book.roe_source(id) {
+            small(ui, &guppy_garden::localized_format!(
+                "Питомник «{}» · семья «{}»",
+                "Nursery “{}” · family “{}”",
+                source.owner(), source.family()
+            ));
         }
         let key = ui.id().with("fish-inspection-angle");
         let mut angle = ui.ctx()
@@ -521,6 +532,8 @@ impl LineSession {
     }
 
     fn family_actions(&mut self, ui: &mut Ui) {
+        ui.collapsing(pick("Обмен рыбой и икрой", "Fish and roe exchange"), |ui| self.roe_controls(ui));
+        ui.separator();
         ui.label(guppy_garden::localized_format!(
             "Новая ветвь от семьи «{}»",
             "New branch of “{}”",

@@ -2,6 +2,12 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 83
+
+- **Fish and roe exchange** opens individual guppies from `.fsh` files and broods from `.roe` files. Brood files preserve the nursery owner's name and the source family. Imported guppies open in inspection and remain available in the received fish list.
+- Guppy Garden files preserve genomes with exact RGB values. An embedded PNG stays with the fish in the nursery and when it is exported again.
+- Original El-Fish files open for preview. `.FSH` shows the saved side view, and `.ROE` shows the author, scale, and sterility flag. The loader identifies files by content and accepts `.fsh`, `.fish`, and `.roe` names.
+
 ## Build 82
 
 - The screensaver preloads the next background at the size needed for the current screen and switches only when it is ready. The current background stays visible while it loads. Manual background selection uses the same staged loading.

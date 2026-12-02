@@ -3,11 +3,221 @@ use guppy_garden::lineage::GenotypeSpec;
 use guppy_garden::localization::{Language, with_language};
 use rand::{SeedableRng, rngs::StdRng};
 
+#[test]
+fn roe_export_allows_entering_the_first_owner_name() {
+    let mut session = LineSession::load(None, true);
+    let ctx = egui::Context::default();
+    ctx.set_fonts(crate::game_fonts());
+    ctx.style_mut(|style| style.animation_time = 0.0);
+
+    let frame = |session: &mut LineSession, events| {
+        ctx.run(egui::RawInput { events, ..Default::default() }, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| session.roe_export(ui, 0, 0));
+        })
+    };
+    let click = |session: &mut LineSession, label: &str| {
+        let output = frame(session, Vec::new());
+        let pos = output.shapes.iter().find_map(|item| match &item.shape {
+            egui::Shape::Text(text) if text.galley.text() == label => {
+                Some(text.pos + text.galley.size() / 2.)
+            }
+            _ => None,
+        }).unwrap_or_else(|| panic!("expected control {label}"));
+        for pressed in [true, false] {
+            frame(session, vec![egui::Event::PointerMoved(pos), egui::Event::PointerButton {
+                pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default(),
+            }]);
+        }
+    };
+
+    with_language(Language::English, || {
+        click(&mut session, "Export roe (.roe)");
+        click(&mut session, "Name or nickname");
+        frame(&mut session, vec![egui::Event::Text("Marina".into())]);
+        click(&mut session, "Save name");
+        assert_eq!(session.book.nursery_owner(), Some("Marina"));
+    });
+}
+
+#[test]
+fn fish_files_open_original_roe_in_preview_only() {
+    let mut session = LineSession::load(None, true);
+    let mut bytes = vec![0_u8; 1548];
+    bytes[0] = 0x20;
+    for (field, byte) in bytes[4..].iter_mut().zip(b"MAXINE MAXIS") {
+        *field = byte.rotate_left(4);
+    }
+    let stock = session.book.stock.len();
+    with_language(Language::English, || {
+        session.preview_roe(&bytes);
+        let text = labels(|ui| session.roe_controls(ui));
+        assert!(text.iter().any(|label| label.contains("MAXINE MAXIS")), "{text:?}");
+        session.confirm_roe();
+        assert_eq!(session.book.stock.len(), stock);
+    });
+}
+
+#[test]
+fn fish_files_open_a_native_fish_by_drop_and_save_it_after_confirmation() {
+    let directory = tempfile::tempdir().unwrap();
+    let slot = directory.path().join("lines.json");
+    let mut session = LineSession::load(Some(slot.clone()), true);
+    let mut source = BreedingRoom::default();
+    let genome = source.fish(source.family().pair[1]).unwrap().genome;
+    let source_id = source.create_founder("Milk White", genome).unwrap();
+    let bytes = source.export_fsh(source_id).unwrap().encode().unwrap();
+    let path = directory.path().join("milk-white.fish");
+    std::fs::write(&path, bytes).unwrap();
+    let stock = session.book.stock.len();
+
+    with_language(Language::English, || {
+        let text = labels_with_input(egui::RawInput {
+            dropped_files: vec![egui::DroppedFile { path: Some(path), ..Default::default() }],
+            ..Default::default()
+        }, |ui| session.roe_controls(ui));
+        assert!(text.iter().any(|label| label.contains("Guppy Garden fish · Milk White")), "{text:?}");
+        assert_eq!(session.book.stock.len(), stock);
+        assert!(!slot.exists());
+
+        session.confirm_roe();
+        let id = (stock + 1) as FishId;
+        assert_eq!(session.focus, Some(id));
+        session.confirm_roe();
+        let (reopened, _) = storage::load_lines(&slot).unwrap();
+        assert_eq!(reopened.stock.len(), stock + 1);
+        assert_eq!(reopened.fish(id).unwrap().genome, genome);
+        assert!(reopened.is_fsh_import(id));
+        let text = labels(|ui| session.roe_controls(ui));
+        assert!(text.iter().any(|label| label == "Received guppies"));
+        assert_eq!(reopened.export_fsh(id).unwrap().name(), "Milk White");
+        let text = labels(|ui| session.inspector(ui, id, 0.));
+        assert!(text.iter().any(|label| label.contains("Imported from a .fsh file")));
+    });
+}
+
+#[test]
+fn fish_files_revert_a_native_import_when_the_nursery_cannot_be_saved() {
+    let directory = tempfile::tempdir().unwrap();
+    let slot = directory.path().join("lines.json");
+    let mut session = LineSession::load(Some(slot.clone()), true);
+    std::fs::create_dir(&slot).unwrap();
+    let before = serde_json::to_value(&session.book).unwrap();
+    let id = session.book.family().pair[1];
+    let bytes = session.book.export_fsh(id).unwrap().encode().unwrap();
+
+    with_language(Language::English, || {
+        session.preview_roe(&bytes);
+        session.confirm_roe();
+        assert_eq!(serde_json::to_value(&session.book).unwrap(), before);
+        assert!(session.focus.is_none());
+        assert!(session.feedback.contains("Load or save error"));
+        std::fs::remove_dir(&slot).unwrap();
+        session.confirm_roe();
+        let (reopened, _) = storage::load_lines(&slot).unwrap();
+        assert_eq!(reopened.stock.len(), session.book.stock.len());
+        assert!(session.focus.is_some());
+    });
+}
+
+#[test]
+#[ignore = "requires original El-Fish files next to Guppy Garden"]
+fn fish_files_open_real_legacy_and_native_files_through_the_same_control() {
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ElFish/FISH");
+    let directory = tempfile::tempdir().unwrap();
+    let legacy_fsh = directory.path().join("POLAR.fish");
+    std::fs::copy(source.join("POLAR.FSH"), &legacy_fsh).unwrap();
+    let mut session = LineSession::load(None, true);
+    let stock = session.book.stock.len();
+    let ctx = egui::Context::default();
+    ctx.set_fonts(crate::game_fonts());
+
+    let open = |session: &mut LineSession, path| {
+        ctx.run(egui::RawInput {
+            dropped_files: vec![egui::DroppedFile { path: Some(path), ..Default::default() }],
+            ..Default::default()
+        }, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| session.roe_controls(ui));
+        })
+    };
+    let has_label = |frame: &egui::FullOutput, label: &str| frame.shapes.iter().any(|item| {
+        matches!(&item.shape, egui::Shape::Text(text) if text.galley.text().contains(label))
+    });
+    with_language(Language::English, || {
+        let frame = open(&mut session, legacy_fsh);
+        assert!(has_label(&frame, "POLAR · 162 × 73"));
+        assert!(frame.textures_delta.set.iter().any(|(_, update)| update.image.size() == [162, 73]));
+        assert!(!has_label(&frame, "Add to nursery"));
+
+        let frame = open(&mut session, source.join("POLAR.ROE"));
+        assert!(has_label(&frame, "MAXINE MAXIS"));
+        assert!(!has_label(&frame, "Add to nursery"));
+        assert_eq!(session.book.stock.len(), stock);
+
+        let mut book = BreedingRoom::default();
+        book.set_nursery_owner("Marina").unwrap();
+        let id = book.family().pair[1];
+        let genome = book.fish(id).unwrap().genome;
+        let path = directory.path().join("guppy.fsh");
+        std::fs::write(&path, book.export_fsh(id).unwrap().encode().unwrap()).unwrap();
+        assert!(has_label(&open(&mut session, path), "Add to nursery"));
+        session.confirm_roe();
+        assert_eq!(session.book.stock.len(), stock + 1);
+        assert_eq!(session.book.fish((stock + 1) as FishId).unwrap().genome, genome);
+
+        let brood = book.cross_with_count(3, &mut StdRng::seed_from_u64(42)).unwrap();
+        let path = directory.path().join("brood.roe");
+        std::fs::write(&path, book.export_roe(brood, false).unwrap().encode().unwrap()).unwrap();
+        assert!(has_label(&open(&mut session, path), "Marina"));
+        session.confirm_roe();
+        assert_eq!(session.book.stock.len(), stock + 4);
+    });
+}
+
+#[test]
+fn roe_preview_requires_confirmation_and_preserves_source_in_saved_nursery() {
+    let directory = tempfile::tempdir().unwrap();
+    let slot = directory.path().join("lines.json");
+    let mut session = LineSession::load(Some(slot.clone()), true);
+    let mut source = BreedingRoom::default();
+    let mut rng = StdRng::seed_from_u64(42);
+    let index = source.cross_with_count(3, &mut rng).unwrap();
+    source.set_nursery_owner("Marina").unwrap();
+    let bytes = source.export_roe(index, false).unwrap().encode().unwrap();
+    let original_stock = session.book.stock.len();
+
+    with_language(Language::English, || {
+        session.preview_roe(&bytes);
+        let text = labels(|ui| session.roe_controls(ui));
+        assert!(text.iter().any(|label| label.contains("Marina")), "{text:?}");
+        assert_eq!(session.book.stock.len(), original_stock);
+        assert!(!slot.exists());
+
+        session.confirm_roe();
+        session.confirm_roe();
+        let (reopened, _) = storage::load_lines(&slot).unwrap();
+        assert_eq!(reopened.stock.len(), original_stock + 3);
+        let id = (original_stock + 1) as FishId;
+        assert_eq!(reopened.roe_source(id).unwrap().owner(), "Marina");
+        let text = labels(|ui| session.inspector(ui, id, 0.));
+        assert!(text.iter().any(|label| label.contains("Marina")), "{text:?}");
+
+        session.preview_roe(&[0; 1548]);
+        session.confirm_roe();
+        assert_eq!(session.book.stock.len(), original_stock + 3);
+        let text = labels(|ui| session.roe_controls(ui));
+        assert!(text.iter().any(|label| label.contains("original El-Fish")));
+    });
+}
+
 fn labels(draw: impl FnOnce(&mut Ui)) -> Vec<String> {
+    labels_with_input(egui::RawInput::default(), draw)
+}
+
+fn labels_with_input(input: egui::RawInput, draw: impl FnOnce(&mut Ui)) -> Vec<String> {
     let ctx = egui::Context::default();
     ctx.set_fonts(crate::game_fonts());
     let mut draw = Some(draw);
-    let frame = ctx.run(egui::RawInput::default(), |ctx| {
+    let frame = ctx.run(input, |ctx| {
         egui::CentralPanel::default().show(ctx, draw.take().unwrap());
     });
     frame

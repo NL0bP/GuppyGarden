@@ -17,6 +17,7 @@ mod kinship;
 mod maternity;
 mod punnett;
 mod records;
+mod roe;
 mod selection;
 mod workflow;
 mod workbench;
@@ -78,6 +79,7 @@ pub(super) struct LineSession {
     workbench: workbench::Workbench,
     family_panels: crate::panels::Panels,
     journal_panels: crate::panels::Panels,
+    roe: roe::RoeUi,
 }
 
 impl LineSession {
@@ -112,6 +114,7 @@ impl LineSession {
         };
         let mut punnett_view = punnett::PunnettView::default();
         punnett_view.prefer_study(book.family().study);
+        let roe = roe::RoeUi::new(book.nursery_owner());
         Self {
             book,
             file,
@@ -141,6 +144,7 @@ impl LineSession {
             workbench: Default::default(),
             family_panels: Default::default(),
             journal_panels: Default::default(),
+            roe,
         }
     }
 

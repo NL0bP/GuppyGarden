@@ -84,6 +84,41 @@
     };
     applyLanguage(language);
     window.reloadGuppyPage = () => window.location.reload();
+    window.chooseGuppyRoe = (maxBytes, done) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.fsh,.fish,.roe';
+      input.hidden = true;
+      const finish = (status, bytes = new Uint8Array(0)) => {
+        if (!input.isConnected) return;
+        input.remove();
+        done(status, bytes);
+      };
+      input.addEventListener('cancel', () => finish(0), {once: true});
+      input.addEventListener('change', () => {
+        const file = input.files[0];
+        if (!file) return finish(0);
+        if (file.size > maxBytes) return finish(2);
+        file.arrayBuffer().then(buffer => finish(1, new Uint8Array(buffer)), () => finish(3));
+      }, {once: true});
+      document.body.append(input);
+      try {
+        if (typeof input.showPicker === 'function') input.showPicker();
+        else if (navigator.userActivation?.isActive !== false) input.click();
+        else finish(3);
+      } catch { finish(3); }
+    };
+    window.downloadGuppyRoe = (name, bytes) => {
+      const url = URL.createObjectURL(new Blob([bytes], {type: 'application/octet-stream'}));
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = name;
+      document.body.append(anchor);
+      try { anchor.click(); } finally {
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    };
     window.loadGuppyBackdrop = (path, done) => {
       fetch(new URL(`aquariums/${path}`, location.href), {signal: AbortSignal.timeout(10000)})
         .then(response => {

@@ -1,0 +1,104 @@
+use guppy_garden::breeding_room::{Birth, BreedingRoom, RoeError, RoeExchange};
+use rand::{SeedableRng, rngs::StdRng};
+
+#[test]
+fn old_nursery_can_set_and_persist_its_owner() {
+    let mut previous = serde_json::to_value(BreedingRoom::default()).unwrap();
+    previous.as_object_mut().unwrap().remove("nursery_owner");
+    previous.as_object_mut().unwrap().remove("roe_imports");
+    let mut room: BreedingRoom = serde_json::from_value(previous).unwrap();
+    assert!(room.valid());
+    assert_eq!(room.nursery_owner(), None);
+
+    room.set_nursery_owner("  Марина  ").unwrap();
+    assert!(room.set_nursery_owner("first\nsecond").is_err());
+    let reopened: BreedingRoom =
+        serde_json::from_slice(&serde_json::to_vec(&room).unwrap()).unwrap();
+    assert_eq!(reopened.nursery_owner(), Some("Марина"));
+    assert!(reopened.valid());
+}
+
+#[test]
+fn round_trip_transfers_the_marked_genomes_and_the_source_owner() {
+    let mut rng = StdRng::seed_from_u64(42);
+    let mut source = BreedingRoom::default();
+    let brood = source.cross_with_count(4, &mut rng).unwrap();
+    let first = source.broods[brood].first;
+    assert_eq!(
+        source.export_roe(brood, false).unwrap_err(),
+        RoeError::OwnerRequired
+    );
+    source.set_nursery_owner("Марина").unwrap();
+    assert_eq!(source.export_roe(brood, true).unwrap_err(), RoeError::Empty);
+    source.set_marked(first + 1, true);
+    source.set_marked(first + 3, true);
+    let expected = [first + 1, first + 3].map(|id| source.fish(id).unwrap().genome);
+    let packet = source.export_roe(brood, true).unwrap();
+    let packet = RoeExchange::decode(&packet.encode().unwrap()).unwrap();
+    assert_eq!(packet.owner(), "Марина");
+    assert_eq!(packet.count(), 2);
+
+    let mut recipient = BreedingRoom::default();
+    recipient.set_nursery_owner("Лев").unwrap();
+    let existing_pair = recipient.family().pair;
+    let next_id = recipient.stock.len() as u32 + 1;
+    let imported = recipient.import_roe(packet).unwrap();
+    assert_eq!(imported, next_id..next_id + 2);
+    assert_eq!(recipient.family().pair, existing_pair);
+    assert_eq!(recipient.nursery_owner(), Some("Лев"));
+    for (id, genome) in imported.zip(expected) {
+        let fish = recipient.fish(id).unwrap();
+        assert_eq!(fish.genome, genome);
+        assert_eq!(fish.sex, genome.sex());
+        assert!(fish.kept);
+        assert_eq!(fish.birth, Birth::Exchange(0));
+        assert_eq!(recipient.roe_source(id).unwrap().owner(), "Марина");
+        assert!(recipient.birth(id).is_none());
+    }
+    assert!(recipient.valid());
+
+    let mut reopened: BreedingRoom =
+        serde_json::from_slice(&serde_json::to_vec(&recipient).unwrap()).unwrap();
+    assert!(reopened.valid());
+    assert_eq!(reopened.roe_source(next_id).unwrap().owner(), "Марина");
+    reopened.select(next_id).unwrap();
+    reopened.cross_with_count(4, &mut rng).unwrap();
+    assert!(reopened.valid());
+}
+
+#[test]
+fn roe_exports_a_saved_family_name_with_a_tab_as_a_single_line() {
+    let mut room = BreedingRoom::default();
+    room.set_nursery_owner("Marina").unwrap();
+    room.branch("  Line\tA  ").unwrap();
+    let mut rng = StdRng::seed_from_u64(42);
+    let index = room.cross_with_count(3, &mut rng).unwrap();
+
+    let packet = room.export_roe(index, false).unwrap();
+    assert_eq!(packet.family(), "Line A");
+    assert_eq!(room.family().name, "Line\tA");
+}
+
+#[test]
+fn file_decoder_distinguishes_legacy_wrong_version_and_invalid_content() {
+    assert_eq!(
+        RoeExchange::decode(&[0; 1548]).unwrap_err(),
+        RoeError::LegacyElFish
+    );
+    assert_eq!(
+        RoeExchange::decode(b"GGROE 2\n{}").unwrap_err(),
+        RoeError::Version
+    );
+    assert_eq!(
+        RoeExchange::decode(b"GGROE 1\n{").unwrap_err(),
+        RoeError::InvalidFile
+    );
+    assert_eq!(
+        RoeExchange::decode(b"GGROE 1\n{\"owner\":\"A\",\"family\":\"B\",\"fry\":[]}").unwrap_err(),
+        RoeError::Empty
+    );
+    assert_eq!(
+        RoeExchange::decode(&vec![0; RoeExchange::MAX_BYTES + 1]).unwrap_err(),
+        RoeError::TooLarge
+    );
+}

@@ -156,7 +156,7 @@ impl BreedingRoom {
             };
             let index = match fish.birth {
                 Birth::Litter(index) => index,
-                Birth::Founder(_) | Birth::Designed => {
+                Birth::Founder(_) | Birth::Designed | Birth::Exchange(_) => {
                     paths.has_unrecorded_parentage = true;
                     continue;
                 }

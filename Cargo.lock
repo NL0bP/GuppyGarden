@@ -2157,17 +2157,20 @@ dependencies = [
 name = "guppy-garden"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "bevy",
  "bevy_egui",
  "directories",
  "getrandom 0.3.4",
  "image",
+ "png",
  "rand",
  "serde",
  "serde_json",
  "tempfile",
  "wasm-bindgen",
  "web-sys",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
