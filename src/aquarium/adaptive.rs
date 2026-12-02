@@ -240,6 +240,34 @@ fn request(variant: Variant, ctx: &bevy_egui::egui::Context) -> Completion {
     pending
 }
 
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub(crate) fn hold_test_variant(
+    ctx: &bevy_egui::egui::Context,
+    backdrop: Backdrop,
+    rect: Rect,
+) -> impl FnOnce() + use<> {
+    let variant = Variant::select(backdrop, rect, ctx.pixels_per_point()).unwrap();
+    let pending = Arc::new(std::sync::Mutex::new(None));
+    ctx.data_mut(|data| {
+        let key = Id::new("adaptive aquarium background");
+        let mut loads = data.get_temp::<VecDeque<Load>>(key).unwrap_or_default();
+        assert!(loads.len() < PHOTO_CACHE_CAPACITY);
+        assert!(loads.iter().all(|load| load.variant != variant));
+        loads.push_back(Load {
+            variant,
+            pending: pending.clone(),
+            photo: None,
+            failed: false,
+        });
+        data.insert_temp(key, loads);
+    });
+    let ctx = ctx.clone();
+    move || {
+        *pending.lock().unwrap() = request(variant, &ctx).lock().unwrap().take();
+        ctx.request_repaint();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

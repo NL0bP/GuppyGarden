@@ -2,10 +2,13 @@ use super::*;
 use guppy_garden::localization::{pick, text as tr};
 use storage::ScreensaverSettings;
 
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod backdrop_tests;
+
 pub(super) struct BroodAquarium {
     opened_index: usize,
     index: usize,
-    backdrop: aquarium::Backdrop,
+    backdrop: aquarium::BackdropTransition,
     routes: Vec<fish_art::BroodRoute>,
     artemia: fish_art::Artemia,
     settings_open: bool,
@@ -32,7 +35,7 @@ impl Playback {
 impl BroodAquarium {
     fn start(&mut self, book: &BreedingRoom, settings: ScreensaverSettings, time: f32) {
         if self.playback.is_none() {
-            self.backdrop = aquarium::Backdrop::FIRST;
+            self.backdrop.request(aquarium::Backdrop::FIRST);
             self.show_litter(book, 0, time);
         }
         self.settings_open = false;
@@ -43,16 +46,21 @@ impl BroodAquarium {
         let Some(playback) = &mut self.playback else {
             return;
         };
-        if time >= playback.next_background {
-            self.backdrop = self.backdrop.next();
-            playback.next_background = time + playback.settings.background_seconds as f32;
-        }
         if time >= playback.next_brood {
             playback.next_brood = time + playback.settings.brood_seconds as f32;
             if book.broods.len() > 1 {
                 let index = (self.index + 1) % book.broods.len();
                 self.show_litter(book, index, time);
             }
+        }
+    }
+
+    fn advance_background(&mut self, time: f32, prepare: impl FnOnce(aquarium::Backdrop) -> bool) {
+        let automatic_at = self.playback.as_ref().map(|playback| playback.next_background);
+        if self.backdrop.advance(time, automatic_at, prepare)
+            && let Some(playback) = &mut self.playback
+        {
+            playback.next_background = time + playback.settings.background_seconds as f32;
         }
     }
 
@@ -91,7 +99,7 @@ impl BroodAquarium {
                     &guppy_garden::localized_format!(
                         "Фон {} из {}",
                         "Background {} of {}",
-                        self.backdrop.number(),
+                        self.backdrop.current().number(),
                         aquarium::Backdrop::COUNT
                     ),
                 );
@@ -99,6 +107,7 @@ impl BroodAquarium {
                 if ui.button(tr("Остановить заставку")).clicked() {
                     self.playback = None;
                     self.settings_open = false;
+                    self.backdrop.cancel();
                 }
             }
             if ui.button(tr("Заставка")).clicked() {
@@ -206,7 +215,7 @@ impl LineSession {
         self.brood_aquarium = Some(BroodAquarium {
             opened_index: index,
             index,
-            backdrop,
+            backdrop: aquarium::BackdropTransition::new(backdrop),
             routes,
             artemia: Default::default(),
             settings_open: false,
@@ -241,7 +250,6 @@ impl LineSession {
             return;
         };
         view.advance(&self.book, t);
-        self.previous_backdrop = Some(view.backdrop);
         let index = view.index;
         let age = self.growth_views.age(index);
         let brood = &self.book.broods[index];
@@ -251,7 +259,10 @@ impl LineSession {
             return;
         }
         let painter = ui.painter_at(available);
-        let (feeding_levels, scenery) = aquarium::full_water(&painter, available, t, view.backdrop);
+        view.advance_background(t, |backdrop| aquarium::prepare_background(&painter, available, backdrop));
+        let backdrop = view.backdrop.current();
+        self.previous_backdrop = Some(backdrop);
+        let (feeding_levels, scenery) = aquarium::full_water(&painter, available, t, backdrop);
         let fish = brood.ids().map(|id| {
             let fish = self.book.fish(id).unwrap();
             (fish.sex, fish.look())
@@ -368,7 +379,7 @@ mod tests {
         let mut aquarium = BroodAquarium {
             opened_index: 2,
             index: 2,
-            backdrop: aquarium::Backdrop::choose(None, &mut rng),
+            backdrop: aquarium::BackdropTransition::new(aquarium::Backdrop::choose(None, &mut rng)),
             routes: fish_art::brood_routes(24, 100., &mut rng),
             artemia: Default::default(),
             settings_open: true,
@@ -385,9 +396,11 @@ mod tests {
             100.,
         );
         for seconds in 0..=3 * 7 * aquarium::Backdrop::COUNT {
-            aquarium.advance(&book, 100. + seconds as f32);
+            let time = 100. + seconds as f32;
+            aquarium.advance(&book, time);
+            aquarium.advance_background(time, |_| true);
             assert_eq!(
-                aquarium.backdrop.number(),
+                aquarium.backdrop.current().number(),
                 seconds / 2 % aquarium::Backdrop::COUNT + 1
             );
             assert_eq!(aquarium.index, seconds / 7 % 3);

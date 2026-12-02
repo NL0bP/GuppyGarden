@@ -1,6 +1,6 @@
 use super::{Strain, video_strains};
 use crate::{
-    aquarium::{Backdrop, full_water, prepare_background},
+    aquarium::{Backdrop, BackdropTransition, full_water, prepare_background},
     fish_art::{Artemia, BroodAge, BroodRoute, BroodSkin, brood_routes, brood_swim_at_age},
     storage::{AtlasSex, ScreensaverSettings},
 };
@@ -20,7 +20,6 @@ use catalogue::{Catalogue, fill_strain};
 const SOURCE: &str = "hsfeVR3uhVk";
 const TANK_SIZE: usize = ScreensaverSettings::DEFAULT_ATLAS_FISH_COUNT as usize;
 const CATALOGUE: usize = LINES.len();
-const BACKDROP_PRELOAD_SECONDS: f32 = 3.0;
 
 struct Entry {
     strain: Strain,
@@ -347,7 +346,7 @@ impl Page {
 
     pub(super) fn close_fullscreen(&mut self) {
         if let Some(view) = &self.fullscreen {
-            self.previous_backdrop = Some(view.backdrop);
+            self.previous_backdrop = Some(view.backdrop.current());
         }
         self.fullscreen = None;
     }
@@ -371,7 +370,7 @@ impl Page {
             return (false, false);
         };
         let result = view.show(ui, book, settings, time, history);
-        self.previous_backdrop = Some(view.backdrop);
+        self.previous_backdrop = Some(view.backdrop.current());
         if result.0 {
             self.fullscreen = None;
         }
@@ -403,8 +402,7 @@ struct MoscowAquarium {
     fish: Vec<(Sex, Appearance)>,
     atlas_sex: AtlasSex,
     atlas_mixed: bool,
-    backdrop: Backdrop,
-    pending_backdrop: Option<(Backdrop, f32)>,
+    backdrop: BackdropTransition,
     routes: Vec<BroodRoute>,
     artemia: Artemia,
     editing_settings: bool,
@@ -423,8 +421,7 @@ impl MoscowAquarium {
             fish: Vec::with_capacity(TANK_SIZE),
             atlas_sex: AtlasSex::Both,
             atlas_mixed: false,
-            backdrop,
-            pending_backdrop: None,
+            backdrop: BackdropTransition::new(backdrop),
             routes: Vec::new(),
             artemia: Artemia::default(),
             editing_settings: false,
@@ -489,11 +486,6 @@ impl MoscowAquarium {
         let Some(playback) = &mut self.playback else {
             return;
         };
-        if self.pending_backdrop.is_none()
-            && time + BACKDROP_PRELOAD_SECONDS >= playback.next_background
-        {
-            self.pending_backdrop = Some((self.backdrop.next(), playback.next_background));
-        }
         if time >= playback.next_group {
             playback.next_group = time + playback.settings.brood_seconds as f32;
             self.show_fish(book, CATALOGUE, (self.group + 1) % self.group_count(), time);
@@ -519,17 +511,13 @@ impl MoscowAquarium {
             return (false, false);
         }
         let painter = ui.painter_at(available);
-        if let Some((backdrop, switch_at)) = self.pending_backdrop {
-            let ready = prepare_background(&painter, available, backdrop);
-            if ready && time >= switch_at {
-                self.backdrop = backdrop;
-                self.pending_backdrop = None;
-                if let Some(playback) = &mut self.playback {
-                    playback.next_background = time + playback.settings.background_seconds as f32;
-                }
-            }
+        let automatic_at = self.playback.as_ref().map(|playback| playback.next_background);
+        if self.backdrop.advance(time, automatic_at, |backdrop| prepare_background(&painter, available, backdrop))
+            && let Some(playback) = &mut self.playback
+        {
+            playback.next_background = time + playback.settings.background_seconds as f32;
         }
-        let (levels, scenery) = full_water(&painter, available, time, self.backdrop);
+        let (levels, scenery) = full_water(&painter, available, time, self.backdrop.current());
         // Keep the different textures of mixed tanks and saved broods in the cache.
         let brood = self.catalogue.first_brood_group().is_some_and(|first| self.group >= first);
         let skin = if self.index == CATALOGUE && (self.atlas_mixed || brood) {
@@ -603,24 +591,18 @@ impl MoscowAquarium {
                 crate::small(ui, &guppy_garden::localized_format!(
                     "Фон {} из {}",
                     "Background {} of {}",
-                    self.backdrop.number(),
+                    self.backdrop.current().number(),
                     Backdrop::COUNT
                 ));
                 if ui.button(tr("Остановить заставку")).clicked() {
                     self.playback = None;
-                    self.pending_backdrop = None;
+                    self.backdrop.cancel();
                 }
             }
             close
         });
-        let mut selected_backdrop = self
-            .pending_backdrop
-            .map_or(self.backdrop, |(backdrop, _)| backdrop);
-        if selected_backdrop.picker(ui) {
-            self.pending_backdrop = Some((selected_backdrop, time));
-            if let Some(playback) = &mut self.playback {
-                playback.next_background = time + playback.settings.background_seconds as f32;
-            }
+        if self.backdrop.picker(ui) && let Some(playback) = &mut self.playback {
+            playback.next_background = time + playback.settings.background_seconds as f32;
         }
         let mut index = self.index;
         let mut group = self.group;

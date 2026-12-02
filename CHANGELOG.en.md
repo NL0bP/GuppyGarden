@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 94
+
+- The fullscreen brood aquarium keeps the current background visible until the next image at the required resolution is ready. This applies to manual and automatic changes.
+
 ## Build 93
 
 - The fullscreen Atlas aquarium shows the screensaver settings in the top panel as soon as it opens.

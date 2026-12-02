@@ -9,6 +9,8 @@ mod adaptive;
 mod generated_motion;
 mod plant_motion;
 mod shelters;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub(crate) use adaptive::hold_test_variant;
 use plant_motion::{Patch, patch};
 pub(super) use shelters::Scenery;
 
@@ -385,6 +387,61 @@ impl Backdrop {
     }
 }
 
+pub(super) struct BackdropTransition {
+    current: Backdrop,
+    requested: Option<Backdrop>,
+}
+
+impl BackdropTransition {
+    pub(super) fn new(current: Backdrop) -> Self {
+        Self { current, requested: None }
+    }
+
+    pub(super) fn current(&self) -> Backdrop {
+        self.current
+    }
+
+    pub(super) fn request(&mut self, backdrop: Backdrop) {
+        self.requested = (backdrop != self.current).then_some(backdrop);
+    }
+
+    pub(super) fn cancel(&mut self) {
+        self.requested = None;
+    }
+
+    pub(super) fn picker(&mut self, ui: &mut bevy_egui::egui::Ui) -> bool {
+        let mut selected = self.requested.unwrap_or(self.current);
+        if !selected.picker(ui) {
+            return false;
+        }
+        self.request(selected);
+        true
+    }
+
+    pub(super) fn advance(
+        &mut self,
+        time: f32,
+        automatic_at: Option<f32>,
+        prepare: impl FnOnce(Backdrop) -> bool,
+    ) -> bool {
+        const PRELOAD_SECONDS: f32 = 3.0;
+        let target = self.requested.map(|backdrop| (backdrop, time)).or_else(|| {
+            automatic_at
+                .filter(|&switch_at| time + PRELOAD_SECONDS >= switch_at)
+                .map(|switch_at| (self.current.next(), switch_at))
+        });
+        let Some((backdrop, switch_at)) = target else {
+            return false;
+        };
+        if !prepare(backdrop) || time < switch_at {
+            return false;
+        }
+        self.current = backdrop;
+        self.requested = None;
+        true
+    }
+}
+
 pub fn full_water(painter: &Painter, rect: Rect, time: f32, backdrop: Backdrop) -> (FeedingLevels, Scenery) {
     let variant = adaptive::Variant::select(backdrop, rect, painter.ctx().pixels_per_point());
     let (scenery, photo) = match variant.and_then(|variant| {
@@ -470,6 +527,24 @@ fn particles(painter: &Painter, rect: Rect, time: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_preloaded_backdrop_respects_a_new_automatic_deadline() {
+        let mut transition = BackdropTransition::new(Backdrop::FIRST);
+        let next = Backdrop::FIRST.next();
+        let mut prepared = None;
+        assert!(!transition.advance(7., Some(10.), |backdrop| {
+            prepared = Some(backdrop);
+            true
+        }));
+        assert_eq!(prepared, Some(next));
+
+        assert!(!transition.advance(10., Some(20.), |_| true));
+        assert_eq!(transition.current(), Backdrop::FIRST);
+        assert!(transition.advance(20., Some(20.), |backdrop| backdrop == next));
+        assert_eq!(transition.current(), next);
+    }
+
     #[test]
     fn screensavers_include_all_thirty_seven_scenes() {
         let mut scene = Backdrop::FIRST;
