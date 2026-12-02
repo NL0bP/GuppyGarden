@@ -29,9 +29,9 @@ pub(super) const ATLAS_WIDTH: f32 = 1.5;
 // The dorsal membrane has its own strip below the body, so changing its base
 // length does not stretch the scales, eye or caudal attachment underneath.
 pub(super) const ATLAS_HEIGHT: f32 = 1.5;
-// Room for a full 120-fish brood at thumbnail resolution.
+// Room for 120 distinct compact skins at the larger male texture dimensions.
 const MAX_SKINS: usize = 128;
-const MAX_TEXELS: usize = 6 * 1024 * 1024;
+const MAX_TEXELS: usize = 9 * 1024 * 1024;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Pigment {

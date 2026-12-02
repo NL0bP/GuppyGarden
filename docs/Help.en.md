@@ -437,7 +437,7 @@ In **WGCV-2024 · results**, choose **Open results and clips**. The page lists t
 
 In **Moscow Guppies · 2023**, the tank shows 24 guppies of the selected strain. It starts with Berlin guppies. Choose one of the 17 strains under **Strain from the video** in the **Variants** panel to change the fish in the tank and see the female and male portraits. Click the water to feed the fish brine shrimp. The video link opens a close-up of the selected strain. **Use female** and **Use male** add the chosen fish to your pair and open Breeding. The menu follows the breeder’s title cards, so HB White appears in the collection as Half Black White (Canada).
 
-**Fullscreen aquarium** opens the entire catalogue. It cycles through every built-in strain, with 24 fish of one strain per tank, then shows every fish from saved broods. Large broods span multiple tanks of up to 24 fish. Choose **Go to my broods** to jump to them.
+**Fullscreen aquarium** opens the entire catalogue. It cycles through every built-in strain, one per tank, then shows every fish from saved broods. **Fish in the aquarium** in the screensaver settings sets the group size from 1 to 120. The default is 24. Large broods span multiple tanks at the selected size. Choose **Go to my broods** to jump to them. To save the new count, start the screensaver or choose **Apply settings**.
 
 Use the top panel to choose a strain or brood. To change fish automatically, choose **Screensaver**, then **Start screensaver**. Select **Males only** or **Females only** to show one sex. Clear the selected checkbox to see both. **Random mix** combines fish from the Atlas and saved broods. Select **Another mix** to refresh the selection manually. Reopen the aquarium after a new cross to refresh the list of broods.
 

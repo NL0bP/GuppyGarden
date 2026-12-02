@@ -146,6 +146,7 @@ pub struct ScreensaverSettings {
     pub compressor_sound: bool,
     pub atlas_sex: AtlasSex,
     pub atlas_mixed: bool,
+    pub atlas_fish_count: u32,
 }
 
 impl Default for ScreensaverSettings {
@@ -156,12 +157,15 @@ impl Default for ScreensaverSettings {
             compressor_sound: true,
             atlas_sex: AtlasSex::Both,
             atlas_mixed: false,
+            atlas_fish_count: Self::DEFAULT_ATLAS_FISH_COUNT,
         }
     }
 }
 
 impl ScreensaverSettings {
     pub const SECONDS: std::ops::RangeInclusive<u32> = 1..=3600;
+    pub const DEFAULT_ATLAS_FISH_COUNT: u32 = 24;
+    pub const ATLAS_FISH_COUNT: std::ops::RangeInclusive<u32> = 1..=120;
 
     pub fn normalized(self) -> Self {
         let min = *Self::SECONDS.start();
@@ -169,6 +173,9 @@ impl ScreensaverSettings {
         Self {
             background_seconds: self.background_seconds.clamp(min, max),
             brood_seconds: self.brood_seconds.clamp(min, max),
+            atlas_fish_count: self
+                .atlas_fish_count
+                .clamp(*Self::ATLAS_FISH_COUNT.start(), *Self::ATLAS_FISH_COUNT.end()),
             ..self
         }
     }
@@ -228,6 +235,7 @@ mod tests {
         fs::write(&path, serde_json::to_vec(&v1).unwrap()).unwrap();
         let (loaded, actual) = load_lines(&path).unwrap();
         assert_eq!(actual, ScreensaverSettings::default());
+        assert_eq!(actual.atlas_fish_count, 24);
         let custom = ScreensaverSettings {
             background_seconds: 14,
             brood_seconds: 73,
@@ -257,20 +265,51 @@ mod tests {
 
         let (room, settings) = load_lines(&path).unwrap();
         save_lines(&path, &room, settings).unwrap();
-        let defaults: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let defaults: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         assert_eq!(defaults["screensaver"]["atlas_sex"], "Both");
         assert_eq!(defaults["screensaver"]["atlas_mixed"], false);
+        assert_eq!(defaults["screensaver"]["atlas_fish_count"], 24);
         assert_eq!(defaults["screensaver"]["background_seconds"], 19);
         assert_eq!(defaults["screensaver"]["brood_seconds"], 49);
         assert_eq!(defaults["screensaver"]["compressor_sound"], false);
 
         save["screensaver"]["atlas_sex"] = serde_json::json!("Females");
         save["screensaver"]["atlas_mixed"] = serde_json::json!(true);
+        save["screensaver"]["atlas_fish_count"] = serde_json::json!(87);
         fs::write(&path, serde_json::to_vec(&save).unwrap()).unwrap();
         let (room, settings) = load_lines(&path).unwrap();
+        assert_eq!(settings.atlas_fish_count, 87);
         save_lines(&path, &room, settings).unwrap();
-        let persisted: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let persisted: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         assert_eq!(persisted["screensaver"], save["screensaver"]);
+    }
+
+    #[test]
+    fn atlas_fish_count_is_clamped_when_loading_and_saving() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lines.json");
+        let room = BreedingRoom::default();
+        for (requested, expected) in [(0, 1), (1, 1), (120, 120), (u32::MAX, 120)] {
+            let save = serde_json::json!({
+                "version": 2,
+                "room": &room,
+                "screensaver": { "atlas_fish_count": requested },
+            });
+            fs::write(&path, serde_json::to_vec(&save).unwrap()).unwrap();
+            let (_, loaded) = load_lines(&path).unwrap();
+            assert_eq!(loaded.atlas_fish_count, expected);
+
+            let settings = ScreensaverSettings {
+                atlas_fish_count: requested,
+                ..Default::default()
+            };
+            save_lines(&path, &room, settings).unwrap();
+            let saved: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            assert_eq!(saved["screensaver"]["atlas_fish_count"], expected);
+        }
     }
 
     #[test]

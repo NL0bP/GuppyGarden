@@ -21,6 +21,7 @@ struct BroodPage {
 
 pub(super) struct Catalogue {
     filter: AtlasSex,
+    fish_count: usize,
     nursery: Vec<FishId>,
     pages: Vec<BroodPage>,
 }
@@ -29,6 +30,7 @@ impl Catalogue {
     pub(super) fn new(book: &BreedingRoom) -> Self {
         let mut catalogue = Self {
             filter: AtlasSex::Both,
+            fish_count: TANK_SIZE,
             nursery: Vec::new(),
             pages: Vec::new(),
         };
@@ -38,6 +40,10 @@ impl Catalogue {
 
     pub(super) fn len(&self) -> usize {
         Strain::ALL.len() + self.pages.len()
+    }
+
+    pub(super) fn fish_count(&self) -> usize {
+        self.fish_count
     }
 
     pub(super) fn first_brood_group(&self) -> Option<usize> {
@@ -66,26 +72,28 @@ impl Catalogue {
         }
     }
 
-    pub(super) fn set_filter(
+    pub(super) fn set_population(
         &mut self,
         book: &BreedingRoom,
         filter: AtlasSex,
+        count: usize,
         current_group: usize,
     ) -> usize {
         let current_group = current_group.min(self.len() - 1);
-        if filter == self.filter {
+        if filter == self.filter && count == self.fish_count {
             return current_group;
         }
 
         let first = Strain::ALL.len();
         let previous = (current_group >= first).then(|| {
             let page = &self.pages[current_group - first];
-            (page.brood, page.page_index)
+            (page.brood, page.page_index * self.fish_count)
         });
         self.filter = filter;
+        self.fish_count = count;
         self.index_broods(book);
 
-        let Some((brood, page_index)) = previous else {
+        let Some((brood, fish_offset)) = previous else {
             return current_group;
         };
         let next = self.pages.partition_point(|page| page.brood < brood);
@@ -93,6 +101,7 @@ impl Catalogue {
             return self.len() - 1;
         };
         if page.brood == brood {
+            let page_index = fish_offset / self.fish_count;
             return first + next + page_index.min(page.page_count - 1);
         }
         if next > 0 && brood - self.pages[next - 1].brood < page.brood - brood {
@@ -117,13 +126,13 @@ impl Catalogue {
                     .is_some_and(|fish| only_sex.is_none_or(|sex| sex == fish.sex))
             }));
             let end = self.nursery.len();
-            let page_count = (end - start).div_ceil(TANK_SIZE);
-            for (page_index, start) in (start..end).step_by(TANK_SIZE).enumerate() {
+            let page_count = (end - start).div_ceil(self.fish_count);
+            for (page_index, start) in (start..end).step_by(self.fish_count).enumerate() {
                 self.pages.push(BroodPage {
                     brood,
                     page_index,
                     page_count,
-                    fish: start..(start + TANK_SIZE).min(end),
+                    fish: start..(start + self.fish_count).min(end),
                 });
             }
         }
@@ -139,7 +148,7 @@ impl Catalogue {
     ) {
         if !mixed {
             if let Some(&strain) = Strain::ALL.get(group) {
-                fill_strain(strain, self.filter, fish);
+                fill_strain(strain, self.filter, self.fish_count, fish);
             } else {
                 let page = &self.pages[group - Strain::ALL.len()];
                 fish.clear();
@@ -152,8 +161,12 @@ impl Catalogue {
             return;
         }
 
-        let nursery_count = self.nursery.len().min(TANK_SIZE / 2);
-        let strain_count = TANK_SIZE - nursery_count;
+        let nursery_count = if self.fish_count == 1 {
+            usize::from(!self.nursery.is_empty() && rng.random_bool(0.5))
+        } else {
+            self.nursery.len().min(self.fish_count / 2)
+        };
+        let strain_count = self.fish_count - nursery_count;
         let strains = Strain::ALL;
         fish.clear();
         fish.extend(
@@ -177,10 +190,15 @@ impl Catalogue {
     }
 }
 
-pub(super) fn fill_strain(strain: Strain, filter: AtlasSex, fish: &mut Vec<(Sex, Appearance)>) {
+pub(super) fn fill_strain(
+    strain: Strain,
+    filter: AtlasSex,
+    count: usize,
+    fish: &mut Vec<(Sex, Appearance)>,
+) {
     fish.clear();
     let mut looks = [None; 2];
-    fish.extend((0..TANK_SIZE).map(|position| {
+    fish.extend((0..count).map(|position| {
         let sex = display_sex(filter, position);
         let look =
             looks[sex.slot()].get_or_insert_with(|| Genome::founder(strain, sex).appearance(sex));
@@ -207,6 +225,7 @@ mod tests {
         let catalogue = Catalogue::new(&book);
         let mut rng = SmallRng::seed_from_u64(2023);
         let mut fish = Vec::new();
+        assert_eq!(catalogue.fish_count(), 24);
         assert_eq!(catalogue.len(), Strain::ALL.len());
         assert_eq!(catalogue.first_brood_group(), None);
 
@@ -222,6 +241,84 @@ mod tests {
     }
 
     #[test]
+    fn single_and_mixed_tanks_fill_at_both_population_limits() {
+        let book = BreedingRoom::default();
+        let mut catalogue = Catalogue::new(&book);
+        let mut rng = SmallRng::seed_from_u64(2023);
+        let mut fish = Vec::new();
+        for count in [1, 120] {
+            assert_eq!(
+                catalogue.set_population(&book, AtlasSex::Females, count, 0),
+                0
+            );
+            assert_eq!(catalogue.fish_count(), count);
+            for mixed in [false, true] {
+                catalogue.fill(&book, 0, mixed, &mut rng, &mut fish);
+                assert_eq!(fish.len(), count);
+                assert!(fish.iter().all(|(sex, _)| *sex == Sex::Dam));
+            }
+        }
+    }
+
+    #[test]
+    fn a_single_random_fish_can_come_from_saved_broods() {
+        let mut book = BreedingRoom::default();
+        let mut rng = SmallRng::seed_from_u64(2023);
+        let brood = book.cross_with_count(1, &mut rng).unwrap();
+        let saved = book.fish(book.broods[brood].first).unwrap();
+        let saved_look = saved.look();
+        assert!(Strain::ALL.iter().all(|&strain| {
+            Genome::founder(strain, saved.sex).appearance(saved.sex) != saved_look
+        }));
+
+        let mut catalogue = Catalogue::new(&book);
+        catalogue.set_population(&book, AtlasSex::Both, 1, 0);
+        let mut fish = Vec::new();
+        let mut from_nursery = 0;
+        for _ in 0..32 {
+            catalogue.fill(&book, 0, true, &mut rng, &mut fish);
+            assert_eq!(fish.len(), 1);
+            from_nursery += usize::from(fish[0] == (saved.sex, saved_look));
+        }
+        assert!((1..32).contains(&from_nursery));
+    }
+
+    #[test]
+    fn repaging_keeps_the_saved_brood_and_preserves_every_fish() {
+        let mut book = BreedingRoom::default();
+        let mut rng = SmallRng::seed_from_u64(2023);
+        book.cross_with_count(3, &mut rng).unwrap();
+        let brood = book.cross_with_count(120, &mut rng).unwrap();
+        book.cross_with_count(5, &mut rng).unwrap();
+
+        let mut catalogue = Catalogue::new(&book);
+        let start = catalogue.first_brood_group().unwrap();
+        let one_fish_group = catalogue.set_population(&book, AtlasSex::Both, 1, start + 3);
+        assert_eq!(one_fish_group, start + 3 + 48);
+
+        let mut fish = Vec::new();
+        let mut split = Vec::new();
+        for group in start + 3..start + 123 {
+            catalogue.fill(&book, group, false, &mut rng, &mut fish);
+            assert_eq!(fish.len(), 1);
+            split.extend_from_slice(&fish);
+        }
+        let full_group = catalogue.set_population(&book, AtlasSex::Both, 120, one_fish_group);
+        assert_eq!(full_group, start + 1);
+        assert_eq!(catalogue.len(), start + 3);
+        catalogue.fill(&book, full_group, false, &mut rng, &mut fish);
+        let expected: Vec<_> = book.broods[brood]
+            .ids()
+            .map(|id| {
+                let fish = book.fish(id).unwrap();
+                (fish.sex, fish.look())
+            })
+            .collect();
+        assert_eq!(split, expected);
+        assert_eq!(fish, expected);
+    }
+
+    #[test]
     fn sex_filters_fill_single_and_random_tanks() {
         let mut book = BreedingRoom::default();
         let mut rng = SmallRng::seed_from_u64(2023);
@@ -229,7 +326,7 @@ mod tests {
         let mut catalogue = Catalogue::new(&book);
         let mut fish = Vec::new();
         for (filter, expected) in [(AtlasSex::Males, Sex::Sire), (AtlasSex::Females, Sex::Dam)] {
-            assert_eq!(catalogue.set_filter(&book, filter, 0), 0);
+            assert_eq!(catalogue.set_population(&book, filter, TANK_SIZE, 0), 0);
             for mixed in [false, true] {
                 catalogue.fill(&book, 0, mixed, &mut rng, &mut fish);
                 assert_eq!(fish.len(), 24);
@@ -324,13 +421,16 @@ mod tests {
         let mut catalogue = Catalogue::new(&book);
         let start = catalogue.first_brood_group().unwrap();
         let last_page = start + expected.len().div_ceil(TANK_SIZE) - 1;
-        let remapped = catalogue.set_filter(&book, filter, start + 2);
+        let remapped = catalogue.set_population(&book, filter, TANK_SIZE, start + 2);
         assert_eq!(remapped, last_page);
         assert_eq!(catalogue.len(), last_page + 1);
         assert_eq!(catalogue.nursery, expected);
 
-        catalogue.set_filter(&book, AtlasSex::Both, remapped);
-        assert_eq!(catalogue.set_filter(&book, filter, start + 3), last_page);
+        catalogue.set_population(&book, AtlasSex::Both, TANK_SIZE, remapped);
+        assert_eq!(
+            catalogue.set_population(&book, filter, TANK_SIZE, start + 3),
+            last_page
+        );
     }
 
     #[test]

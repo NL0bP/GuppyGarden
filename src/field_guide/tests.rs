@@ -61,6 +61,10 @@ fn has_text(output: &FullOutput, part: &str) -> bool {
 }
 
 fn aquarium_textures(ctx: &egui::Context, output: &FullOutput) -> std::collections::BTreeSet<egui::TextureId> {
+    aquarium_mesh_textures(ctx, output)
+}
+
+fn aquarium_mesh_textures<T: FromIterator<egui::TextureId>>(ctx: &egui::Context, output: &FullOutput) -> T {
     let manager = ctx.tex_manager();
     let textures = manager.read();
     output
@@ -200,6 +204,42 @@ fn fullscreen_atlas_can_jump_between_saved_broods_and_builtin_strains() {
     let atlas = frame(&ctx, Vec::new(), &mut draw);
     assert!(has_text(&atlas, Strain::MoscowBlue.label()));
     assert_eq!(aquarium_textures(&ctx, &atlas).len(), 2);
+}
+
+#[test]
+fn fullscreen_atlas_can_set_the_fish_count_to_120() {
+    let ctx = egui::Context::default();
+    let book = guppy_garden::breeding_room::BreedingRoom::default();
+    let mut page = GuidePage {
+        topic: Topic::MoscowCollection,
+        panels: crate::panels::Panels::expanded_for_tests(),
+        ..Default::default()
+    };
+    click(&ctx, "Во весь экран", |ui| {
+        show(ui, &mut page, &book);
+    });
+    let index = page.take_moscow_aquarium_request().unwrap();
+    page.open_moscow_aquarium(index, &book, 0.);
+    let mut settings = crate::storage::ScreensaverSettings::default();
+    let mut history = crate::navigation::History::default();
+    let mut draw = |ui: &mut egui::Ui| {
+        page.show_moscow_aquarium(ui, &book, &mut settings, 0., &mut history);
+    };
+    let count = |output: &FullOutput| aquarium_mesh_textures::<Vec<_>>(&ctx, output).len();
+    assert_eq!(count(&frame(&ctx, Vec::new(), &mut draw)), 24);
+
+    click(&ctx, "Заставка", &mut draw);
+    assert!(has_text(&frame(&ctx, Vec::new(), &mut draw), "Рыб в аквариуме"));
+    click(&ctx, "24", &mut draw);
+    frame(&ctx, vec![Event::Text("120".into())], &mut draw);
+    frame(&ctx, vec![Event::Key {
+        key: egui::Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Default::default(),
+    }], &mut draw);
+    assert_eq!(count(&frame(&ctx, Vec::new(), &mut draw)), 120);
 }
 
 #[test]

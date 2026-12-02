@@ -18,7 +18,7 @@ mod catalogue;
 use catalogue::{Catalogue, fill_strain};
 
 const SOURCE: &str = "hsfeVR3uhVk";
-const TANK_SIZE: usize = 24;
+const TANK_SIZE: usize = ScreensaverSettings::DEFAULT_ATLAS_FISH_COUNT as usize;
 const CATALOGUE: usize = LINES.len();
 const BACKDROP_PRELOAD_SECONDS: f32 = 3.0;
 
@@ -446,7 +446,7 @@ impl MoscowAquarium {
         if index == CATALOGUE {
             self.catalogue.fill(book, group, self.atlas_mixed, &mut rng, &mut self.fish);
         } else {
-            fill_strain(LINES[index].strain, self.atlas_sex, &mut self.fish);
+            fill_strain(LINES[index].strain, self.atlas_sex, self.catalogue.fish_count(), &mut self.fish);
         }
         self.routes = brood_routes(self.fish.len(), time, &mut rng);
         for (i, route) in self.routes.iter_mut().enumerate() {
@@ -469,12 +469,14 @@ impl MoscowAquarium {
     }
 
     fn update_population(&mut self, book: &BreedingRoom, settings: ScreensaverSettings, time: f32) {
-        if self.atlas_sex == settings.atlas_sex && self.atlas_mixed == settings.atlas_mixed {
+        let count = settings.normalized().atlas_fish_count as usize;
+        let population_changed = self.atlas_sex != settings.atlas_sex || self.catalogue.fish_count() != count;
+        if !population_changed && self.atlas_mixed == settings.atlas_mixed {
             return;
         }
         let enable_mix = settings.atlas_mixed && !self.atlas_mixed;
-        if self.atlas_sex != settings.atlas_sex {
-            self.group = self.catalogue.set_filter(book, settings.atlas_sex, self.group);
+        if population_changed {
+            self.group = self.catalogue.set_population(book, settings.atlas_sex, count, self.group);
         }
         self.atlas_sex = settings.atlas_sex;
         self.atlas_mixed = settings.atlas_mixed;
@@ -682,7 +684,14 @@ impl MoscowAquarium {
                     settings.atlas_sex = if females { AtlasSex::Females } else { AtlasSex::Both };
                 }
                 let mix_changed = ui.checkbox(&mut settings.atlas_mixed, pick("Случайный набор", "Random mix")).changed();
-                if old_sex != settings.atlas_sex || mix_changed {
+                let count_label = ui.label(pick("Рыб в аквариуме", "Fish in the aquarium"));
+                let count_changed = ui.add(
+                    egui::DragValue::new(&mut settings.atlas_fish_count)
+                        .range(ScreensaverSettings::ATLAS_FISH_COUNT)
+                        .speed(1.)
+                        .update_while_editing(false),
+                ).labelled_by(count_label.id).changed();
+                if old_sex != settings.atlas_sex || mix_changed || count_changed {
                     self.update_population(book, *settings, time);
                     ui.ctx().request_repaint();
                 }
@@ -756,11 +765,17 @@ mod tests {
     }
 
     #[test]
-    fn a_mixed_tank_keeps_its_skins_cached_at_high_pixel_density() {
+    fn a_120_fish_mixed_tank_keeps_its_skins_cached_at_high_pixel_density() {
         let book = BreedingRoom::default();
         let mut view = MoscowAquarium::new(CATALOGUE, &book, Backdrop::FIRST, 0.);
-        let mut settings = ScreensaverSettings { atlas_mixed: true, ..Default::default() };
+        let mut settings = ScreensaverSettings {
+            atlas_mixed: true,
+            atlas_sex: AtlasSex::Males,
+            atlas_fish_count: 120,
+            ..Default::default()
+        };
         view.start(&book, settings, 0.);
+        assert_eq!(view.fish.len(), 120);
         let sex = Sex::Sire;
         let look = Genome::founder(Strain::BerlinHalfBlackRed, sex).appearance(sex);
         for (i, fish) in view.fish.iter_mut().enumerate() {

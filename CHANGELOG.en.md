@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 92
+
+- **Fish in the aquarium** in the Atlas screensaver settings sets the group size from 1 to 120. The default is 24.
+
 ## Build 91
 
 - The fullscreen Atlas aquarium cycles through every built-in strain, with 24 fish per tank, then shows every fish from saved broods. Screensaver settings offer males only, females only, and a random mix from the Atlas and nursery.
