@@ -35,6 +35,49 @@ fn expanded_text(language: Language, mut draw: impl FnMut(&mut Ui)) -> String {
 }
 
 #[test]
+fn inspector_places_fsh_export_after_the_side_view_control() {
+    let mut session = LineSession::load(None, false);
+    let brood = session
+        .book
+        .cross_with_count(2, &mut StdRng::seed_from_u64(42))
+        .unwrap();
+    let id = session.book.broods[brood].first;
+    let ctx = egui::Context::default();
+    ctx.set_fonts(crate::game_fonts());
+
+    with_language(Language::Russian, || {
+        let output = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1000., 800.),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| session.inspector(ui, id, 0.));
+            },
+        );
+        let position = |label| {
+            output
+                .shapes
+                .iter()
+                .find_map(|item| match &item.shape {
+                    egui::Shape::Text(text) if text.galley.text() == label => Some(text.pos),
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("expected control {label}"))
+        };
+        let side_view = position("Вид сбоку");
+        let export = position("Экспорт рыбы (.fsh)");
+        assert!(
+            export.x > side_view.x && (export.y - side_view.y).abs() <= 1.,
+            "{export:?} vs {side_view:?}"
+        );
+    });
+}
+
+#[test]
 fn the_founder_and_editor_menu_lists_video_strains_first_in_both_languages() {
     for (language, section, old, first, last) in [
         (

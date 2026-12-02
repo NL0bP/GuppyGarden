@@ -28,7 +28,6 @@ impl RoeUi {
 
 impl LineSession {
     pub(super) fn roe_controls(&mut self, ui: &mut Ui) {
-        self.roe_owner(ui);
         self.roe_file_picker(ui);
         self.fish_file_preview(ui);
         let mut received = self.book.fsh_imports().rev().peekable();
@@ -153,7 +152,7 @@ impl LineSession {
 
     fn roe_owner(&mut self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
-            let label = ui.label(pick("Имя владельца питомника", "Nursery owner's name"));
+            let label = ui.label(pick("Имя отправителя", "Sender name"));
             let field = ui
                 .add(
                     egui::TextEdit::singleline(&mut self.roe.owner)
@@ -288,23 +287,25 @@ impl LineSession {
         egui::Popup::menu(&button)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
-                if self.book.nursery_owner().is_none() {
-                    small(
-                        ui,
-                        pick(
-                            "Укажите имя, которое увидит получатель.",
-                            "Enter the name the recipient will see.",
-                        ),
-                    );
-                    self.roe_owner(ui);
+                self.roe_owner(ui);
+                let Some(owner) = self.book.nursery_owner() else {
                     return;
-                }
-                let marked_only = if ui.button(pick("Весь выводок", "Entire brood")).clicked()
+                };
+                let saved_name = owner == self.roe.owner;
+                let marked_only = if ui
+                    .add_enabled(
+                        saved_name,
+                        egui::Button::new(pick("Весь выводок", "Entire brood")),
+                    )
+                    .clicked()
                 {
                     false
                 } else if marked != 0
                     && ui
-                        .button(pick("Только отмеченные", "Marked fry only"))
+                        .add_enabled(
+                            saved_name,
+                            egui::Button::new(pick("Только отмеченные", "Marked fry only")),
+                        )
                         .clicked()
                 {
                     true

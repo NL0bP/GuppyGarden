@@ -2,6 +2,11 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 84
+
+- The fish inspector shows **Export fish (.fsh)** immediately after **Side view**, above the fish image.
+- The `.roe` export dialog has a **Sender name** field. On import, the app reads the sender name from the file.
+
 ## Build 83
 
 - **Fish and roe exchange** opens individual guppies from `.fsh` files and broods from `.roe` files. Brood files preserve the nursery owner's name and the source family. Imported guppies open in inspection and remain available in the received fish list.

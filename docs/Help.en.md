@@ -363,9 +363,9 @@ Cancel closes the confirmation and returns to your nursery. In the browser, the 
 <!-- help:atlas -->
 ### Fish and roe exchange
 
-Open **Families → Family actions → Fish and roe exchange** and save the nursery owner's name or nickname. In a brood card, choose **Export roe (.roe)** and save the entire brood or just the marked fry. The recipient will see your name and the source family.
+In a brood card, open **Export roe (.roe)**, save your name or nickname under **Sender name**, and save the entire brood or just the marked fry. The recipient will see your name and the source family from the file.
 
-To share one guppy, open its inspection and choose **Export fish (.fsh)**. The file carries its name and genome. Any snapshot received with that fish is included when you export it again.
+In the inspection view, choose **Export fish (.fsh)** beside **Side view**. The file carries the guppy's name and genome. Any snapshot received with that fish is included when you export it again.
 
 Under **Fish and roe exchange**, choose **Open file (.fsh, .roe)**, check the preview and select **Add to nursery**. On desktop you can also drop a file onto the window while the section is open. An individual guppy opens in inspection and remains available under **Received guppies**. Open a fry from **Received roe** to inspect it or select it for breeding. The parents and generations of received fry are unknown.
 

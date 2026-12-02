@@ -255,7 +255,6 @@ impl LineSession {
                 None => small(ui, tr("Поколение неизвестно")),
             }
         });
-        self.fsh_export(ui, id);
         self.fsh_picture(ui, id);
         if let Some(brood) = self.book.birth(id).cloned() {
             ui.label(RichText::new(tr("Родители")).strong());
@@ -320,6 +319,7 @@ impl LineSession {
             if ui.button(pick("Вид сбоку", "Side view")).clicked() {
                 angle = Default::default();
             }
+            self.fsh_export(ui, id);
         });
         let w = ui.available_width();
         let (rect, response) = ui.allocate_exact_size(

@@ -36,6 +36,10 @@ fn roe_export_allows_entering_the_first_owner_name() {
         frame(&mut session, vec![egui::Event::Text("Marina".into())]);
         click(&mut session, "Save name");
         assert_eq!(session.book.nursery_owner(), Some("Marina"));
+        let output = frame(&mut session, Vec::new());
+        assert!(output.shapes.iter().any(|item| {
+            matches!(&item.shape, egui::Shape::Text(text) if text.galley.text() == "Sender name")
+        }));
     });
 }
 
@@ -189,6 +193,10 @@ fn roe_preview_requires_confirmation_and_preserves_source_in_saved_nursery() {
         session.preview_roe(&bytes);
         let text = labels(|ui| session.roe_controls(ui));
         assert!(text.iter().any(|label| label.contains("Marina")), "{text:?}");
+        assert!(!text.iter().any(|label| matches!(
+            label.as_str(), "Nursery owner's name" | "Sender name" | "Name or nickname"
+        )), "{text:?}");
+        assert_eq!(session.book.nursery_owner(), None);
         assert_eq!(session.book.stock.len(), original_stock);
         assert!(!slot.exists());
 
@@ -196,6 +204,7 @@ fn roe_preview_requires_confirmation_and_preserves_source_in_saved_nursery() {
         session.confirm_roe();
         let (reopened, _) = storage::load_lines(&slot).unwrap();
         assert_eq!(reopened.stock.len(), original_stock + 3);
+        assert_eq!(reopened.nursery_owner(), None);
         let id = (original_stock + 1) as FishId;
         assert_eq!(reopened.roe_source(id).unwrap().owner(), "Marina");
         let text = labels(|ui| session.inspector(ui, id, 0.));
