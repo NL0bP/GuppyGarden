@@ -61,7 +61,7 @@ fn the_soft_axial_layer_follows_the_female_through_an_inspection_turn() {
             let ctx = Context::default();
             let out = ctx.run(Default::default(), |ctx| {
                 inspect_line(&ctx.layer_painter(egui::LayerId::background()), sex, look,
-                    pos2(180., 110.), 220., BroodAge::ADULT, angle);
+                    pos2(180., 110.), 220., BroodAge::ADULT, angle, 0.);
             });
             let axial: Vec<_> = meshes(&out).flat_map(|m| &m.vertices)
                 .filter(|v| v.uv == INNER_UV).collect();

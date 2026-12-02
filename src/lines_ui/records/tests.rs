@@ -368,6 +368,15 @@ fn inspector_frame(
     session: &mut LineSession,
     events: Vec<egui::Event>,
 ) -> egui::FullOutput {
+    inspector_frame_at(ctx, session, events, 0.)
+}
+
+fn inspector_frame_at(
+    ctx: &egui::Context,
+    session: &mut LineSession,
+    events: Vec<egui::Event>,
+    time: f32,
+) -> egui::FullOutput {
     ctx.run(
         egui::RawInput {
             events,
@@ -375,7 +384,7 @@ fn inspector_frame(
         },
         |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                session.show(ui, 0.);
+                session.show(ui, time);
             });
         },
     )
@@ -389,10 +398,14 @@ fn text_position(out: &egui::FullOutput, label: &str) -> Option<egui::Pos2> {
 }
 
 fn click_inspector_label(ctx: &egui::Context, session: &mut LineSession, label: &str) {
-    let pos = text_position(&inspector_frame(ctx, session, vec![]), label)
+    click_inspector_label_at(ctx, session, label, 0.);
+}
+
+fn click_inspector_label_at(ctx: &egui::Context, session: &mut LineSession, label: &str, time: f32) {
+    let pos = text_position(&inspector_frame_at(ctx, session, vec![], time), label)
         .unwrap_or_else(|| panic!("missing {label}"));
     for pressed in [true, false] {
-        inspector_frame(
+        inspector_frame_at(
             ctx,
             session,
             vec![
@@ -404,8 +417,68 @@ fn click_inspector_label(ctx: &egui::Context, session: &mut LineSession, label: 
                     modifiers: Default::default(),
                 },
             ],
+            time,
         );
     }
+}
+
+fn inspection_fish(output: &egui::FullOutput) -> &egui::Mesh {
+    output
+        .shapes
+        .iter()
+        .find_map(|entry| match &entry.shape {
+            egui::Shape::Mesh(mesh) if mesh.vertices.len() > 100 => Some(mesh.as_ref()),
+            _ => None,
+        })
+        .expect("inspection fish mesh")
+}
+
+#[test]
+fn inspection_animates_the_fish_at_rest() {
+    let mut session = LineSession::load(None, false);
+    session.tab = Tab::Journal;
+    session.focus = Some(session.book.family().pair[0]);
+    let ctx = egui::Context::default();
+    let first = inspector_frame_at(&ctx, &mut session, vec![], 0.25);
+    let second = inspector_frame_at(&ctx, &mut session, vec![], 0.75);
+    assert!(
+        inspection_fish(&first)
+            .vertices
+            .iter()
+            .zip(&inspection_fish(&second).vertices)
+            .any(|(before, after)| before.pos.distance(after.pos) > 0.01),
+        "some of the fish's geometry should move with time"
+    );
+}
+
+#[test]
+fn inspection_pauses_the_fish_and_resumes_from_the_same_pose() {
+    let mut session = LineSession::load(None, false);
+    session.tab = Tab::Journal;
+    session.focus = Some(session.book.family().pair[0]);
+    let ctx = egui::Context::default();
+    let frame = |session: &mut LineSession, time| inspector_frame_at(&ctx, session, vec![], time);
+    let click = |session: &mut LineSession, label, time| click_inspector_label_at(&ctx, session, label, time);
+
+    with_language(Language::Russian, || {
+        let running = frame(&mut session, 0.25);
+        click(&mut session, "Пауза", 0.25);
+        let paused = frame(&mut session, 0.75);
+        assert!(inspection_fish(&running) == inspection_fish(&paused), "pause changed the pose");
+
+        click(&mut session, "Развернуть на 180°", 0.75);
+        let turned = frame(&mut session, 1.25);
+        assert!(inspection_fish(&paused) != inspection_fish(&turned), "rotation should work while paused");
+        click(&mut session, "Вид сбоку", 1.25);
+        let side = frame(&mut session, 1.75);
+        assert!(inspection_fish(&paused) == inspection_fish(&side), "reset should keep the paused pose");
+
+        click(&mut session, "Продолжить", 1.75);
+        let resumed = frame(&mut session, 1.75);
+        let moving = frame(&mut session, 2.25);
+        assert!(inspection_fish(&side) == inspection_fish(&resumed), "resume jumped to another pose");
+        assert!(inspection_fish(&resumed) != inspection_fish(&moving), "animation stayed paused");
+    });
 }
 
 #[test]

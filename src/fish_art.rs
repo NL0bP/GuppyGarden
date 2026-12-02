@@ -216,8 +216,9 @@ pub(super) fn inspect_line(
     size: f32,
     age: BroodAge,
     angle: InspectionAngle,
+    time: f32,
 ) {
-    let mut pose = Pose::portrait(center, size, 1., 0.);
+    let mut pose = Pose::portrait(center, size, 1., time * 0.6);
     pose.yaw = angle.yaw;
     draw_line_at_age(p, sex, look, pose, LineView::Inspection(angle.elevation), age);
 }

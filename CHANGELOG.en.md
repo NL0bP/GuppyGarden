@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 90
+
+- Fish gently move their tails and fins during inspection. Use **Pause** and **Resume** to control the motion while keeping the selected viewing angle.
+
 ## Build 89
 
 - Female guppies across all lines now show paired pelvic fins beneath the belly. The fins move as fish swim in both Line Breeding and classic aquarium models.

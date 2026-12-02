@@ -9,6 +9,29 @@ mod birth_transmission;
 #[cfg(test)]
 mod tests;
 
+#[derive(Default)]
+pub(super) struct InspectionPlayback {
+    elapsed: f32,
+    started_at: f32,
+    paused: bool,
+}
+
+impl InspectionPlayback {
+    fn time(&self, now: f32) -> f32 {
+        if self.paused {
+            self.elapsed
+        } else {
+            self.elapsed + (now - self.started_at)
+        }
+    }
+
+    fn toggle(&mut self, now: f32) {
+        self.elapsed = self.time(now);
+        self.started_at = now;
+        self.paused = !self.paused;
+    }
+}
+
 pub(super) fn strain_options(ui: &mut Ui, selected: &mut Strain) {
     for (video, heading) in [(true, tr("По видео")), (false, tr("Коллекция линий"))] {
         if !video {
@@ -461,6 +484,15 @@ impl LineSession {
             if ui.button(pick("Вид сбоку", "Side view")).clicked() {
                 angle = Default::default();
             }
+            let playback_label = if self.inspection_playback.paused {
+                pick("Продолжить", "Resume")
+            } else {
+                pick("Пауза", "Pause")
+            };
+            if ui.button(playback_label).clicked() {
+                self.inspection_playback.toggle(t);
+                ui.ctx().request_repaint();
+            }
             self.fsh_export(ui, id);
         });
         self.birth_appearance_comparison(ui, id, fish.sex, look, age, t);
@@ -479,17 +511,23 @@ impl LineSession {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         }
         ui.ctx().data_mut(|data| data.insert_temp(key, (id, angle)));
-        let painter = ui.painter_at(rect);
-        aquarium::observation_water(&painter, rect, t);
-        fish_art::inspect_line(
-            &painter,
-            fish.sex,
-            look,
-            rect.center(),
-            (w * 0.35).min(rect.height() * 0.90),
-            age,
-            angle,
-        );
+        if ui.is_rect_visible(rect) {
+            let painter = ui.painter_at(rect);
+            aquarium::observation_water(&painter, rect, t);
+            fish_art::inspect_line(
+                &painter,
+                fish.sex,
+                look,
+                rect.center(),
+                (w * 0.35).min(rect.height() * 0.90),
+                age,
+                angle,
+                self.inspection_playback.time(t),
+            );
+            if !self.inspection_playback.paused {
+                ui.ctx().request_repaint();
+            }
+        }
         let measured = age.appearance(look);
         if age.is_adult() {
             if let Some(colour) = fish.genome.grass_colour() {
