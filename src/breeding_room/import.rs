@@ -136,11 +136,18 @@ impl BreedingRoom {
                 stored: false,
                 first,
                 count: BROOD_SIZE as u8,
+                culled: BTreeSet::new(),
                 birth_variations: None,
             });
         }
         for fish in &source.stock {
-            self.stock[ids[slot(fish.id)] as usize - 1].kept = true;
+            let id = ids[slot(fish.id)];
+            let specimen = &mut self.stock[id as usize - 1];
+            specimen.kept = true;
+            // The original experiment may have selected this fry since the last import.
+            if let Birth::Litter(index) = specimen.birth {
+                self.broods[index].culled.remove(&id);
+            }
         }
         let pair = source.pair.map(|id| ids[slot(id)]);
         let target = &mut self.families[family];

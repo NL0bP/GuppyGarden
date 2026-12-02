@@ -2,6 +2,11 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 101
+
+- Remove marked fry from a brood in the Journal. Birth records, the original Punnett counts, and fish kept for breeding are retained.
+- The Journal indicates when a brood lacks birth-change records and explains how to find new and visible variations.
+
 ## Build 100
 
 - From game week 7, brood inspection offers All, Males only, and Females only. The arrows and counter follow the selected group.

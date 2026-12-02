@@ -121,7 +121,7 @@ impl Catalogue {
         };
         for (brood, litter) in book.broods.iter().enumerate() {
             let start = self.nursery.len();
-            self.nursery.extend(litter.ids().filter(|&id| {
+            self.nursery.extend(litter.remaining_ids().filter(|&id| {
                 book.fish(id)
                     .is_some_and(|fish| only_sex.is_none_or(|sex| sex == fish.sex))
             }));

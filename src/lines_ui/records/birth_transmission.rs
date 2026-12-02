@@ -176,6 +176,9 @@ impl LineSession {
             .into_iter()
             .filter(|recipient| !two_copies_only || recipient.current_value_copies == 2)
         {
+            if self.book.is_culled(recipient.id) {
+                continue;
+            }
             let index = recipient.brood_index;
             if previous_brood != Some(index) {
                 let heading = match self
@@ -215,11 +218,15 @@ impl LineSession {
                 }
             });
         }
-        if two_copies_only && previous_brood.is_none() {
-            ui.weak(pick(
-                "Пока ни у одного получателя нет двух копий.",
-                "No recipients currently have two copies.",
-            ));
+        if previous_brood.is_none() {
+            ui.weak(if two_copies_only {
+                pick(
+                    "Пока ни у одного получателя нет двух копий.",
+                    "No recipients currently have two copies.",
+                )
+            } else {
+                pick("В выводках не осталось получателей этого варианта.", "No recipients of this variant remain in the broods.")
+            });
         }
     }
 }

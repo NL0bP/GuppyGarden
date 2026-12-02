@@ -171,13 +171,13 @@ From game week 7, brood inspection offers **All**, **Males only**, and **Females
 
 Body length excludes the tail and is shown in millimeters. Body depth and dorsal height and length are percentages of body length. For a fish with a 30 mm body, a dorsal height of 15% means 4.5 mm. The tail card shows length relative to body, opening angle, shape, rear edge and in-game strength from 0 to 100. Siblings can differ in these traits.
 
-Each fry in line breeding has a 2% chance of one new heritable change. It can affect tail length, dorsal fin shade, a notch on one half of the tail, or a flank spot. Spots differ in color, shape, size, and position. At 24 fry per brood, this averages about one change every two broods. Compare adults of the same sex from the side. Mark a fish that interests you and choose Keep in pair to check its offspring.
+Each fry in line breeding has a 2% chance of one of four new heritable changes at birth. It can affect tail length, dorsal fin shade, a notch on one half of the tail, or a flank spot. Spots differ in color, shape, size, and position. At 24 fry per brood, this averages about one change every two broods. Compare adults of the same sex from the side. Mark a fish that interests you and choose Keep in pair to check its offspring.
 
-Each parent contributes one of its two copies in the next generation. Changes to length or shade can reinforce or cancel each other. A fish shows one spot or notch variant per trait and can pass either inherited copy on. Color and proportions develop with age. The notch is part of the fin's inherited shape. The 2% rate is a game parameter for decorative traits.
+Each parent contributes one of its two copies in the next generation. Changes to length or shade can reinforce or cancel each other. A fish shows one spot or notch variant per trait and can pass either inherited copy on. Color and proportions develop with age. The notch is an inborn feature of the fin’s edge. The 2% rate is a game parameter for decorative traits.
 
 To find these fish, open the brood in the Journal, select Adults, and turn on Variations only. Matching fish have a label in the brood list, and their expressed traits are listed in the inspector. The filter also finds variants passed down from the parents. Turn on Marked only as well to see matching fish you have marked. To export selected fish, mark them and choose to export the marked fish.
 
-New changes only finds fish whose inherited copy changed at birth. You can use it even for newborns. The inspector names the trait that changed. Switch to Adults to see which traits are expressed. A new copy can remain hidden. Broods created before these records were added can still be filtered by expressed traits.
+New changes only finds fish whose inherited copy changed at birth. You can use it even for newborns. The inspector names the trait that changed. Switch to Adults to see which traits are expressed. A new copy can remain hidden. Older broods may lack a record of changes at birth. Use Variations only to find expressed traits in those broods.
 
 For fish with a recorded change, open Compare before and after the change in the inspector. The first portrait shows the calculated appearance with the original copy, and the second shows the appearance after the change. Both use the selected age and keep the same scale as you change ages. Switch to Adults if the differences are hard to see in newborns.
 
@@ -315,6 +315,8 @@ Stored sperm from an earlier mating gives the repeat brood its earlier paternity
 Choose a family in Journal and use the ← or → arrow to find the brood. Check the mother and the father entry. Open Brood table to compare the predicted proportions with the number born in each group. With an unknown father, the observed counts are still available.
 
 Combined offspring of these parents pools broods in this family with the same mother and the same father entry. For raspberry, compare the number of spotted males with the total number of males.
+
+To remove fry from the selected brood, tick Mark on each fry, choose Remove marked, and confirm. Fish already selected for a breeding pair stay in the nursery. The other marked fry disappear from the brood cards, fish search, aquariums, and exports. The birth record and the brood’s original counts are preserved.
 
 <!-- help:blond -->
 ## The Blond experiment

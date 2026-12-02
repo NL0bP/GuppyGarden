@@ -181,8 +181,8 @@ impl BreedingRoom {
         let owner = self.nursery_owner().ok_or(RoeError::OwnerRequired)?;
         let brood = self.broods.get(index).ok_or(RoeError::Brood)?;
         let family = self.families.get(brood.family).ok_or(RoeError::Brood)?;
-        let mut fry = Vec::with_capacity(usize::from(brood.count));
-        for id in brood.ids() {
+        let mut fry = Vec::with_capacity(brood.remaining_count());
+        for id in brood.remaining_ids() {
             let fish = self.fish(id).ok_or(RoeError::Brood)?;
             if !marked_only || fish.marked {
                 fry.push(fish.genome);

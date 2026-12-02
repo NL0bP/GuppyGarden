@@ -51,7 +51,7 @@ impl LineSession {
             .iter()
             .rev()
             .filter(|b| brood_matches(b))
-            .find_map(|b| b.ids().find(|&id| fish_matches(id)))
+            .find_map(|b| b.remaining_ids().find(|&id| fish_matches(id)))
     }
 
     fn make_pair(&mut self, pair: [FishId; 2]) {
@@ -254,7 +254,7 @@ impl LineSession {
                     self.book
                         .family_broods(self.book.active)
                         .rev()
-                        .find_map(|(_, b)| b.ids().find(|&id| is_return_son(id)))
+                        .find_map(|(_, b)| b.remaining_ids().find(|&id| is_return_son(id)))
                 };
                 let last = light
                     .and_then(|s| Some([self.book.founders(Origin::Stock(Wild), Sex::Dam)?, s]));
@@ -676,7 +676,7 @@ impl LineSession {
                 })
                 .find_map(|(_, brood)| {
                     let sibling = |sex| {
-                        brood.ids().find(|&id| {
+                        brood.remaining_ids().find(|&id| {
                             self.book.fish(id).is_some_and(|fish| fish.sex == sex)
                         })
                     };

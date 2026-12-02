@@ -168,7 +168,7 @@ fn decode_snapshot(snapshot: &str) -> Result<FishImage, RoeError> {
 
 impl BreedingRoom {
     pub fn can_export_fsh(&self, id: FishId) -> bool {
-        self.birth(id).is_some()
+        self.birth(id).is_some_and(|brood| !brood.culled.contains(&id))
     }
 
     pub fn export_fsh(&self, id: FishId) -> Result<FshExchange, RoeError> {

@@ -39,6 +39,32 @@ fn rendered_text(language: Language, expanded: bool, mut draw: impl FnMut(&mut U
 }
 
 #[test]
+fn journal_culling_requires_confirmation_and_keeps_the_birth_record() {
+    with_language(Language::English, || {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(crate::game_fonts());
+        let mut session = LineSession::load(None, false);
+        let index = session.book.cross_with_count(1, &mut StdRng::seed_from_u64(42)).unwrap();
+        let id = session.book.broods[index].first;
+        session.book.set_marked(id, true);
+        session.open_tab(Tab::Journal);
+
+        click_inspector_label(&ctx, &mut session, "Remove marked · 1");
+        assert!(!session.book.is_culled(id));
+        click_inspector_label(&ctx, &mut session, "Cancel");
+        assert!(!session.book.is_culled(id));
+        click_inspector_label(&ctx, &mut session, "Remove marked · 1");
+        click_inspector_label(&ctx, &mut session, "Remove fry");
+
+        assert!(session.book.is_culled(id));
+        let output = inspector_frame(&ctx, &mut session, vec![]);
+        assert!(text_position(&output, "No fish remain in this brood.").is_some());
+        assert!(text_position(&output, "Replay birth").is_some());
+        assert!(text_position(&output, &session.book.name(id)).is_none());
+    });
+}
+
+#[test]
 fn brood_inspection_arrows_browse_only_the_chosen_sex() {
     with_language(Language::English, || {
         let ctx = egui::Context::default();

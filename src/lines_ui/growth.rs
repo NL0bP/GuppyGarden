@@ -12,6 +12,7 @@ pub(super) struct BroodView {
     pub variation_only: bool,
     pub birth_variation_only: bool,
     pub inspection_sex: Option<Sex>,
+    pub cull_confirmation: bool,
 }
 
 impl BroodView {

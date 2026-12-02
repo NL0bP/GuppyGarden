@@ -73,12 +73,13 @@ impl LineSession {
     pub(super) fn litter(&mut self, ui: &mut Ui, index: usize, t: f32) {
         self.growth_views.inspection = None;
         let brood = self.book.broods[index].clone();
+        let remaining = brood.remaining_count();
         let age = self.growth_views.age(index);
         let daughters = brood
-            .ids()
+            .remaining_ids()
             .filter(|&id| self.book.fish(id).unwrap().sex == Sex::Dam)
             .count();
-        let sons = usize::from(brood.count) - daughters;
+        let sons = remaining - daughters;
         crate::appearance::control_row(ui, |ui| {
             ui.label(
                 RichText::new(guppy_garden::localized_format!(
@@ -93,10 +94,10 @@ impl LineSession {
                 guppy_garden::localized_format!(
                     "Всего {} · Самок {daughters} · Самцов {sons}",
                     "Total {} · Females {daughters} · Males {sons}",
-                    brood.count
+                    remaining
                 )
             } else {
-                guppy_garden::localized_format!("Всего мальков · {}", "Total fry · {}", brood.count)
+                guppy_garden::localized_format!("Всего мальков · {remaining}", "Total fry · {remaining}")
             };
             small(ui, &count);
             if !matches!(self.tab, Tab::Brood | Tab::PairBrood)
@@ -127,6 +128,10 @@ impl LineSession {
         if self.tab != Tab::Journal {
             ui.label(self.parent_record(&brood));
         }
+        if remaining == 0 {
+            ui.weak(pick("В этом выводке не осталось рыб.", "No fish remain in this brood."));
+            return;
+        }
         let age = self.growth_controls(ui, index);
         if age.is_adult() {
             crate::help::Tip::Brood.show_with(ui, |ui| {
@@ -134,27 +139,33 @@ impl LineSession {
                 ui.strong(guppy_garden::localized_format!(
                     "В выводке №{}", "In brood #{}", index + 1
                 ));
-                advice::brood(ui, &self.book, &brood, daughters, sons);
+                if remaining != usize::from(brood.count) {
+                    small(ui, pick("На момент рождения", "At birth"));
+                }
+                advice::brood(ui, &self.book, &brood);
             });
         } else {
             small(ui, pick("Для отбора в пару откройте стадию «Взрослые».", "Choose Adults to select fish for the breeding pair."));
         }
         let mut marked = 0;
+        let mut removable = 0;
         let mut variations = 0;
         let mut birth_variations = 0;
-        let mut cards = Vec::with_capacity(usize::from(brood.count));
-        for id in brood.ids() {
+        let mut cards = Vec::with_capacity(remaining);
+        for id in brood.remaining_ids() {
             let fish = self.book.fish(id).unwrap();
             let look = age.is_adult().then(|| fish.look());
             let has_variation = look.is_some_and(Appearance::has_visible_variation);
             let has_birth_variation = self.book.birth_variation(id).is_some();
             marked += usize::from(fish.marked);
+            removable += usize::from(fish.marked && !fish.kept);
             variations += usize::from(has_variation);
             birth_variations += usize::from(has_birth_variation);
             cards.push((id, fish, look, has_variation, has_birth_variation));
         }
         let view = self.growth_views.view_mut(index);
-        ui.horizontal_wrapped(|ui| {
+        let show_cull = self.tab == Tab::Journal && marked != 0;
+        crate::appearance::control_row(ui, |ui| {
             if marked == 0 {
                 view.marked_only = false;
             } else {
@@ -177,14 +188,32 @@ impl LineSession {
                     ),
                 )
                 .on_hover_text(pick(
-                    "Изменения генотипа, записанные при рождении. Их проявление может стать заметно по мере роста.",
-                    "Genetic changes recorded at birth. Their effects may become visible as the fish grow.",
+                    "При обычном скрещивании шанс нового изменения — 2% на малька. Сравнивайте особенности на стадии «Взрослые».",
+                    "In ordinary crosses, each fry has a 2% chance of a new change. Choose Adults to compare visible traits.",
                 ));
+            } else if self.tab == Tab::Journal {
+                small(ui, pick(
+                    "Для этого выводка нет записи изменений при рождении.",
+                    "Changes at birth were not recorded for this brood.",
+                ));
+            }
+            if show_cull && ui.add_enabled(removable != 0, egui::Button::new(
+                guppy_garden::localized_format!(
+                    "Удалить отмеченных · {removable}", "Remove marked · {removable}"
+                )
+            )).on_disabled_hover_text(pick(
+                "Все отмеченные рыбы уже отобраны в пары.",
+                "All marked fish have already been kept for breeding.",
+            )).clicked() {
+                view.cull_confirmation = true;
             }
         });
         let marked_only = view.marked_only;
         let variation_only = view.filters_variation();
         let birth_variation_only = brood.records_birth_variations() && view.birth_variation_only;
+        if show_cull && view.cull_confirmation && self.confirm_culling(ui, index, removable) {
+            return;
+        }
         cards.retain(|(_, fish, _, has_variation, has_birth_variation)| {
             (!marked_only || fish.marked) && (!variation_only || *has_variation)
                 && (!birth_variation_only || *has_birth_variation)
@@ -216,7 +245,7 @@ impl LineSession {
         }
         let width = ui.available_width();
         let card_width = if self.compact { 142. } else { 235. };
-        let columns = ((width / card_width) as usize).clamp(1, usize::from(brood.count));
+        let columns = ((width / card_width) as usize).clamp(1, remaining);
         let fill_rows = self.tab == Tab::Journal;
         let row_count = cards.len().div_ceil(columns);
         let mut start = 0;
@@ -290,7 +319,8 @@ impl LineSession {
                             );
                             if has_variation {
                                 ui.label(RichText::new(pick("Особенность", "Variation"))
-                                    .small().strong().color(crate::appearance::accent(ui)));
+                                    .small().strong().color(crate::appearance::accent(ui)))
+                                    .on_hover_text(look.inherited_variation_labels().join("\n"));
                             }
                             if has_birth_variation {
                                 ui.label(RichText::new(pick("Изменение при рождении", "Change at birth"))
@@ -313,6 +343,36 @@ impl LineSession {
                 }
             });
         }
+    }
+
+    fn confirm_culling(&mut self, ui: &Ui, index: usize, count: usize) -> bool {
+        let dialog = egui::Modal::new(egui::Id::new(("cull-fry", index))).show(ui.ctx(), |ui| {
+            ui.set_width((ui.ctx().content_rect().width() - 40.).clamp(1., 410.));
+            ui.heading(guppy_garden::localized_format!(
+                "Удалить отмеченных мальков: {count}?", "Remove {count} marked fry?"
+            ));
+            ui.label(pick(
+                "Рыбы исчезнут из выводка. Запись о рождении и рыбы, отобранные в пары, сохранятся.",
+                "The fry will be removed from this brood. The birth record and fish kept for breeding will stay.",
+            ));
+            ui.horizontal_wrapped(|ui| {
+                let cancel = ui.button(pick("Отмена", "Cancel")).clicked();
+                let remove = ui.add(
+                    egui::Button::new(pick("Удалить мальков", "Remove fry"))
+                        .fill(egui::Color32::from_rgb(133, 46, 53)),
+                ).clicked();
+                (cancel, remove)
+            }).inner
+        });
+        let (cancel, remove) = dialog.inner;
+        if cancel || remove || dialog.should_close() {
+            self.growth_views.view_mut(index).cull_confirmation = false;
+        }
+        if remove && self.book.cull_marked_fry(index) != 0 {
+            self.store();
+            return true;
+        }
+        false
     }
 
     fn browse_litter_fish(
@@ -341,13 +401,8 @@ impl LineSession {
             let variation_only = scoped && view.filters_variation();
             let birth_variation_only = scoped && brood.records_birth_variations()
                 && view.birth_variation_only;
-            if sex.is_none() && !marked_only && !variation_only && !birth_variation_only {
-                let mut position = (id - brood.first) as usize;
-                crate::navigation::pager_controls(ui, &mut position, usize::from(brood.count), |_, _| {});
-                return Some((brood.first + position as FishId, None));
-            }
             let mut candidates = Vec::new();
-            for candidate in brood.ids() {
+            for candidate in brood.remaining_ids() {
                 let fish = self.book.fish(candidate).unwrap();
                 // In the unfiltered-by-sex view, keep the open fish after changes to its mark or age.
                 let keep_current = candidate == id && sex.is_none();
@@ -375,7 +430,7 @@ impl LineSession {
 
     pub(super) fn inspector(&mut self, ui: &mut Ui, id: FishId, t: f32) {
         let inspection = self.growth_views.inspection.take();
-        let Some(fish) = self.book.fish(id) else {
+        let Some(fish) = self.book.fish(id).filter(|_| !self.book.is_culled(id)) else {
             self.clear_variant_return();
             self.focus = None;
             return;
@@ -883,7 +938,7 @@ impl LineSession {
         let mut selected = offset;
         for (index, brood) in session.book.family_broods(session.book.active).rev() {
             let caption = guppy_garden::localized_format!(
-                "№{} · {} мальков", "#{} · {} fry", index + 1, brood.count
+                "№{} · {} мальков", "#{} · {} fry", index + 1, brood.remaining_count()
             );
             let button = egui::Button::selectable(index == offset, caption)
                 .min_size(vec2(ui.available_width(), 31.));
@@ -916,13 +971,19 @@ impl LineSession {
         details.strong(pick("Родители", "Parents"));
         details.label(self.parent_record(brood));
         details.label(guppy_garden::localized_format!(
-            "Всего мальков · {}", "Total fry · {}", brood.count
+            "Родилось мальков · {}", "Fry born · {}", brood.count
         ));
+        let remaining = brood.remaining_count();
+        if remaining != usize::from(brood.count) {
+            details.label(guppy_garden::localized_format!(
+                "Осталось · {remaining}", "Remaining · {remaining}"
+            ));
+        }
         if self.growth_views.age(index).sex_visible() {
-            let females = brood.ids().filter(|&id| {
+            let females = brood.remaining_ids().filter(|&id| {
                 self.book.fish(id).is_some_and(|fish| fish.sex == Sex::Dam)
             }).count();
-            let males = usize::from(brood.count) - females;
+            let males = remaining - females;
             details.weak(guppy_garden::localized_format!(
                 "Самок {females} · Самцов {males}",
                 "Females {females} · Males {males}"

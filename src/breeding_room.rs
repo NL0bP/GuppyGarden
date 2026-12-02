@@ -6,7 +6,7 @@ use guppy_garden::localization::text as tr;
 use rand::{Rng, SeedableRng, rngs::SmallRng};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     ops::Range,
 };
 
@@ -158,6 +158,8 @@ pub struct Litter {
     pub stored: bool,
     pub first: FishId,
     pub count: u8,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    culled: BTreeSet<FishId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     birth_variations: Option<Vec<FryBirthVariation>>,
 }
@@ -232,8 +234,17 @@ impl Family {
 }
 
 impl Litter {
+    /// The original birth record, including fry later removed from the brood.
     pub fn ids(&self) -> Range<FishId> {
         self.first..self.first.saturating_add(u32::from(self.count))
+    }
+
+    pub fn remaining_ids(&self) -> impl DoubleEndedIterator<Item = FishId> + '_ {
+        self.ids().filter(|id| !self.culled.contains(id))
+    }
+
+    pub fn remaining_count(&self) -> usize {
+        usize::from(self.count) - self.culled.len()
     }
 
     /// Old and archived litters lack a history, while newly recorded litters may have no changes.
@@ -288,12 +299,38 @@ impl BreedingRoom {
     }
 
     pub fn set_marked(&mut self, id: FishId, marked: bool) {
+        if self.is_culled(id) {
+            return;
+        }
         if let Some(fish) = id
             .checked_sub(1)
             .and_then(|i| self.stock.get_mut(i as usize))
         {
             fish.marked = marked;
         }
+    }
+
+    pub fn is_culled(&self, id: FishId) -> bool {
+        self.birth(id)
+            .is_some_and(|brood| brood.culled.contains(&id))
+    }
+
+    pub fn culled_count(&self) -> usize {
+        self.broods.iter().map(|brood| brood.culled.len()).sum()
+    }
+
+    pub fn cull_marked_fry(&mut self, index: usize) -> usize {
+        let Some(brood) = self.broods.get_mut(index) else {
+            return 0;
+        };
+        let previous = brood.culled.len();
+        for id in brood.ids() {
+            let fish = &self.stock[id as usize - 1];
+            if fish.marked && !fish.kept {
+                brood.culled.insert(id);
+            }
+        }
+        brood.culled.len() - previous
     }
 
     pub fn name(&self, id: FishId) -> String {
@@ -398,7 +435,9 @@ impl BreedingRoom {
             let copies =
                 usize::from(maternal == change.after) + usize::from(paternal == change.after);
             copy_counts[copies] += 1;
-            if child.genome.variation_copies(change.locus) == [change.after; 2] {
+            if !litter.culled.contains(&id)
+                && child.genome.variation_copies(change.locus) == [change.after; 2]
+            {
                 current_two_copy_ids.push(id);
             }
         }
@@ -599,7 +638,10 @@ impl BreedingRoom {
     }
 
     pub fn select(&mut self, id: FishId) -> Result<(), &'static str> {
-        let fish = self.fish(id).ok_or("Рыба не найдена")?;
+        let fish = self
+            .fish(id)
+            .filter(|_| !self.is_culled(id))
+            .ok_or("Рыба не найдена")?;
         self.stock[id as usize - 1].kept = true;
         let family = &mut self.families[self.active];
         if family.pair[fish.sex.slot()] != id {
@@ -623,8 +665,8 @@ impl BreedingRoom {
             return Err("Название ветви должно быть не длиннее 48 символов");
         }
         if [Sex::Dam, Sex::Sire].into_iter().any(|sex| {
-            self.fish(pair[sex.slot()])
-                .is_none_or(|fish| fish.sex != sex)
+            let id = pair[sex.slot()];
+            self.is_culled(id) || self.fish(id).is_none_or(|fish| fish.sex != sex)
         }) {
             return Err("Для ветви нужны самка и самец");
         }
@@ -658,7 +700,10 @@ impl BreedingRoom {
     }
 
     pub fn set_group(&mut self, other: FishId) -> Result<(), &'static str> {
-        if other == self.family().pair[1] || self.fish(other).is_none_or(|f| f.sex != Sex::Sire) {
+        if other == self.family().pair[1]
+            || self.is_culled(other)
+            || self.fish(other).is_none_or(|f| f.sex != Sex::Sire)
+        {
             return Err("Для группы выберите второго, отличного от первого, самца");
         }
         self.stock[other as usize - 1].kept = true;
@@ -856,6 +901,7 @@ impl BreedingRoom {
             stored,
             first,
             count,
+            culled: BTreeSet::new(),
             birth_variations: Some(birth_variations),
         });
         Ok(index)
@@ -933,6 +979,11 @@ impl BreedingRoom {
                     .checked_add(u32::from(b.count))
                     .is_none_or(|end| end as usize > self.stock.len() + 1)
             {
+                return false;
+            }
+            if b.culled.iter().any(|&id| {
+                !b.ids().contains(&id) || self.fish(id).is_none_or(|fish| fish.kept || !fish.marked)
+            }) {
                 return false;
             }
             let Some((dam, father_genomes)) = self.litter_parents(b) else {

@@ -9,6 +9,7 @@ pub(super) struct BroodAquarium {
     opened_index: usize,
     index: usize,
     backdrop: aquarium::BackdropTransition,
+    fish: Vec<FishId>,
     routes: Vec<fish_art::BroodRoute>,
     artemia: fish_art::Artemia,
     settings_open: bool,
@@ -36,7 +37,9 @@ impl BroodAquarium {
     fn start(&mut self, book: &BreedingRoom, settings: ScreensaverSettings, time: f32) {
         if self.playback.is_none() {
             self.backdrop.request(aquarium::Backdrop::FIRST);
-            self.show_litter(book, 0, time);
+            if let Some(first) = book.broods.iter().position(|brood| brood.remaining_count() != 0) {
+                self.show_litter(book, first, time);
+            }
         }
         self.settings_open = false;
         self.playback = Some(Playback::new(settings, time));
@@ -48,8 +51,10 @@ impl BroodAquarium {
         };
         if time >= playback.next_brood {
             playback.next_brood = time + playback.settings.brood_seconds as f32;
-            if book.broods.len() > 1 {
-                let index = (self.index + 1) % book.broods.len();
+            let count = book.broods.len();
+            if let Some(index) = (1..count).map(|offset| (self.index + offset) % count)
+                .find(|&index| book.broods[index].remaining_count() != 0)
+            {
                 self.show_litter(book, index, time);
             }
         }
@@ -67,8 +72,10 @@ impl BroodAquarium {
     fn show_litter(&mut self, book: &BreedingRoom, index: usize, time: f32) {
         self.index = index;
         self.artemia = Default::default();
+        self.fish.clear();
+        self.fish.extend(book.broods[index].remaining_ids());
         self.routes = fish_art::brood_routes(
-            usize::from(book.broods[index].count),
+            self.fish.len(),
             time,
             &mut rand::rng(),
         );
@@ -90,7 +97,7 @@ impl BroodAquarium {
                 "Выводок №{} · {} рыб",
                 "Brood #{} · {} fish",
                 self.index + 1,
-                brood.count
+                self.fish.len()
             ));
             small(ui, &growth::age_caption(age));
             if self.playback.is_some() {
@@ -197,25 +204,29 @@ impl LineSession {
     }
 
     pub(super) fn brood_aquarium_button(&mut self, ui: &mut Ui, index: usize, time: f32) {
-        if ui.button(tr("Аквариум на весь экран")).clicked() {
+        if ui.add_enabled(
+            self.book.broods[index].remaining_count() != 0,
+            egui::Button::new(tr("Аквариум на весь экран")),
+        ).clicked() {
             self.open_brood_aquarium(index, time);
         }
     }
 
     pub(super) fn open_brood_aquarium(&mut self, index: usize, time: f32) {
-        let Some(brood) = self.book.broods.get(index) else {
+        let Some(brood) = self.book.broods.get(index).filter(|brood| brood.remaining_count() != 0) else {
             return;
         };
         self.guide.close_moscow_aquarium();
-        let count = usize::from(brood.count);
+        let fish: Vec<_> = brood.remaining_ids().collect();
         let mut rng = rand::rng();
         let backdrop = aquarium::Backdrop::choose(self.previous_backdrop, &mut rng);
-        let routes = fish_art::brood_routes(count, time, &mut rng);
+        let routes = fish_art::brood_routes(fish.len(), time, &mut rng);
         self.previous_backdrop = Some(backdrop);
         self.brood_aquarium = Some(BroodAquarium {
             opened_index: index,
             index,
             backdrop: aquarium::BackdropTransition::new(backdrop),
+            fish,
             routes,
             artemia: Default::default(),
             settings_open: false,
@@ -252,10 +263,9 @@ impl LineSession {
         view.advance(&self.book, t);
         let index = view.index;
         let age = self.growth_views.age(index);
-        let brood = &self.book.broods[index];
         let (available, response) =
             ui.allocate_exact_size(ui.available_size(), egui::Sense::click());
-        if !available.is_positive() || brood.count == 0 {
+        if !available.is_positive() {
             return;
         }
         let painter = ui.painter_at(available);
@@ -263,7 +273,7 @@ impl LineSession {
         let backdrop = view.backdrop.current();
         self.previous_backdrop = Some(backdrop);
         let (feeding_levels, scenery) = aquarium::full_water(&painter, available, t, backdrop);
-        let fish = brood.ids().map(|id| {
+        let fish = view.fish.iter().map(|&id| {
             let fish = self.book.fish(id).unwrap();
             (fish.sex, fish.look())
         });
@@ -368,6 +378,29 @@ mod tests {
     }
 
     #[test]
+    fn aquarium_uses_remaining_fry_and_skips_empty_broods_in_autoplay() {
+        let mut session = LineSession::load(None, false);
+        let mut rng = StdRng::seed_from_u64(108);
+        let first = session.book.cross_with_count(1, &mut rng).unwrap();
+        let second = session.book.cross_with_count(3, &mut rng).unwrap();
+        for index in [first, second] {
+            let id = session.book.broods[index].first;
+            session.book.set_marked(id, true);
+            assert_eq!(session.book.cull_marked_fry(index), 1);
+        }
+
+        session.open_brood_aquarium(first, 0.);
+        assert!(session.brood_aquarium.is_none());
+        session.open_brood_aquarium(second, 0.);
+        let aquarium = session.brood_aquarium.as_mut().unwrap();
+        assert_eq!(aquarium.fish, session.book.broods[second].remaining_ids().collect::<Vec<_>>());
+        assert_eq!(aquarium.routes.len(), 2);
+        aquarium.start(&session.book, ScreensaverSettings::default(), 0.);
+        aquarium.advance(&session.book, 61.);
+        assert_eq!(aquarium.index, second);
+    }
+
+    #[test]
     fn autoplay_cycles_all_backdrops_and_broods_on_separate_intervals() {
         let mut book = BreedingRoom::default();
         let mut rng = StdRng::seed_from_u64(108);
@@ -380,6 +413,7 @@ mod tests {
             opened_index: 2,
             index: 2,
             backdrop: aquarium::BackdropTransition::new(aquarium::Backdrop::choose(None, &mut rng)),
+            fish: book.broods[2].remaining_ids().collect(),
             routes: fish_art::brood_routes(24, 100., &mut rng),
             artemia: Default::default(),
             settings_open: true,

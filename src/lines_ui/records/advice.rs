@@ -16,10 +16,10 @@ pub(super) fn brood(
     ui: &mut Ui,
     book: &BreedingRoom,
     litter: &Litter,
-    daughters: usize,
-    sons: usize,
 ) {
     let offspring = litter.ids().map(|id| (id, book.fish(id).unwrap()));
+    let daughters = offspring.clone().filter(|(_, fish)| fish.sex == Sex::Dam).count();
+    let sons = usize::from(litter.count) - daughters;
     let marker = match book.families[litter.family].study {
         Study::BlueGrass => {
             let mut counts = [0; GrassColour::ALL.len()];

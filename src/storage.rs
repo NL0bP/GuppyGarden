@@ -183,8 +183,9 @@ impl ScreensaverSettings {
 
 pub fn load_lines(slot: &Slot) -> io::Result<(BreedingRoom, ScreensaverSettings)> {
     let save: LineSave<BreedingRoom> = serde_json::from_slice(&read_bytes(slot)?)?;
-    if !matches!(save.version, 1 | 2)
+    if !matches!(save.version, 1..=3)
         || (save.version == 1 && save.room.has_inherited_patterns())
+        || (save.version < 3 && save.room.culled_count() != 0)
         || !save.room.valid()
     {
         return Err(io::Error::new(
@@ -203,7 +204,7 @@ pub fn save_lines(
     write_json(
         slot,
         &LineSave {
-            version: 2,
+            version: if room.culled_count() == 0 { 2 } else { 3 },
             legacy_open: true,
             room,
             screensaver: screensaver.normalized(),
@@ -310,6 +311,27 @@ mod tests {
                 serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
             assert_eq!(saved["screensaver"]["atlas_fish_count"], expected);
         }
+    }
+
+    #[test]
+    fn line_saves_preserve_culled_fry_without_rewriting_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lines.json");
+        let mut room = BreedingRoom::default();
+        let index = room.cross_with_count(2, &mut StdRng::seed_from_u64(42)).unwrap();
+        let ids = room.broods[index].ids();
+        room.set_marked(ids.start, true);
+        assert_eq!(room.cull_marked_fry(index), 1);
+        save_lines(&path, &room, Default::default()).unwrap();
+
+        let (reopened, _) = load_lines(&path).unwrap();
+        assert_eq!(reopened.broods[index].ids(), ids);
+        assert_eq!(reopened.broods[index].remaining_ids().collect::<Vec<_>>(), [ids.start + 1]);
+        let mut save: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(save["version"], 3);
+        save["version"] = serde_json::json!(2);
+        std::fs::write(&path, serde_json::to_vec(&save).unwrap()).unwrap();
+        assert!(load_lines(&path).is_err());
     }
 
     #[test]

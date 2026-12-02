@@ -51,6 +51,7 @@ pub(super) struct SelectionTable {
     filter: Filters,
     applied: Option<Filters>,
     scanned: usize,
+    culled: usize,
     results: Vec<FishId>,
     page: usize,
     compared: [Option<FishId>; 2],
@@ -68,11 +69,20 @@ impl SelectionTable {
     }
 
     fn refresh(&mut self, book: &BreedingRoom) {
-        if self.applied.as_ref() != Some(&self.filter) || book.stock.len() < self.scanned {
+        let culled = book.culled_count();
+        if self.applied.as_ref() != Some(&self.filter) || book.stock.len() < self.scanned
+            || self.culled != culled
+        {
             self.scanned = 0;
             self.results.clear();
             self.page = 0;
             self.applied = Some(self.filter.clone());
+            self.culled = culled;
+        }
+        for id in &mut self.compared {
+            if id.is_some_and(|id| book.is_culled(id)) {
+                *id = None;
+            }
         }
         if self.scanned == book.stock.len() {
             return;
@@ -81,8 +91,9 @@ impl SelectionTable {
         // A new litter or imported family appends specimens. Selecting a parent changes
         // its kept flag, which does not affect any of these phenotype/genotype filters.
         for (index, &fish) in book.stock[self.scanned..].iter().enumerate() {
-            if self.filter.matches(fish, &query) {
-                self.results.push((self.scanned + index + 1) as FishId);
+            let id = (self.scanned + index + 1) as FishId;
+            if !book.is_culled(id) && self.filter.matches(fish, &query) {
+                self.results.push(id);
             }
         }
         self.scanned = book.stock.len();
@@ -221,7 +232,7 @@ impl SelectionTable {
                 "Найдено {} из {}",
                 "Found {} of {}",
                 self.results.len(),
-                book.stock.len()
+                book.stock.len() - self.culled
             ));
             crate::navigation::pager(ui, &mut self.page, pages, |_, _| {});
         });
