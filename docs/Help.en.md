@@ -439,7 +439,7 @@ In **Moscow Guppies · 2023**, the tank shows 24 guppies of the selected strain.
 
 **Fullscreen aquarium** opens the entire catalogue. It cycles through every built-in strain, one per tank, then shows every fish from saved broods. **Fish in the aquarium** in the screensaver settings sets the group size from 1 to 120. The default is 24. Large broods span multiple tanks at the selected size. Choose **Go to my broods** to jump to them. To save the new count, start the screensaver or choose **Apply settings**.
 
-Use the top panel to choose a strain or brood. To change fish automatically, choose **Screensaver**, then **Start screensaver**. Select **Males only** or **Females only** to show one sex. Clear the selected checkbox to see both. **Random mix** combines fish from the Atlas and saved broods. Select **Another mix** to refresh the selection manually. Reopen the aquarium after a new cross to refresh the list of broods.
+The top panel opens with the strain or brood selector and the screensaver settings. Choose **Start screensaver** to change fish automatically. Select **Males only** or **Females only** to show one sex. Clear the selected checkbox to see both. **Random mix** combines fish from the Atlas and saved broods. Select **Another mix** to refresh the selection manually. Reopen the aquarium after a new cross to refresh the list of broods.
 
 The settings let you choose how often the fish and background change and turn on compressor sound. Click the water to feed the fish brine shrimp. Choose **Return to atlas** or press Esc to leave. Move the pointer to the top edge to reveal the panel if it is hidden.
 

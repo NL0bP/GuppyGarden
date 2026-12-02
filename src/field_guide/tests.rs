@@ -136,6 +136,11 @@ fn fullscreen_atlas_browses_one_strain_at_a_time_and_can_mix_filtered_fish() {
     let first_group = aquarium_textures(&ctx, &initial);
     assert_eq!(first_group.len(), 2, "fullscreen should show one strain in both sexes");
     assert!(has_text(&initial, Strain::MoscowBlue.label()));
+    assert!(has_text(&initial, "Рыб в аквариуме"));
+    assert!(has_text(&initial, "Запустить заставку"));
+    assert!(!initial.shapes.iter().any(|entry| {
+        matches!(&entry.shape, egui::Shape::Text(text) if text.galley.text() == "Заставка")
+    }));
     assert!(!has_text(&initial, "Остановить заставку"));
 
     click(&ctx, Strain::MoscowBlue.label(), &mut draw);
@@ -155,7 +160,6 @@ fn fullscreen_atlas_browses_one_strain_at_a_time_and_can_mix_filtered_fish() {
     click(&ctx, "Весь каталог", &mut draw);
     assert!(has_text(&frame(&ctx, Vec::new(), &mut draw), Strain::YellowPearl.label()));
 
-    click(&ctx, "Заставка", &mut draw);
     click(&ctx, "Только самцы", &mut draw);
     let males = aquarium_textures(&ctx, &frame(&ctx, Vec::new(), &mut draw));
     assert_eq!(males.len(), 1);
@@ -171,7 +175,20 @@ fn fullscreen_atlas_browses_one_strain_at_a_time_and_can_mix_filtered_fish() {
     assert!(aquarium_textures(&ctx, &mixed).len() > 2);
     assert!(has_text(&mixed, "Другой набор"));
     click(&ctx, "Запустить заставку", &mut draw);
-    assert!(has_text(&frame(&ctx, Vec::new(), &mut draw), "Остановить заставку"));
+    let running = frame(&ctx, Vec::new(), &mut draw);
+    assert!(has_text(&running, "Остановить заставку"));
+    assert!(has_text(&running, "Применить настройки"));
+    assert!(has_text(&running, "Рыб в аквариуме"));
+
+    click(&ctx, "Применить настройки", &mut draw);
+    click(&ctx, "Остановить заставку", &mut draw);
+    let stopped = frame(&ctx, Vec::new(), &mut draw);
+    assert!(has_text(&stopped, "Запустить заставку"));
+    assert!(has_text(&stopped, "Рыб в аквариуме"));
+    assert!(!has_text(&stopped, "Остановить заставку"));
+    assert!(!has_text(&stopped, "Применить настройки"));
+    assert_eq!(settings.atlas_sex, crate::storage::AtlasSex::Females);
+    assert!(settings.atlas_mixed);
 }
 
 #[test]
@@ -222,15 +239,20 @@ fn fullscreen_atlas_can_set_the_fish_count_to_120() {
     page.open_moscow_aquarium(index, &book, 0.);
     let mut settings = crate::storage::ScreensaverSettings::default();
     let mut history = crate::navigation::History::default();
+    let time = std::cell::Cell::new(0.);
     let mut draw = |ui: &mut egui::Ui| {
-        page.show_moscow_aquarium(ui, &book, &mut settings, 0., &mut history);
+        page.show_moscow_aquarium(ui, &book, &mut settings, time.get(), &mut history);
     };
     let count = |output: &FullOutput| aquarium_mesh_textures::<Vec<_>>(&ctx, output).len();
-    assert_eq!(count(&frame(&ctx, Vec::new(), &mut draw)), 24);
-
-    click(&ctx, "Заставка", &mut draw);
-    assert!(has_text(&frame(&ctx, Vec::new(), &mut draw), "Рыб в аквариуме"));
+    let initial = frame(&ctx, Vec::new(), &mut draw);
+    assert_eq!(count(&initial), 24);
+    assert!(has_text(&initial, "Рыб в аквариуме"));
     click(&ctx, "24", &mut draw);
+    for now in [3., 3.125, 3.25] {
+        time.set(now);
+        let editing = frame(&ctx, vec![Event::PointerMoved(Pos2::new(540., 440.))], &mut draw);
+        assert!(has_text(&editing, "Рыб в аквариуме"));
+    }
     frame(&ctx, vec![Event::Text("120".into())], &mut draw);
     frame(&ctx, vec![Event::Key {
         key: egui::Key::Enter,
@@ -240,6 +262,41 @@ fn fullscreen_atlas_can_set_the_fish_count_to_120() {
         modifiers: Default::default(),
     }], &mut draw);
     assert_eq!(count(&frame(&ctx, Vec::new(), &mut draw)), 120);
+}
+
+#[test]
+fn fullscreen_atlas_toolbar_hides_and_reveals_its_settings() {
+    let ctx = egui::Context::default();
+    let book = guppy_garden::breeding_room::BreedingRoom::default();
+    let mut page = GuidePage::default();
+    page.open_moscow_aquarium(0, &book, 0.);
+    let mut settings = crate::storage::ScreensaverSettings::default();
+    let mut history = crate::navigation::History::default();
+    let time = std::cell::Cell::new(0.);
+    let mut draw = |ui: &mut egui::Ui| {
+        page.show_moscow_aquarium(ui, &book, &mut settings, time.get(), &mut history);
+    };
+
+    let initial = frame(&ctx, vec![Event::PointerMoved(Pos2::new(540., 440.))], &mut draw);
+    assert!(has_text(&initial, "Вернуться в атлас"));
+    for now in [3., 3.125] {
+        time.set(now);
+        frame(&ctx, Vec::new(), &mut draw);
+    }
+    time.set(3.25);
+    let hidden = frame(&ctx, Vec::new(), &mut draw);
+    assert!(!has_text(&hidden, "Вернуться в атлас"));
+    assert!(!has_text(&hidden, "Рыб в аквариуме"));
+
+    time.set(3.375);
+    frame(&ctx, vec![Event::PointerMoved(Pos2::new(540., 16.))], &mut draw);
+    time.set(3.5);
+    frame(&ctx, Vec::new(), &mut draw);
+    time.set(3.625);
+    let revealed = frame(&ctx, Vec::new(), &mut draw);
+    assert!(has_text(&revealed, "Вернуться в атлас"));
+    assert!(has_text(&revealed, "Рыб в аквариуме"));
+    assert!(has_text(&revealed, "Запустить заставку"));
 }
 
 #[test]

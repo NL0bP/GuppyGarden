@@ -407,7 +407,7 @@ struct MoscowAquarium {
     pending_backdrop: Option<(Backdrop, f32)>,
     routes: Vec<BroodRoute>,
     artemia: Artemia,
-    settings_open: bool,
+    editing_settings: bool,
     playback: Option<Playback>,
     panel: crate::aquarium::ToolbarSlide,
 }
@@ -427,7 +427,7 @@ impl MoscowAquarium {
             pending_backdrop: None,
             routes: Vec::new(),
             artemia: Artemia::default(),
-            settings_open: false,
+            editing_settings: false,
             playback: None,
             panel: crate::aquarium::ToolbarSlide::new(time),
         };
@@ -464,7 +464,6 @@ impl MoscowAquarium {
         if self.playback.is_none() && self.index != CATALOGUE {
             self.show_fish(book, CATALOGUE, self.group, time);
         }
-        self.settings_open = false;
         self.playback = Some(Playback::new(settings.normalized(), time));
     }
 
@@ -560,7 +559,7 @@ impl MoscowAquarium {
             })
         });
         let click = crate::tank_click(&response);
-        let editing = self.settings_open || egui::Popup::is_any_open(ui.ctx());
+        let editing = self.editing_settings || egui::Popup::is_any_open(ui.ctx());
         let Some(offset) = self.panel.offset(available, pointer, editing, time) else {
             if let Some(point) = click {
                 self.artemia.scatter(available, point);
@@ -610,11 +609,7 @@ impl MoscowAquarium {
                 if ui.button(tr("Остановить заставку")).clicked() {
                     self.playback = None;
                     self.pending_backdrop = None;
-                    self.settings_open = false;
                 }
-            }
-            if ui.button(tr("Заставка")).clicked() {
-                self.settings_open = !self.settings_open;
             }
             close
         });
@@ -672,51 +667,53 @@ impl MoscowAquarium {
             }
         }
         let mut save = false;
-        if self.settings_open {
-            ui.horizontal_wrapped(|ui| {
-                let old_sex = settings.atlas_sex;
-                let mut males = old_sex == AtlasSex::Males;
-                if ui.checkbox(&mut males, pick("Только самцы", "Males only")).changed() {
-                    settings.atlas_sex = if males { AtlasSex::Males } else { AtlasSex::Both };
-                }
-                let mut females = settings.atlas_sex == AtlasSex::Females;
-                if ui.checkbox(&mut females, pick("Только самки", "Females only")).changed() {
-                    settings.atlas_sex = if females { AtlasSex::Females } else { AtlasSex::Both };
-                }
-                let mix_changed = ui.checkbox(&mut settings.atlas_mixed, pick("Случайный набор", "Random mix")).changed();
-                let count_label = ui.label(pick("Рыб в аквариуме", "Fish in the aquarium"));
-                let count_changed = ui.add(
-                    egui::DragValue::new(&mut settings.atlas_fish_count)
-                        .range(ScreensaverSettings::ATLAS_FISH_COUNT)
-                        .speed(1.)
-                        .update_while_editing(false),
-                ).labelled_by(count_label.id).changed();
-                if old_sex != settings.atlas_sex || mix_changed || count_changed {
-                    self.update_population(book, *settings, time);
-                    ui.ctx().request_repaint();
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                ui.label(tr("Менять фон каждые"));
-                ui.add(egui::DragValue::new(&mut settings.background_seconds)
-                    .range(ScreensaverSettings::SECONDS).suffix(pick(" с", " s")));
-                ui.label(pick("Менять рыб каждые", "Change fish every"));
-                ui.add(egui::DragValue::new(&mut settings.brood_seconds)
-                    .range(ScreensaverSettings::SECONDS).suffix(pick(" с", " s")));
-                #[cfg(target_arch = "wasm32")]
-                ui.checkbox(&mut settings.compressor_sound, tr("Звук компрессора"));
-                let action = if self.playback.is_some() {
-                    tr("Применить настройки")
-                } else {
-                    tr("Запустить заставку")
-                };
-                if ui.button(action).clicked() {
-                    *settings = settings.normalized();
-                    self.start(book, *settings, time);
-                    save = true;
-                }
-            });
-        }
+        let mut editing_settings = false;
+        ui.horizontal_wrapped(|ui| {
+            let old_sex = settings.atlas_sex;
+            let mut males = old_sex == AtlasSex::Males;
+            if ui.checkbox(&mut males, pick("Только самцы", "Males only")).changed() {
+                settings.atlas_sex = if males { AtlasSex::Males } else { AtlasSex::Both };
+            }
+            let mut females = settings.atlas_sex == AtlasSex::Females;
+            if ui.checkbox(&mut females, pick("Только самки", "Females only")).changed() {
+                settings.atlas_sex = if females { AtlasSex::Females } else { AtlasSex::Both };
+            }
+            let mix_changed = ui.checkbox(&mut settings.atlas_mixed, pick("Случайный набор", "Random mix")).changed();
+            let count_label = ui.label(pick("Рыб в аквариуме", "Fish in the aquarium"));
+            let count = ui.add(
+                egui::DragValue::new(&mut settings.atlas_fish_count)
+                    .range(ScreensaverSettings::ATLAS_FISH_COUNT)
+                    .speed(1.)
+                    .update_while_editing(false),
+            ).labelled_by(count_label.id);
+            editing_settings = count.has_focus() || count.dragged();
+            if old_sex != settings.atlas_sex || mix_changed || count.changed() {
+                self.update_population(book, *settings, time);
+                ui.ctx().request_repaint();
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("Менять фон каждые"));
+            let background = ui.add(egui::DragValue::new(&mut settings.background_seconds)
+                .range(ScreensaverSettings::SECONDS).suffix(pick(" с", " s")));
+            ui.label(pick("Менять рыб каждые", "Change fish every"));
+            let fish = ui.add(egui::DragValue::new(&mut settings.brood_seconds)
+                .range(ScreensaverSettings::SECONDS).suffix(pick(" с", " s")));
+            editing_settings |= [background, fish].iter().any(|field| field.has_focus() || field.dragged());
+            #[cfg(target_arch = "wasm32")]
+            ui.checkbox(&mut settings.compressor_sound, tr("Звук компрессора"));
+            let action = if self.playback.is_some() {
+                tr("Применить настройки")
+            } else {
+                tr("Запустить заставку")
+            };
+            if ui.button(action).clicked() {
+                *settings = settings.normalized();
+                self.start(book, *settings, time);
+                save = true;
+            }
+        });
+        self.editing_settings = editing_settings;
         (close, save)
     }
 }

@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 93
+
+- The fullscreen Atlas aquarium shows the screensaver settings in the top panel as soon as it opens.
+
 ## Build 92
 
 - **Fish in the aquarium** in the Atlas screensaver settings sets the group size from 1 to 120. The default is 24.
