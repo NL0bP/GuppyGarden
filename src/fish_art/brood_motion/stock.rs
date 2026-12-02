@@ -64,6 +64,7 @@ impl StockAquarium {
             &mut self.routes,
             &mut self.artemia,
             time,
+            BroodSkin::Auto,
         );
     }
 }

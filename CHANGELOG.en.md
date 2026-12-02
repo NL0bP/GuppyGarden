@@ -2,6 +2,11 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 88
+
+- Choosing a strain in **Atlas → Moscow Guppies · 2023** immediately changes the fish in the aquarium.
+- **Fullscreen aquarium** shows the entire catalogue in groups of up to 24, including one fish from the latest brood of each family with offspring. Browse groups in the top panel or start the screensaver there.
+
 ## Build 87
 
 - Return from an offspring's inspection to the fish with the recorded change and check the forecast after changing the pair.

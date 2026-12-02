@@ -266,6 +266,7 @@ impl LineSession {
             t,
             scenery,
             age,
+            fish_art::BroodSkin::Auto,
         );
         let pointer = ui.input(|input| {
             input.pointer.hover_pos().or_else(|| {

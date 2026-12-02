@@ -343,7 +343,7 @@ fn fish_keeping_tips(ui: &mut egui::Ui, controls: &mut egui::Ui, selection: &mut
 }
 
 impl GuidePage {
-    pub(super) fn take_moscow_aquarium_request(&mut self) -> Option<(usize, bool)> {
+    pub(super) fn take_moscow_aquarium_request(&mut self) -> Option<usize> {
         self.moscow_collection.take_fullscreen_request()
     }
 
@@ -358,13 +358,11 @@ impl GuidePage {
     pub(super) fn open_moscow_aquarium(
         &mut self,
         index: usize,
-        settings: crate::storage::ScreensaverSettings,
-        start_screensaver: bool,
+        book: &guppy_garden::breeding_room::BreedingRoom,
         time: f32,
     ) {
         self.topic = Topic::MoscowCollection;
-        self.moscow_collection
-            .open_fullscreen(index, settings, start_screensaver, time);
+        self.moscow_collection.open_fullscreen(index, book, time);
     }
 
     pub(super) fn close_moscow_aquarium(&mut self) {

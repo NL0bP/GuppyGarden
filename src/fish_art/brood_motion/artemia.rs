@@ -526,6 +526,7 @@ mod tests {
                             &mut routes,
                             &mut shrimp,
                             frame as f32 / rate,
+                            BroodSkin::Auto,
                         );
                     },
                 );

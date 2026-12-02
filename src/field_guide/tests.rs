@@ -25,9 +25,9 @@ fn frame(
     )
 }
 
-fn click(ctx: &egui::Context, text: &str, mut draw: impl FnMut(&mut egui::Ui)) {
-    let before = frame(ctx, Vec::new(), &mut draw);
-    let point = before
+fn click(ctx: &egui::Context, text: &str, mut draw: impl FnMut(&mut egui::Ui)) -> FullOutput {
+    let mut output = frame(ctx, Vec::new(), &mut draw);
+    let point = output
         .shapes
         .iter()
         .find_map(|entry| match &entry.shape {
@@ -36,7 +36,7 @@ fn click(ctx: &egui::Context, text: &str, mut draw: impl FnMut(&mut egui::Ui)) {
         })
         .unwrap_or_else(|| panic!("action not drawn: {text}"));
     for pressed in [true, false] {
-        frame(
+        output = frame(
             ctx,
             vec![
                 Event::PointerMoved(point),
@@ -50,6 +50,7 @@ fn click(ctx: &egui::Context, text: &str, mut draw: impl FnMut(&mut egui::Ui)) {
             &mut draw,
         );
     }
+    output
 }
 
 fn has_text(output: &FullOutput, part: &str) -> bool {
@@ -59,6 +60,100 @@ fn has_text(output: &FullOutput, part: &str) -> bool {
         .any(|entry| matches!(&entry.shape, egui::Shape::Text(t) if t.galley.text().contains(part)))
 }
 
+fn aquarium_textures(ctx: &egui::Context, output: &FullOutput) -> std::collections::BTreeSet<egui::TextureId> {
+    let manager = ctx.tex_manager();
+    let textures = manager.read();
+    output
+        .shapes
+        .iter()
+        .filter_map(|entry| {
+            let egui::Shape::Mesh(mesh) = &entry.shape else {
+                return None;
+            };
+            // The portraits below the aquarium do not share its clip rectangle.
+            (entry.clip_rect.contains(Pos2::new(540., 440.))
+                && textures.meta(mesh.texture_id)?.name == "guppy lineage")
+                .then_some(mesh.texture_id)
+        })
+        .collect()
+}
+
+#[test]
+fn moscow_aquarium_changes_fish_on_the_frame_that_selects_a_strain() {
+    let ctx = egui::Context::default();
+    let book = guppy_garden::breeding_room::BreedingRoom::default();
+    let mut page = GuidePage {
+        topic: Topic::MoscowCollection,
+        panels: crate::panels::Panels::expanded_for_tests(),
+        ..Default::default()
+    };
+    let mut draw = |ui: &mut egui::Ui| {
+        show(ui, &mut page, &book);
+    };
+    let berlin = aquarium_textures(&ctx, &frame(&ctx, Vec::new(), &mut draw));
+    assert_eq!(berlin.len(), 2);
+
+    let after_arrow = click(&ctx, "→", &mut draw);
+    assert!(has_text(&after_arrow, "4 / 17"));
+    let red = aquarium_textures(&ctx, &after_arrow);
+    assert_eq!(red.len(), 2);
+    assert!(berlin.is_disjoint(&red), "the arrow should change both fish appearances");
+
+    click(&ctx, "Красный альбинос", &mut draw);
+    let after_dropdown = click(&ctx, "Получёрные красные (берлинцы)", &mut draw);
+    assert!(has_text(&after_dropdown, "3 / 17"));
+    assert_eq!(aquarium_textures(&ctx, &after_dropdown), berlin);
+}
+
+#[test]
+fn fullscreen_atlas_opens_a_mixed_catalogue_and_can_browse_groups() {
+    let ctx = egui::Context::default();
+    let book = guppy_garden::breeding_room::BreedingRoom::default();
+    let mut page = GuidePage {
+        topic: Topic::MoscowCollection,
+        panels: crate::panels::Panels::expanded_for_tests(),
+        ..Default::default()
+    };
+    let mut draw_atlas = |ui: &mut egui::Ui| {
+        show(ui, &mut page, &book);
+    };
+    let atlas = frame(&ctx, Vec::new(), &mut draw_atlas);
+    assert!(!has_text(&atlas, "Заставка"), "the Atlas should have one aquarium entry point");
+    click(&ctx, "Во весь экран", &mut draw_atlas);
+    let index = page.take_moscow_aquarium_request().unwrap();
+    let mut settings = crate::storage::ScreensaverSettings::default();
+    page.open_moscow_aquarium(index, &book, 0.);
+    let mut history = crate::navigation::History::default();
+    let mut draw = |ui: &mut egui::Ui| {
+        page.show_moscow_aquarium(ui, &mut settings, 0., &mut history);
+    };
+
+    let initial = frame(&ctx, Vec::new(), &mut draw);
+    let first_group = aquarium_textures(&ctx, &initial);
+    assert!(first_group.len() > 2, "fullscreen should show multiple catalogue strains");
+    assert!(has_text(&initial, "Группа 1"));
+    assert!(!has_text(&initial, "Остановить заставку"));
+
+    click(&ctx, "Группа 1", &mut draw);
+    click(&ctx, "Группа 2", &mut draw);
+    let second_group = frame(&ctx, Vec::new(), &mut draw);
+    assert!(has_text(&second_group, "Группа 2"));
+    assert_ne!(aquarium_textures(&ctx, &second_group), first_group);
+
+    click(&ctx, "Весь каталог", &mut draw);
+    click(&ctx, "Красная черноголовка", &mut draw);
+    let single_line = frame(&ctx, Vec::new(), &mut draw);
+    assert_eq!(aquarium_textures(&ctx, &single_line).len(), 2);
+
+    click(&ctx, "Красная черноголовка", &mut draw);
+    click(&ctx, "Весь каталог", &mut draw);
+    assert!(has_text(&frame(&ctx, Vec::new(), &mut draw), "Группа 2"));
+
+    click(&ctx, "Заставка", &mut draw);
+    click(&ctx, "Запустить заставку", &mut draw);
+    assert!(has_text(&frame(&ctx, Vec::new(), &mut draw), "Остановить заставку"));
+}
+
 #[test]
 fn atlas_tip_follows_the_active_tab_in_both_languages() {
     use guppy_garden::localization::{Language, with_language};
@@ -66,16 +161,16 @@ fn atlas_tip_follows_the_active_tab_in_both_languages() {
     for (language, aquarium_tip, aquarium_answer, atlas_tab, photo_tip, photo_answer) in [
         (
             Language::Russian,
-            "Подсказка · Как пользоваться аквариумом берлинцев?",
-            "В аквариуме сверху плавают берлинцы.",
+            "Подсказка · Как пользоваться аквариумом линии?",
+            "В аквариуме плавают рыбки выбранной линии.",
             "Фотоатлас",
             "Подсказка · Как найти и рассмотреть снимок?",
             "Выберите альбом в поле",
         ),
         (
             Language::English,
-            "Tip · How do I use the Berlin guppy tank?",
-            "The tank at the top shows Berlin guppies.",
+            "Tip · How do I use the strain aquarium?",
+            "The aquarium shows fish of the selected strain.",
             "Photo atlas",
             "Tip · How do I find and inspect a photo?",
             "Choose an album in Section.",

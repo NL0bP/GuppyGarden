@@ -550,7 +550,13 @@ fn brood_swim(
         time,
         Scenery::full(tank, Backdrop::FIRST),
         BroodAge::ADULT,
+        BroodSkin::Auto,
     );
+}
+
+pub enum BroodSkin {
+    Auto,
+    Compact,
 }
 
 pub fn brood_swim_at_age(
@@ -563,6 +569,7 @@ pub fn brood_swim_at_age(
     time: f32,
     scenery: Scenery,
     age: BroodAge,
+    skin: BroodSkin,
 ) {
     let water = tank.shrink2(tank.size() * vec2(0.014, 0.037));
     swim_school(
@@ -576,6 +583,7 @@ pub fn brood_swim_at_age(
         routes,
         artemia,
         time,
+        skin,
     );
 }
 
@@ -636,6 +644,7 @@ fn swim_school(
     routes: &mut [BroodRoute],
     artemia: &mut Artemia,
     time: f32,
+    skin: BroodSkin,
 ) {
     let count = brood.len();
     debug_assert_eq!(count, routes.len());
@@ -687,6 +696,7 @@ fn swim_school(
         .collect::<Vec<_>>();
     swimmers.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
     let water_painter = painter.with_clip_rect(water);
+    let compact_skin = count > 32 || matches!(skin, BroodSkin::Compact);
     let mut next_prey = 0;
     for (depth, pose, resident, effort, food, index, display) in swimmers {
         artemia.paint_behind(painter, tank, depth, &mut next_prey);
@@ -720,7 +730,7 @@ fn swim_school(
             pose,
             LineView::Brood {
                 depth,
-                dense: count > 32,
+                dense: compact_skin,
                 effort,
                 mouth_target,
                 display,

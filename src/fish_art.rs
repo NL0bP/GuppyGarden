@@ -17,7 +17,7 @@ mod skin;
 mod tests;
 
 pub use brood_motion::{
-    Artemia, BroodRoute, ParentAquarium, StockAquarium, brood_routes, brood_swim_at_age,
+    Artemia, BroodRoute, BroodSkin, ParentAquarium, StockAquarium, brood_routes, brood_swim_at_age,
 };
 pub use growth::BroodAge;
 

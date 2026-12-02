@@ -1,19 +1,22 @@
 use super::{Strain, video_strains};
 use crate::{
     aquarium::{Backdrop, full_water, prepare_background},
-    fish_art::{Artemia, BroodAge, BroodRoute, brood_routes, brood_swim_at_age},
+    fish_art::{Artemia, BroodAge, BroodRoute, BroodSkin, brood_routes, brood_swim_at_age},
     storage::ScreensaverSettings,
 };
 use bevy_egui::egui::{self, Ui, vec2};
 use guppy_garden::{
     Sex,
+    breeding_room::BreedingRoom,
     lineage::{Appearance, Genome},
     localization::{pick, text as tr},
 };
-use rand::{SeedableRng, rngs::SmallRng};
+use rand::{Rng, SeedableRng, rngs::SmallRng, seq::SliceRandom};
+use std::sync::LazyLock;
 
 const SOURCE: &str = "hsfeVR3uhVk";
 const TANK_SIZE: usize = 24;
+const CATALOGUE: usize = LINES.len();
 const BACKDROP_PRELOAD_SECONDS: f32 = 3.0;
 
 struct Entry {
@@ -222,6 +225,36 @@ const LINES: &[Entry] = {
     ]
 };
 
+fn tank_fish(index: usize) -> impl ExactSizeIterator<Item = (Sex, Appearance)> {
+    static LOOKS: LazyLock<[[(Sex, Appearance); 2]; LINES.len()]> = LazyLock::new(|| {
+        std::array::from_fn(|index| {
+            let strain = LINES[index].strain;
+            [Sex::Sire, Sex::Dam].map(|sex| (sex, Genome::founder(strain, sex).appearance(sex)))
+        })
+    });
+    let looks = &LOOKS[index];
+    (0..TANK_SIZE).map(move |i| looks[usize::from(i % 3 == 1)])
+}
+
+fn catalogue_fish(book: &BreedingRoom, rng: &mut impl Rng) -> Vec<(Sex, Appearance)> {
+    let mut strains = Strain::ALL.to_vec();
+    strains.shuffle(rng);
+    let mut fish = Vec::with_capacity(strains.len() + book.families.len());
+    fish.extend(strains.into_iter().enumerate().map(|(i, strain)| {
+        let sex = if i % 3 == 1 { Sex::Dam } else { Sex::Sire };
+        (sex, Genome::founder(strain, sex).appearance(sex))
+    }));
+
+    let mut latest = vec![None; book.families.len()];
+    for litter in &book.broods {
+        latest[litter.family] = Some(litter.first);
+    }
+    fish.extend(latest.into_iter().flatten().filter_map(|id| {
+        book.fish(id).map(|fish| (fish.sex, fish.look()))
+    }));
+    fish
+}
+
 pub(super) fn title() -> &'static str {
     pick("Московские гуппи · 2023", "Moscow Guppies · 2023")
 }
@@ -230,7 +263,7 @@ pub(super) struct Page {
     selected: usize,
     routes: Vec<BroodRoute>,
     artemia: Artemia,
-    fullscreen_request: Option<bool>,
+    fullscreen_requested: bool,
     previous_backdrop: Option<Backdrop>,
     fullscreen: Option<MoscowAquarium>,
 }
@@ -244,7 +277,7 @@ impl Default for Page {
                 .unwrap(),
             routes: Vec::new(),
             artemia: Artemia::default(),
-            fullscreen_request: None,
+            fullscreen_requested: false,
             previous_backdrop: None,
             fullscreen: None,
         }
@@ -253,14 +286,13 @@ impl Default for Page {
 
 impl Page {
     pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<super::BreederChoice> {
+        controls.label(pick("Линия из ролика", "Strain from the video"));
+        super::panels::picker(controls, "moscow-lines", &mut self.selected, LINES.len(), |i| LINES[i].name());
         let time = ui.input(|i| i.time) as f32;
         ui.horizontal_wrapped(|ui| {
-            ui.strong(pick("Аквариум берлинцев", "Berlin guppy tank"));
+            ui.strong(pick("Аквариум линии", "Strain aquarium"));
             if ui.button(pick("Во весь экран", "Fullscreen aquarium")).clicked() {
-                self.fullscreen_request = Some(false);
-            }
-            if ui.button(tr("Заставка")).clicked() {
-                self.fullscreen_request = Some(true);
+                self.fullscreen_requested = true;
             }
             crate::media::clip(ui, SOURCE, 140, pick("Общий план в ролике · 2:20", "Wide shot in the video · 2:20"), title());
         });
@@ -289,30 +321,20 @@ impl Page {
             if let Some(point) = crate::tank_click(&response) {
                 self.artemia.scatter(rect, point);
             }
-            static LOOKS: std::sync::LazyLock<[(Sex, Appearance); 2]> =
-                std::sync::LazyLock::new(|| {
-                    [Sex::Sire, Sex::Dam].map(|sex| {
-                        (
-                            sex,
-                            Genome::founder(Strain::BerlinHalfBlackRed, sex).appearance(sex),
-                        )
-                    })
-                });
             brood_swim_at_age(
                 &painter,
                 rect,
                 levels,
-                (0..TANK_SIZE).map(|i| LOOKS[usize::from(i % 3 == 1)]),
+                tank_fish(self.selected),
                 &mut self.routes,
                 &mut self.artemia,
                 time,
                 scenery,
                 BroodAge::ADULT,
+                BroodSkin::Auto,
             );
         }
         ui.separator();
-        controls.label(pick("Линия из ролика", "Strain from the video"));
-        super::panels::picker(controls, "moscow-lines", &mut self.selected, LINES.len(), |i| LINES[i].name());
         let e = &LINES[self.selected];
         video_strains::entry(
             ui,
@@ -321,10 +343,8 @@ impl Page {
         )
     }
 
-    pub(super) fn take_fullscreen_request(&mut self) -> Option<(usize, bool)> {
-        self.fullscreen_request
-            .take()
-            .map(|screensaver| (self.selected, screensaver))
+    pub(super) fn take_fullscreen_request(&mut self) -> Option<usize> {
+        std::mem::take(&mut self.fullscreen_requested).then_some(CATALOGUE)
     }
 
     pub(super) fn fullscreen_open(&self) -> bool {
@@ -335,20 +355,10 @@ impl Page {
         self.fullscreen.as_ref().map(|view| view.opened_index)
     }
 
-    pub(super) fn open_fullscreen(
-        &mut self,
-        index: usize,
-        settings: ScreensaverSettings,
-        start_screensaver: bool,
-        time: f32,
-    ) {
+    pub(super) fn open_fullscreen(&mut self, index: usize, book: &BreedingRoom, time: f32) {
         let mut rng = rand::rng();
         let backdrop = Backdrop::choose(self.previous_backdrop, &mut rng);
-        let mut view = MoscowAquarium::new(index, backdrop, time);
-        if start_screensaver {
-            view.start(settings, time);
-        }
-        self.fullscreen = Some(view);
+        self.fullscreen = Some(MoscowAquarium::new(index, book, backdrop, time));
     }
 
     pub(super) fn close_fullscreen(&mut self) {
@@ -387,7 +397,7 @@ impl Page {
 struct Playback {
     settings: ScreensaverSettings,
     next_background: f32,
-    next_line: f32,
+    next_group: f32,
 }
 
 impl Playback {
@@ -395,7 +405,7 @@ impl Playback {
         Self {
             settings,
             next_background: time + settings.background_seconds as f32,
-            next_line: time + settings.brood_seconds as f32,
+            next_group: time + settings.brood_seconds as f32,
         }
     }
 }
@@ -403,9 +413,11 @@ impl Playback {
 struct MoscowAquarium {
     opened_index: usize,
     index: usize,
+    group: usize,
+    catalogue: Vec<(Sex, Appearance)>,
+    fish: Vec<(Sex, Appearance)>,
     backdrop: Backdrop,
     pending_backdrop: Option<(Backdrop, f32)>,
-    fish: Vec<(Sex, Appearance)>,
     routes: Vec<BroodRoute>,
     artemia: Artemia,
     settings_open: bool,
@@ -414,37 +426,43 @@ struct MoscowAquarium {
 }
 
 impl MoscowAquarium {
-    fn new(index: usize, backdrop: Backdrop, time: f32) -> Self {
-        let index = index.min(LINES.len() - 1);
+    fn new(index: usize, book: &BreedingRoom, backdrop: Backdrop, time: f32) -> Self {
+        let index = index.min(CATALOGUE);
         let mut view = Self {
             opened_index: index,
             index,
+            group: 0,
+            catalogue: catalogue_fish(book, &mut rand::rng()),
+            fish: Vec::with_capacity(TANK_SIZE),
             backdrop,
             pending_backdrop: None,
-            fish: Vec::new(),
             routes: Vec::new(),
             artemia: Artemia::default(),
             settings_open: false,
             playback: None,
             panel: crate::aquarium::ToolbarSlide::new(time),
         };
-        view.show_line(index, time);
+        view.show_fish(index, 0, time);
         view
     }
 
-    fn show_line(&mut self, index: usize, time: f32) {
-        self.index = index.min(LINES.len() - 1);
-        self.fish = (0..TANK_SIZE)
-            .map(|i| {
-                let sex = if i % 3 == 1 { Sex::Dam } else { Sex::Sire };
-                (
-                    sex,
-                    Genome::founder(LINES[self.index].strain, sex).appearance(sex),
-                )
-            })
-            .collect();
+    fn group_count(&self) -> usize {
+        self.catalogue.len().div_ceil(TANK_SIZE)
+    }
+
+    fn show_fish(&mut self, index: usize, group: usize, time: f32) {
+        self.index = index;
+        self.group = group;
+        self.fish.clear();
+        if index == CATALOGUE {
+            let start = group * TANK_SIZE;
+            let end = (start + TANK_SIZE).min(self.catalogue.len());
+            self.fish.extend_from_slice(&self.catalogue[start..end]);
+        } else {
+            self.fish.extend(tank_fish(index));
+        }
         let mut rng = rand::rng();
-        self.routes = brood_routes(TANK_SIZE, time, &mut rng);
+        self.routes = brood_routes(self.fish.len(), time, &mut rng);
         for (i, route) in self.routes.iter_mut().enumerate() {
             match i % 6 {
                 0..=2 => route.prefer_height(0.15),
@@ -456,26 +474,25 @@ impl MoscowAquarium {
     }
 
     fn start(&mut self, settings: ScreensaverSettings, time: f32) {
+        if self.playback.is_none() && self.index != CATALOGUE {
+            self.show_fish(CATALOGUE, self.group, time);
+        }
         self.settings_open = false;
         self.playback = Some(Playback::new(settings.normalized(), time));
     }
 
     fn advance(&mut self, time: f32) {
-        if let Some(playback) = &self.playback
-            && self.pending_backdrop.is_none()
+        let Some(playback) = &mut self.playback else {
+            return;
+        };
+        if self.pending_backdrop.is_none()
             && time + BACKDROP_PRELOAD_SECONDS >= playback.next_background
         {
             self.pending_backdrop = Some((self.backdrop.next(), playback.next_background));
         }
-        let change_line = self
-            .playback
-            .as_ref()
-            .is_some_and(|playback| time >= playback.next_line);
-        if change_line && let Some(playback) = &mut self.playback {
-            playback.next_line = time + playback.settings.brood_seconds as f32;
-        }
-        if change_line {
-            self.show_line((self.index + 1) % LINES.len(), time);
+        if time >= playback.next_group {
+            playback.next_group = time + playback.settings.brood_seconds as f32;
+            self.show_fish(CATALOGUE, (self.group + 1) % self.group_count(), time);
         }
     }
 
@@ -507,6 +524,12 @@ impl MoscowAquarium {
             }
         }
         let (levels, scenery) = full_water(&painter, available, time, self.backdrop);
+        // Keep all the different fish textures in the cache even on high-DPI screens.
+        let skin = if self.index == CATALOGUE {
+            BroodSkin::Compact
+        } else {
+            BroodSkin::Auto
+        };
         brood_swim_at_age(
             &painter,
             available,
@@ -517,6 +540,7 @@ impl MoscowAquarium {
             time,
             scenery,
             BroodAge::ADULT,
+            skin,
         );
         let pointer = ui.input(|input| {
             input.pointer.hover_pos().or_else(|| {
@@ -566,14 +590,11 @@ impl MoscowAquarium {
     ) -> (bool, bool) {
         let close = history.header(ui, |ui| {
             let close = ui.button(tr("Вернуться в атлас")).clicked();
-            ui.strong(title());
-            ui.strong(LINES[self.index].name());
+            ui.strong(pick("Аквариум Атласа", "Atlas aquarium"));
             if self.playback.is_some() {
                 crate::small(ui, &guppy_garden::localized_format!(
-                    "Линия {} из {} · фон {} из {}",
-                    "Line {} of {} · background {} of {}",
-                    self.index + 1,
-                    LINES.len(),
+                    "Фон {} из {}",
+                    "Background {} of {}",
                     self.backdrop.number(),
                     Backdrop::COUNT
                 ));
@@ -598,11 +619,29 @@ impl MoscowAquarium {
             }
         }
         let mut index = self.index;
-        crate::navigation::picker(ui, "moscow-fullscreen-line", &mut index, LINES.len(), |i| LINES[i].name());
-        if index != self.index {
-            self.show_line(index, time);
+        let mut group = self.group;
+        let catalogue_label = pick("Весь каталог", "Entire catalogue");
+        let label = LINES.get(index).map_or(catalogue_label, Entry::name);
+        egui::ComboBox::from_id_salt("moscow-fullscreen-line")
+            .width(ui.available_width().clamp(80., 318.))
+            .height(360.)
+            .truncate()
+            .selected_text(label)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut index, CATALOGUE, catalogue_label);
+                for (i, line) in LINES.iter().enumerate() {
+                    ui.selectable_value(&mut index, i, line.name());
+                }
+            });
+        if index == CATALOGUE {
+            crate::navigation::picker(ui, "moscow-fullscreen-group", &mut group, self.group_count(), |i| {
+                guppy_garden::localized_format!("Группа {}", "Group {}", i + 1)
+            });
+        }
+        if index != self.index || group != self.group {
+            self.show_fish(index, group, time);
             if let Some(playback) = &mut self.playback {
-                playback.next_line = time + playback.settings.brood_seconds as f32;
+                playback.next_group = time + playback.settings.brood_seconds as f32;
             }
         }
         let mut save = false;
@@ -611,7 +650,7 @@ impl MoscowAquarium {
                 ui.label(tr("Менять фон каждые"));
                 ui.add(egui::DragValue::new(&mut settings.background_seconds)
                     .range(ScreensaverSettings::SECONDS).suffix(pick(" с", " s")));
-                ui.label(tr("Менять линию каждые"));
+                ui.label(pick("Менять группу каждые", "Change group every"));
                 ui.add(egui::DragValue::new(&mut settings.brood_seconds)
                     .range(ScreensaverSettings::SECONDS).suffix(pick(" с", " s")));
                 #[cfg(target_arch = "wasm32")]
@@ -629,5 +668,105 @@ impl MoscowAquarium {
             });
         }
         (close, save)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn screensaver_visits_the_whole_catalogue_before_wrapping() {
+        let book = BreedingRoom::default();
+        let mut view = MoscowAquarium::new(CATALOGUE, &book, Backdrop::FIRST, 0.);
+        let settings = ScreensaverSettings::default();
+        let interval = settings.brood_seconds as f32;
+        view.start(settings, 0.);
+
+        let mut displayed = Vec::new();
+        for group in 0..Strain::ALL.len().div_ceil(TANK_SIZE) {
+            view.advance(group as f32 * interval);
+            assert_eq!(view.group, group);
+            assert_eq!(view.fish.len(), view.routes.len());
+            assert!(view.fish.len() <= TANK_SIZE);
+            displayed.extend_from_slice(&view.fish);
+        }
+        assert_eq!(displayed.len(), Strain::ALL.len());
+        assert_eq!(displayed, view.catalogue);
+
+        view.advance(view.group_count() as f32 * interval);
+        assert_eq!(view.group, 0);
+        assert_eq!(view.fish, view.catalogue[..TANK_SIZE]);
+    }
+
+    #[test]
+    fn screensaver_starts_and_resumes_the_catalogue_from_a_video_strain() {
+        let book = BreedingRoom::default();
+        let mut view = MoscowAquarium::new(0, &book, Backdrop::FIRST, 0.);
+        let settings = ScreensaverSettings::default();
+        view.start(settings, 0.);
+        assert_eq!(view.index, CATALOGUE);
+        assert_eq!(view.fish, view.catalogue[..TANK_SIZE]);
+
+        view.show_fish(0, 0, 1.);
+        view.advance(settings.brood_seconds as f32);
+        assert_eq!(view.index, CATALOGUE);
+        assert_eq!(view.group, 1);
+    }
+
+    #[test]
+    fn a_full_catalogue_group_keeps_its_skins_cached_at_high_pixel_density() {
+        let book = BreedingRoom::default();
+        let mut view = MoscowAquarium::new(CATALOGUE, &book, Backdrop::FIRST, 0.);
+        let sex = Sex::Sire;
+        let look = Genome::founder(Strain::BerlinHalfBlackRed, sex).appearance(sex);
+        for (i, fish) in view.catalogue.iter_mut().take(TANK_SIZE).enumerate() {
+            *fish = (sex, Appearance { body: [80 + i as u8, 70, 90], ..look });
+        }
+        view.show_fish(CATALOGUE, 0, 0.);
+
+        let ctx = egui::Context::default();
+        ctx.set_pixels_per_point(8.);
+        let mut settings = ScreensaverSettings::default();
+        let mut history = crate::navigation::History::default();
+        let mut frame = || {
+            ctx.run(egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1600., 1000.))),
+                ..Default::default()
+            }, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    view.show(ui, &mut settings, 0., &mut history);
+                });
+            })
+        };
+
+        let initial = frame();
+        assert_eq!(initial.pixels_per_point, 8.);
+        let next = frame();
+        let manager = ctx.tex_manager();
+        let textures = manager.read();
+        assert!(next.textures_delta.set.iter().all(|(id, _)| {
+            textures.meta(*id).is_none_or(|meta| meta.name != "guppy lineage")
+        }), "drawing the same group should reuse its fish textures");
+    }
+
+    #[test]
+    fn opening_the_catalogue_adds_one_fish_from_the_latest_litter_of_each_bred_family() {
+        let mut book = BreedingRoom::default();
+        let mut rng = SmallRng::seed_from_u64(2023);
+        book.cross_with_count(1, &mut rng).unwrap();
+        let newest = book.cross_with_count(2, &mut rng).unwrap();
+        let original = book.fish(book.broods[newest].first).unwrap();
+        book.branch("Новая семья").unwrap();
+        let before = MoscowAquarium::new(CATALOGUE, &book, Backdrop::FIRST, 0.);
+        assert_eq!(&before.catalogue[Strain::ALL.len()..], &[(original.sex, original.look())]);
+
+        let latest = book.cross_with_count(1, &mut rng).unwrap();
+        let descendant = book.fish(book.broods[latest].first).unwrap();
+        let reopened = MoscowAquarium::new(CATALOGUE, &book, Backdrop::FIRST, 0.);
+        assert_eq!(
+            &reopened.catalogue[Strain::ALL.len()..],
+            &[(original.sex, original.look()), (descendant.sex, descendant.look())]
+        );
     }
 }

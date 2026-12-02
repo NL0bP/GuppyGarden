@@ -332,12 +332,7 @@ impl LineSession {
         }
         match (page.aquarium, page.moscow_aquarium) {
             (Some(index), _) => self.open_brood_aquarium(index, time),
-            (None, Some(index)) => self.guide.open_moscow_aquarium(
-                index,
-                self.screensaver,
-                false,
-                time,
-            ),
+            (None, Some(index)) => self.guide.open_moscow_aquarium(index, &self.book, time),
             (None, None) => self.close_brood_aquarium(),
         }
     }
@@ -474,8 +469,8 @@ impl LineSession {
         if let Some((strain, sex)) = field_guide::show(ui, &mut self.guide, &self.book) {
             self.add(Origin::Stock(strain), sex);
         }
-        if let Some((index, start_screensaver)) = self.guide.take_moscow_aquarium_request() {
-            self.guide.open_moscow_aquarium(index, self.screensaver, start_screensaver, t);
+        if let Some(index) = self.guide.take_moscow_aquarium_request() {
+            self.guide.open_moscow_aquarium(index, &self.book, t);
         }
     }
 

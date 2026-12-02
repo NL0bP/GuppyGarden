@@ -11,7 +11,7 @@ fn startup_opens_the_moscow_atlas_with_or_without_an_existing_nursery() {
     let temp = tempfile::tempdir().unwrap();
     let mut nursery = Nursery::open_in(Some(temp.path()));
     assert!(nursery.page == Page::Lines);
-    assert!(labels(&ctx, &mut nursery).iter().any(|s| s == "Аквариум берлинцев"));
+    assert!(labels(&ctx, &mut nursery).iter().any(|s| s == "Аквариум линии"));
     nursery.lines.book.cross(&mut rand::rng()).unwrap();
     nursery.lines.store();
     choose_experiment(&ctx, &mut nursery, "Опыт blond");
@@ -27,7 +27,7 @@ fn startup_opens_the_moscow_atlas_with_or_without_an_existing_nursery() {
 
     let mut reopened = Nursery::open_in(Some(temp.path()));
     assert!(reopened.page == Page::Lines);
-    assert!(labels(&ctx, &mut reopened).iter().any(|s| s == "Аквариум берлинцев"));
+    assert!(labels(&ctx, &mut reopened).iter().any(|s| s == "Аквариум линии"));
     assert_eq!(std::fs::read(&path).unwrap(), saved);
     assert_eq!(reopened.experiments.blond.garden.stock, before);
     assert_eq!(reopened.lines.book.broods.len(), 1);

@@ -433,7 +433,7 @@ fn help_opens_the_presentation_and_can_switch_the_game_to_english() {
         output
             .shapes
             .iter()
-            .any(|s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="Berlin guppy tank"))
+            .any(|s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="Strain aquarium"))
     );
     assert_eq!(game.lines.book.family().pair, original);
     let output = open_test_toolbar(&ctx, &mut game, render_app);
@@ -592,7 +592,7 @@ fn wide_toolbar_stays_above_the_atlas_tip_when_pinned_or_hovered() {
     let assert_header_above_tip = |output: &FullOutput| {
         let close = action_point(output, "^", 0).unwrap();
         let number = action_point(output, &build, 0).unwrap();
-        let tip = action_point(output, "Подсказка · Как пользоваться аквариумом берлинцев?", 0).unwrap();
+        let tip = action_point(output, "Подсказка · Как пользоваться аквариумом линии?", 0).unwrap();
         assert!((close.x - 750.).abs() < 2. && close.y < 55.);
         assert!(tip.y > number.y + 12., "{tip:?}, {number:?}");
         close

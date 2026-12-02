@@ -435,7 +435,9 @@ In **WGCV-2024 · results**, choose **Open results and clips**. The page lists t
 
 In **Moscow Guppies · 2023**, the tank shows 24 guppies of the selected strain. It starts with Berlin guppies. Choose one of the 17 strains under **Strain from the video** in the **Variants** panel to change the fish in the tank and see the female and male portraits. Click the water to feed the fish brine shrimp. The video link opens a close-up of the selected strain. **Use female** and **Use male** add the chosen fish to your pair and open Breeding. The menu follows the breeder’s title cards, so HB White appears in the collection as Half Black White (Canada).
 
-**Fullscreen aquarium** opens the line currently selected in the list. Change the line from the top panel; click the water to release brine shrimp. Choose **Screensaver** to cycle through all 17 lines. Its panel lets you set how often the fish and background change, enable compressor sound, and start or apply the settings. Choose **Return to atlas** or press Esc to leave. Move the pointer to the top edge to reveal the panel if it is hidden.
+**Fullscreen aquarium** opens the entire fish catalogue in groups of up to 24. Each built-in strain appears once per cycle. The final groups also include one fish from the latest brood of each family that has offspring. Reopen the aquarium after a new cross to refresh the list.
+
+Use the top panel to change the group or select one of the 17 strains from the video. To change groups automatically, choose **Screensaver** in the top panel, then **Start screensaver**. The settings let you choose how often the fish and background change and turn on compressor sound. Click the water to feed the fish brine shrimp. Choose **Return to atlas** or press Esc to leave. Move the pointer to the top edge to reveal the panel if it is hidden.
 
 In Aqua Paradise, four fish from the short swim together. Click the water to feed them brine shrimp. Choose a colour below the tank and click Use female or Use male to add the fish to your pair. Snow White represents the platinum-white fish.
 
@@ -466,7 +468,7 @@ Choose a group or search for a name you know. Compare the European, Russian and 
 
 The aquarium shows fish of the selected strain. To change them, use Strain from the video in the Variants panel or click one of the arrows below the list. Click the water to feed the fish brine shrimp.
 
-Fullscreen aquarium shows your selected strain. Screensaver cycles through all 17 strains. Move the pointer to the top edge to reveal the toolbar during playback.
+Fullscreen aquarium shows the entire catalogue and fish from your families in groups of up to 24. Move the pointer to the top edge to select a group or a strain from the video, or to start the screensaver.
 
 <!-- tip:aqua-paradise -->
 ### How do I replay the fish movements from the clip?

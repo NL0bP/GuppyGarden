@@ -80,6 +80,7 @@ impl ParentAquarium {
             &mut self.routes,
             &mut self.artemia,
             self.elapsed,
+            BroodSkin::Auto,
         );
     }
 }
