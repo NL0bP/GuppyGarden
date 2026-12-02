@@ -20,6 +20,22 @@ class BrowserAudioTests(unittest.TestCase):
             last = struct.unpack('<h', clip.readframes(1))[0]
             self.assertLessEqual(abs(last - first), 32)
 
+    def test_aquarium_audio_stays_a_continuous_background(self):
+        asset = build.ROOT / 'assets' / build.AUDIO_NAME
+        with wave.open(str(asset), 'rb') as clip:
+            window_frames = clip.getframerate() // 10
+            sample_window = struct.Struct(f'<{window_frames}h')
+            powers = []
+            for _ in range(clip.getnframes() // window_frames):
+                samples = sample_window.unpack(clip.readframes(window_frames))
+                powers.append(sum(sample * sample for sample in samples))
+
+        powers.sort()
+        quiet, loud = powers[len(powers) // 10], powers[len(powers) * 9 // 10]
+        self.assertGreater(quiet, 0)
+        # A spread of about 9 dB across 100 ms windows avoids sparse bursts.
+        self.assertLessEqual(loud, quiet * 8)
+
     def test_audio_only_change_updates_published_bundle_version(self):
         dist = Path('dist')
         assets = {dist / name: name.encode() for name in (

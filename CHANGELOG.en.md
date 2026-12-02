@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 97
+
+- The screensaver uses a continuous field recording of aquarium bubbles with a smoothed loop boundary. [Recording by CHallSmith, CC0](https://freesound.org/people/CHallSmith/sounds/870769/)
+
 ## Build 96
 
 - The aquarium screensaver now plays a loop of bubbles.
