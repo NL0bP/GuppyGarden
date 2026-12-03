@@ -5,7 +5,7 @@ use guppy_garden::{
     lineage::{
         ALBINO, Appearance, BLUE_CAP, BOLD_RAYS, CARPET, COBRA, CoverPigments, DARK_RIM, DUMBO, ENDLER_PATCHES,
         FIN_SPOTS, FINE_LACE, GOLD_PEDUNCLE, GRASS_STIPPLE, HALF_BLACK, KOI_CAP, LUTINO, MACULATUS,
-        FlankSpot, GrassColour, MALINKA, METAL_HEAD, MOSAIC, PEARL, RED_FLANK, SADDLEBACK_BAND, SHEER_BODY, SHEER_FINS, STREAKS, TIGER_BANDS, VAR, WILD_PATCHES,
+        FlankSpot, GrassColour, MALINKA, METAL_HEAD, MOSAIC, PEARL, RED_FLANK, SADDLEBACK_BAND, SHEER_BODY, SHEER_FINS, STREAKS, TIGER_BANDS, TailForm, VAR, WILD_PATCHES,
     },
 };
 use image::RgbaImage;
@@ -53,6 +53,7 @@ struct Pigment {
     tissue_depth_pct: u8,
     caudal_cobra_strength: u8,
     albino_caudal_print: Option<(u32, [u8; 3], u8)>,
+    wild_double_sword_blades: u8,
     blond: bool,
     small: bool,
     age: BroodAge,
@@ -151,6 +152,9 @@ fn pigments(sex: Sex, look: Appearance, small: bool, age: BroodAge) -> Pigment {
         marks: if uncoloured { look.ornaments & (ALBINO | LUTINO) } else { look.ornaments },
         caudal_cobra_strength: look.caudal_cobra_strength,
         albino_caudal_print: look.albino_caudal_print.filter(|_| !uncoloured),
+        wild_double_sword_blades: if !uncoloured && look.tail_form == TailForm::DoubleSword {
+            [0, 128, 255][usize::from(look.fin_folds.wild_double_sword_copies())]
+        } else { 0 },
         tissue_depth_pct: if !uncoloured && look.ornaments & SHEER_BODY != 0 {
             // Adjacent measurements share the same cached texture.
             look.body_depth_pct.div_ceil(2).saturating_mul(2)
@@ -259,6 +263,9 @@ struct Texel {
     koi_cap: u8,
     endler_black: u8,
     endler_orange: u8,
+    wild_sword_spot: u8,
+    wild_sword_blade: u8,
+    wild_sword_stripe: u8,
     metal_head: u8,
     tiger_bands: u8,
     dorsal_print: FinPrint,
@@ -692,6 +699,8 @@ impl Template {
                 endler_orange: if male {
                     byte(patch(0.76, 0.45, 0.15, 0.24).max(patch(0.40, 0.58, 0.19, 0.26)) * flank)
                 } else { 0 },
+                wild_sword_spot: byte(patch(0.457, 0.30, 0.053, 0.15)
+                    .max(0.80 * patch(0.493, 0.27, 0.036, 0.13)) * flank),
                 metal_head: byte(smooth(0.37, 0.54, along) * patch(0.83, 0.36, 0.38, 0.54)),
                 tiger_bands: byte(flank * smooth(0.18, 0.57, (along * 40. + (across * 5.).sin()).cos())
                     * (1. - smooth(0.40, 0.68, along))),
@@ -746,9 +755,15 @@ impl Template {
                 } else {
                     bottom - center
                 };
-                let edge = (back / (root - left_edge[y as usize]).max(0.025))
-                    .max((v - center).abs() / side.max(0.025));
+                let across_web = (v - center) / side.max(0.025);
+                let edge = (back / (root - left_edge[y as usize]).max(0.025)).max(across_web.abs());
                 t.tail_print = FinPrint::new(offset.atan2(back), back.hypot(offset) / root, edge, false, 1. / (width as f32 * root));
+                t.wild_sword_blade = byte(smooth(0.39, 0.66, across_web.abs()));
+                // Yellow cells occupy the inside of the shorter upper blade.
+                let upper = -across_web;
+                t.wild_sword_stripe = byte(smooth(0.43, 0.60, upper)
+                    * (1. - smooth(0.71, 0.86, upper))
+                    * smooth(0.12, 0.29, reach) * (1. - smooth(0.69, 0.95, reach)));
                 let boundary = 0.50 + 0.11 * (ray * 7.8).sin() + 0.04 * (ray * 16.3).sin();
                 t.fin_accent = byte(smooth(boundary - 0.06, boundary + 0.07, reach));
                 let carpet = spots(
@@ -804,6 +819,7 @@ impl Template {
         let cobra_flank = 255 - dye.line_pigments.plain_cobra_flank;
         let endler = dye.marks & ENDLER_PATCHES != 0 && !female;
         let wild = dye.marks & WILD_PATCHES != 0 && !female;
+        let wild_sword_flank = if wild { dye.line_pigments.wild_double_sword_flank } else { 0 };
         let red_flank = dye.marks & RED_FLANK != 0;
         let unlit_body = dye.unlit_body();
         let sheer_body = dye.marks & SHEER_BODY != 0;
@@ -1111,9 +1127,10 @@ impl Template {
                         rgb = mix(rgb, [21, 55, 91], mix_channel(0, t.tiger_bands, print_strength));
                     }
                     if endler || wild {
-                        let spot = if albino { [169, 91, 89] } else { [15, 28, 25] };
-                        rgb = mix(rgb, spot, t.endler_black);
-                        rgb = mix(rgb, [255, 76 + t.tone / 4, 19], t.endler_orange);
+                        let spot = if albino { [169, 91, 89] } else { mix([15, 28, 25], [22, 30, 48], wild_sword_flank) };
+                        rgb = mix(rgb, spot, mix_channel(t.endler_black, t.wild_sword_spot, wild_sword_flank));
+                        let orange = mix_channel(t.endler_orange, 0, wild_sword_flank);
+                        rgb = mix(rgb, [255, 76 + t.tone / 4, 19], orange);
                     }
                     let mut alpha = t.body_alpha;
                     let red_stripe = if red_flank { t.tissue.red_flank() } else { 0 };
@@ -1375,6 +1392,15 @@ impl Template {
                         let coverage = mix_channel(0, t.tail_print.markings(motifs & !TIGER_BANDS, 255).max(bars), dose);
                         rgb = mix(rgb, colour, coverage);
                         alpha = mix_channel(alpha, t.source[3], coverage);
+                    }
+                    if dye.wild_double_sword_blades != 0 {
+                        let ray = t.tail_print.clear_ray;
+                        let web = mix([112, 137, 153], [178, 191, 197], ray);
+                        let blade = mix([99, 145, 210], [191, 209, 229], t.fin_tone);
+                        let marked = mix(mix(web, blade, t.wild_sword_blade), [217, 207, 63], t.wild_sword_stripe);
+                        let density = mix_channel(32 + ray / 6, 243, t.wild_sword_blade.max(t.wild_sword_stripe));
+                        rgb = mix(rgb, marked, dye.wild_double_sword_blades);
+                        alpha = mix_channel(alpha, mix_channel(0, t.source[3], density), dye.wild_double_sword_blades);
                     }
                     rgb = dye.cover_pigments.shade(rgb);
                     if let Some(&(_, membrane, stem)) = young_columns.get(x) {

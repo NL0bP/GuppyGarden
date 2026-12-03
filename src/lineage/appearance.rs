@@ -15,6 +15,7 @@ pub enum CaudalLobe {
     HalfBlackBlue,
     MoscowGreen,
     AlbinoBlueTopaz,
+    WildDoubleSword,
 }
 
 /// Observed outlines carried by the separate caudal and dorsal stock copies.
@@ -37,6 +38,12 @@ impl FinFolds {
         self.sail + self.swept_sail
     }
 
+    pub fn wild_double_sword_copies(self) -> u8 {
+        let [a, b] = self.caudal_lobes;
+        u8::from(a == Some(CaudalLobe::WildDoubleSword))
+            + u8::from(b == Some(CaudalLobe::WildDoubleSword))
+    }
+
     fn from_copies(sex: Sex, caudal: Pair<[u8; 3]>, dorsal: Pair<Option<[u8; 3]>>) -> Self {
         let mut folds = Self::default();
         if sex == Sex::Sire {
@@ -44,6 +51,7 @@ impl FinFolds {
                 [69, 77, 172] => Some(CaudalLobe::HalfBlackBlue),
                 [109, 214, 157] => Some(CaudalLobe::MoscowGreen),
                 [50, 88, 173] => Some(CaudalLobe::AlbinoBlueTopaz),
+                regional::WILD_SWORD_CAUDAL => Some(CaudalLobe::WildDoubleSword),
                 _ => None,
             });
             for (tail, back) in [(caudal.0, dorsal.0), (caudal.1, dorsal.1)] {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::lines_ui::records::background_sources;
 use guppy_garden::localization::text as tr;
 
 impl SelectionTable {
@@ -180,6 +181,7 @@ impl SelectionTable {
                     "* Copy estimated from appearance",
                 ));
             }
+            background_sources::show(ui, fish);
         });
         ui.collapsing(
             tr("Хромосомы и наследуемые признаки"),

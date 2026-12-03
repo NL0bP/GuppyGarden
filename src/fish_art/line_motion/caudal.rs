@@ -91,20 +91,34 @@ fn male_rim(lobe: CaudalLobe, q: f32) -> Vec2 {
         (0.53,0.45), (0.46,0.56), (0.40,0.67), (0.33,0.75), (0.26,0.81),
         (0.18,0.79), (0.10,0.73),
     ];
+    // OT-162, 5:05. Both blades narrow towards their tips, with a much
+    // shorter rounded membrane in between. Coordinates follow the body axis.
+    const WILD_SWORD: [(f32, f32); 17] = [
+        (0.40, -0.36), (0.34, -0.305), (0.26, -0.226), (0.197, -0.143),
+        (0.161, -0.100), (0.168, -0.068), (0.175, -0.044), (0.183, -0.016),
+        (0.185, 0.015), (0.182, 0.050), (0.174, 0.078), (0.177, 0.107),
+        (0.202, 0.138), (0.273, 0.194), (0.382, 0.279), (0.514, 0.381),
+        (0.66, 0.50),
+    ];
     let (rim, length, half_span) = match lobe {
         CaudalLobe::HalfBlackBlue => (&BLUE, 0.63, 0.57),  // ZK-008, 00:55.
         CaudalLobe::MoscowGreen => (&GREEN, 0.77, 0.70),   // ZK-004, 00:36.
         CaudalLobe::AlbinoBlueTopaz => (&TOPAZ, 0.77, 0.65), // ZK-065, 05:41.
+        CaudalLobe::WildDoubleSword => (&WILD_SWORD, 0.66, 0.57),
     };
     sample_rim(rim, q, length, half_span)
 }
 
 pub(super) fn measured_rim(shape: &Caudal, q: f32) -> Option<(Vec2, f32)> {
     let look = &shape.look;
-    if !matches!(look.tail_form, TailForm::Triangle | TailForm::Fan)
-        || look.ornaments & (CROWNTAIL | SWALLOW) != 0 { return None; }
+    if look.ornaments & (CROWNTAIL | SWALLOW) != 0 { return None; }
+    if look.tail_form == TailForm::DoubleSword {
+        let copies = look.fin_folds.wild_double_sword_copies();
+        return (copies > 0).then(|| (male_rim(CaudalLobe::WildDoubleSword, q), f32::from(copies) * 0.5));
+    }
+    if !matches!(look.tail_form, TailForm::Triangle | TailForm::Fan) { return None; }
     let white = look.line_pigments.white_caudal;
-    let [a, b] = look.fin_folds.caudal_lobes;
+    let [a, b] = look.fin_folds.caudal_lobes.map(|lobe| lobe.filter(|&lobe| lobe != CaudalLobe::WildDoubleSword));
     match (a, b) {
         (None, None) => (white > 0).then(|| (white_rim(shape.sex, q), f32::from(white) / 255.)),
         (Some(a), Some(b)) if a == b => Some((male_rim(a, q), 1.)),

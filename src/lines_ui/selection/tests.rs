@@ -3,6 +3,129 @@ use guppy_garden::breeding_room::Origin;
 use rand::{SeedableRng, rngs::StdRng};
 
 #[test]
+fn background_estimate_sources_match_the_line_and_sex_in_the_comparison() {
+    use guppy_garden::localization::{Language, with_language};
+
+    let mut book = BreedingRoom::default();
+    with_language(Language::English, || {
+        for (strain, male_source, female_source) in [
+            (Strain::PearlLemon, "photo 22 · OT-175", None),
+            (Strain::PearlGold, "photo 23 · OT-176", None),
+            (Strain::PearlGrey, "photo 24 · OT-177", None),
+            (Strain::Wild, "fig. 1C · OT-218", Some("fig. 1D · OT-218")),
+            (Strain::WildDoubleSword, "5:05 · OT-162", None),
+            (Strain::WildLowerSword, "5:13 · OT-163", None),
+        ] {
+            let sire = book.introduce(Origin::Stock(strain), Sex::Sire);
+            let dam = book.introduce(Origin::Stock(strain), Sex::Dam);
+            let ctx = egui::Context::default();
+            let output = estimate_comparison_frame(&ctx, &book, [sire, dam], Vec::new());
+            let male = format!("{male_source} · male, side view");
+            assert!(estimate_comparison_text(&output, &male).is_some(), "{strain:?}");
+            if let Some(female_source) = female_source {
+                let female = format!("{female_source} · female, side view");
+                assert!(estimate_comparison_text(&output, &female).is_some(), "{strain:?}");
+            } else {
+                assert!(estimate_comparison_text(
+                    &output,
+                    "No identifiable female photo is available for this line.",
+                ).is_some(), "{strain:?}");
+            }
+            assert!(estimate_comparison_text(
+                &output,
+                "Storozhev, final table 1 · 16 combinations",
+            ).is_some(), "{strain:?}");
+        }
+    });
+}
+
+#[test]
+fn background_estimate_sources_open_the_packaged_frame_and_exclude_descendants_and_imports() {
+    use guppy_garden::localization::{Language, with_language};
+
+    let mut book = BreedingRoom::default();
+    let sire = book.introduce(Origin::Stock(Strain::WildDoubleSword), Sex::Sire);
+    let dam = book.introduce(Origin::Stock(Strain::WildDoubleSword), Sex::Dam);
+    book.select(sire).unwrap();
+    book.select(dam).unwrap();
+    let brood = book
+        .cross_with_count(1, &mut StdRng::seed_from_u64(3))
+        .unwrap();
+    let child = book.broods[brood].first;
+    let imported = book.import_fsh(&book.export_fsh(child).unwrap()).unwrap();
+    with_language(Language::Russian, || {
+        let ctx = egui::Context::default();
+        let source_label = "5:05 · OT-162 · самец сбоку";
+        for (label, url) in [
+            (source_label, "https://nl0bp.github.io/GuppyGarden/visual-review/atlas-103/sources/056-sire.webp"),
+            ("Сторожев, итоговая таблица 1", "https://nl0bp.github.io/GuppyGarden/visual-review/background-table.png"),
+        ] {
+            let founder_frame = estimate_comparison_frame(&ctx, &book, [sire, dam], Vec::new());
+            let pos = estimate_comparison_text(&founder_frame, label)
+                .expect("source beside founders' estimates");
+            for pressed in [true, false] {
+                let output = estimate_comparison_frame(
+                    &ctx,
+                    &book,
+                    [sire, dam],
+                    vec![
+                        egui::Event::PointerMoved(pos),
+                        egui::Event::PointerButton {
+                            pos,
+                            pressed,
+                            button: egui::PointerButton::Primary,
+                            modifiers: Default::default(),
+                        },
+                    ],
+                );
+                if !pressed {
+                    assert!(output.platform_output.commands.iter().any(|command| matches!(
+                        command,
+                        egui::OutputCommand::OpenUrl(target) if target.url == url && target.new_tab
+                    )), "{label}");
+                }
+            }
+        }
+
+        let output = estimate_comparison_frame(&ctx, &book, [child, imported], Vec::new());
+        assert!(estimate_comparison_text(&output, "M*M* G*G* E*E* X*X*").is_some());
+        assert!(estimate_comparison_text(&output, source_label).is_none());
+        assert!(estimate_comparison_text(&output, "Сторожев, итоговая таблица 1").is_none());
+    });
+}
+
+fn estimate_comparison_frame(
+    ctx: &egui::Context,
+    book: &BreedingRoom,
+    subjects: [FishId; 2],
+    events: Vec<egui::Event>,
+) -> egui::FullOutput {
+    let mut table = SelectionTable {
+        compared: subjects.map(Some),
+        ..Default::default()
+    };
+    ctx.run(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1040., 1600.))),
+            events,
+            ..Default::default()
+        },
+        |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| table.comparison(ui, book, 0.));
+        },
+    )
+}
+
+fn estimate_comparison_text(output: &egui::FullOutput, expected: &str) -> Option<egui::Pos2> {
+    output.shapes.iter().find_map(|item| match &item.shape {
+        egui::Shape::Text(text) if text.galley.text().contains(expected) => {
+            Some(text.pos + text.galley.size() * 0.5)
+        }
+        _ => None,
+    })
+}
+
+#[test]
 fn four_locus_queries_preserve_allele_case_and_treat_only_search_question_marks_as_wildcards() {
     for (query, observed, result) in [
         ("MM ?? Ee xx", "MM Gg Ee xx", true),

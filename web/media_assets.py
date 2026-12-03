@@ -14,12 +14,15 @@ def aquarium_files(root: Path) -> dict[str, Path]:
 
 
 def atlas_comparison_files(root: Path) -> dict[str, Path]:
-    directory = root / "docs" / "visual-review"
-    return {
+    docs = root / "docs"
+    directory = docs / "visual-review"
+    files = {
         f"visual-review/{path.relative_to(directory).as_posix()}": path
         for path in sorted(directory.glob("atlas-[0-9]*/**/*"))
         if path.is_file()
     }
+    files["visual-review/background-table.png"] = docs / "guppy-background-table.png"
+    return files
 
 
 def media_files(root: Path, *, include_clips: bool = True) -> list[str]:

@@ -1,4 +1,7 @@
-use super::{Birth, FishId, LineSession, Parentage, Sex, Tab, Ui, egui, fish_art, tr};
+use super::{
+    Birth, FishId, LineSession, Parentage, Sex, Tab, Ui, egui, fish_art, records::background_sources,
+    tr,
+};
 use crate::appearance;
 use egui::{Button, Frame, Rect, ScrollArea, SidePanel, pos2, vec2};
 use guppy_garden::localization::pick;
@@ -433,6 +436,7 @@ impl LineSession {
         );
         ui.collapsing(pick("Генотип", "Genotype"), |ui| {
             ui.label(fish.genome.genotype_description(fish.sex));
+            background_sources::show(ui, fish);
         });
         if let Birth::Litter(_) = fish.birth
             && let Some(litter) = self.book.birth(id)

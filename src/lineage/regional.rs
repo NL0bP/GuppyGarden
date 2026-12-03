@@ -27,6 +27,10 @@ pub(super) const DUMBO_RED_MOSAIC_TAIL: [u8; 3] = [180, 40, 50];
 pub(super) const DUMBO_RED_MOSAIC_DORSAL: [u8; 3] = [170, 42, 52];
 pub(super) const WHITE_MOSAIC_CAUDAL: [u8; 3] = [232, 231, 220];
 pub(super) const WHITE_MOSAIC_DORSAL: [u8; 3] = [218, 220, 211];
+// Original pigment copies in saved OT-162 stocks and their descendants.
+pub(super) const WILD_SWORD_BODY: [u8; 3] = [113, 164, 180];
+pub(super) const WILD_SWORD_CAUDAL: [u8; 3] = [111, 166, 207];
+pub(super) const WILD_SWORD_DORSAL: [u8; 3] = [139, 151, 141];
 
 // The lateral sheen is visible separately from the cheeks and base body
 // colour. The earlier palette keys cover the pigment copies in saved families.
@@ -39,6 +43,7 @@ pub(super) fn sire_body_accent(copy: [u8; 3]) -> Option<[u8; 3]> {
         [197, 205, 218] => [70, 115, 177],                   // Dat MS34
         [139, 166, 176] => [47, 105, 139],                   // Dat MS35
         [142, 146, 149] => [102, 127, 120],                  // Fish UA 3:04
+        WILD_SWORD_BODY => [149, 169, 193],                  // OT-162, 5:05.
         _ => return zeke::sire_body_accent(copy),
     })
 }
@@ -641,7 +646,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [27, 22, 25, 39],
         ),
         WildDoubleSword => model(
-            [[113, 164, 180], [111, 166, 207], [139, 151, 141]],
+            [WILD_SWORD_BODY, WILD_SWORD_CAUDAL, WILD_SWORD_DORSAL],
             DoubleSword,
             WILD_PATCHES | SHEER_FINS,
             [95, 36],

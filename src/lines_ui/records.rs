@@ -4,6 +4,7 @@ use guppy_garden::lineage::{Appearance, CARPET, MACULATUS, MALINKA, PEARL, VAR};
 use guppy_garden::localization::{pick, text as tr};
 
 mod advice;
+pub(super) mod background_sources;
 mod birth_comparison;
 mod birth_transmission;
 #[cfg(test)]
@@ -669,6 +670,7 @@ impl LineSession {
             tr("Показать генотип этой рыбы"),
             |ui| {
                 ui.label(fish.genome.genotype_description(fish.sex));
+                background_sources::show(ui, fish);
                 ui.label(crate::help::blond_inheritance(fish.genome.blond_locus().dose()));
                 advice::raspberry_inheritance(ui, fish);
             },

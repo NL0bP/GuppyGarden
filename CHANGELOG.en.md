@@ -8,6 +8,8 @@
 - Fish descriptions reflect how the background affects the expressed coat. The comparison view shows body and tail colour swatches alongside their names.
 - The forecast shows odds for recorded loci when the complete background is unknown. The Punnett square explains which loci are outside the current view and when the calculation uses estimates based on appearance.
 - Selection can rank potential partners by the chance of producing offspring with a requested M/G/E/X formula. Each candidate is paired with the opposite-sex breeder in the current pair.
+- The six Atlas founder stocks with estimates now link to the specimens used to infer their background and to Storozhev's final table. Captions identify the specimen's sex and view and indicate whether a female reference is available. [Colour and breeding guide](docs/guppy-colour-genetics.ru.md#оценки-по-оригинальным-образцам)
+- The male Wild Double Sword has a shorter, yellow-striped upper lobe and a longer blue lower ray. Its coat has been matched to the side view in OT-162. [Atlas specimen, Builds 106 and 107, and motion review](docs/visual-review/atlas-107/index.html)
 
 ## Build 106
 

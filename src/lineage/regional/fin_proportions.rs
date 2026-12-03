@@ -102,6 +102,7 @@ fn dorsal(copy: [u8; 3], sex: Sex, grass: Option<GrassColour>) -> (u16, u16) {
         ([35, 62, 111], Dam) => (125, 132),
         ([199, 81, 56], Sire) => (74, 146),
         ([228, 128, 52], Sire) => (70, 155),
+        (super::WILD_SWORD_DORSAL, Sire) => (118, 130), // OT-162, 5:05.
         // The extended dark dorsal overlaps the caudal in Flamenco photo 018.
         ([55, 157, 107], Sire) => (73, 194),
         // C7 at 2:55 and 6:10 shows the same pale ray lowered and raised.
@@ -175,6 +176,10 @@ pub(in crate::lineage) fn expressed(
 ) -> [u8; 4] {
     // Restrict the measured opening to the males with an expressed fan.
     let tail = |copy: [u8; 3]| {
+        if sex == Sex::Sire && form == TailForm::DoubleSword && copy == super::WILD_SWORD_CAUDAL {
+            // In the OT-162 profile the long sword reaches two-thirds of standard length.
+            return (70, 46, 120);
+        }
         if sex == Sex::Sire && form == TailForm::Fan {
             if let Some((length, opening)) = open_fan(copy) {
                 return (length, opening, 178);

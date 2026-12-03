@@ -251,6 +251,42 @@ fn caudal_red(atlas: &ColorImage) -> u8 {
 }
 
 #[test]
+fn wild_double_sword_male_shows_a_yellow_upper_ray_blue_lower_blade_and_clear_web() {
+    let sex = Sex::Sire;
+    let look = Genome::founder(Strain::WildDoubleSword, sex).appearance(sex);
+    let out = super::portrait(&Context::default(), sex, look, 0.);
+    let image = super::rasterized(&out, [280, 210]);
+    let [[head_x, _], [joint_x, joint_y]] = body_landmarks(&out, sex, look, BroodAge::ADULT);
+    let unit = head_x - joint_x;
+    let (mut yellow, mut blue, mut orange) = (0, 0, 0);
+    for (y, row) in image.pixels.chunks_exact(image.width()).enumerate() {
+        for (x, pixel) in row.iter().enumerate() {
+            let [r, g, b, a] = pixel.to_srgba_unmultiplied();
+            if a < 100 { continue; }
+            let along = (x as f32 - joint_x) / unit;
+            let relative_y = (y as f32 - joint_y) / unit;
+            if (0.09..0.71).contains(&along) && r > 154 && r > g.saturating_add(55) {
+                orange += 1;
+            } else if along < -0.07 {
+                if relative_y < -0.05 && r.min(g) > b.saturating_add(32) { yellow += 1; }
+                if relative_y > 0.06 && b > r.saturating_add(24) { blue += 1; }
+            }
+        }
+    }
+    assert!(yellow >= 6 && blue >= 20 && orange < 6, "yellow={yellow}, blue={blue}, orange={orange}");
+
+    let atlas = super::skin(&out);
+    let root = crate::fish_art::tail_root(sex);
+    let membrane = super::sample_atlas(&atlas, true, root * 0.65, 0.501);
+    assert!((10..100).contains(&membrane.a()), "{membrane:?}");
+    let u = root + 0.47 * (1. - root);
+    let (top, bottom) = crate::fish_art::motion::body_section(sex, u);
+    let spot = super::sample_atlas(&atlas, false, u, top + 0.28 * (bottom - top));
+    let flank = super::sample_atlas(&atlas, false, u, top + 0.64 * (bottom - top));
+    assert!(spot.a() > 200 && spot.r().saturating_add(35) < flank.r(), "{spot:?} vs {flank:?}");
+}
+
+#[test]
 fn visual_audit_exports_every_catalogue_portrait() {
     let Ok(dir) = std::env::var("GUPPY_VISUAL_AUDIT_DIR") else {
         return;

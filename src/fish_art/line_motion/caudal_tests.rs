@@ -1,4 +1,5 @@
 use super::*;
+use crate::fish_art::{LineView, draw_line_at_age};
 use bevy_egui::egui::{Context, Shape};
 use guppy_garden::lineage::{Genome, Strain};
 
@@ -19,6 +20,72 @@ fn inspected_stock(stock: Strain, sex: Sex, yaw: f32, elevation: f32, time: f32)
         Shape::Mesh(m) => Some((*m).clone()),
         _ => None,
     }).unwrap()
+}
+
+#[test]
+fn wild_double_sword_male_has_a_short_upper_sword_in_inspection_and_swimming() {
+    let sex = Sex::Sire;
+    let look = Genome::founder(Strain::WildDoubleSword, sex).appearance(sex);
+    let inspect = LineView::Inspection(0.);
+    let swim = LineView::Brood {
+        depth: 0.,
+        dense: false,
+        effort: 0.3,
+        mouth_target: None,
+        display: 0.,
+    };
+    for (view, time) in [(inspect, 0.), (swim, 1.7)] {
+        let out = Context::default().run(Default::default(), |ctx| {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            let pose = Pose::portrait(pos2(230., 150.), 125., 1., time);
+            draw_line_at_age(&painter, sex, look, pose, view, BroodAge::ADULT);
+        });
+        let mesh = out.shapes.iter().find_map(|s| match &s.shape {
+            Shape::Mesh(mesh) => Some(mesh.as_ref()),
+            _ => None,
+        }).unwrap();
+        let ray = |q, tip| projected_caudal_ray(mesh, sex, look, BroodAge::ADULT, q, tip);
+        let joint = ray(0., false);
+        let body = photographed_point(mesh, 0.982, 0.47).unwrap() - joint;
+        let down = vec2(-body.y, body.x);
+        let offset = |q| {
+            let d = ray(q, true) - joint;
+            [-d.dot(body) / body.length_sq(), d.dot(down) / body.length_sq()]
+        };
+        let [upper, centre, lower] = [-1., 0., 1.].map(offset);
+        assert!((0.27..0.49).contains(&upper[0]) && (-0.48..-0.25).contains(&upper[1]), "{upper:?}");
+        assert!((0.52..0.76).contains(&lower[0]) && (0.32..0.64).contains(&lower[1]), "{lower:?}");
+        assert!(centre[0] < upper[0] * 0.70, "{centre:?}");
+    }
+}
+
+#[test]
+fn wild_double_sword_shape_follows_existing_caudal_copies_in_saved_sons() {
+    use rand::{SeedableRng, rngs::StdRng};
+    let sex = Sex::Sire;
+    let strain = Strain::WildDoubleSword;
+    let founder = Genome::founder(strain, sex);
+    let restored = serde_json::from_slice::<Genome>(&serde_json::to_vec(&founder).unwrap()).unwrap();
+    let son = Genome::offspring(
+        Genome::founder(Strain::GoldenDoubleSword, Sex::Dam), restored, sex,
+        &mut StdRng::seed_from_u64(42),
+    );
+    let shape = |genome: Genome| Caudal::new(sex, genome.appearance(sex), 1.);
+    let dip = |shape: &Caudal| shape.ray(1., 0.).0 - shape.ray(-1., 0.).0;
+    let wild = shape(restored);
+    let mixed = shape(son);
+    assert_eq!(mixed.look.tail_form, TailForm::DoubleSword);
+    assert!(son.possible_child(Genome::founder(Strain::GoldenDoubleSword, Sex::Dam), restored, sex));
+    assert!(dip(&wild) > 0.30 && dip(&mixed) > 0.13 && dip(&mixed) < dip(&wild), "{} {}", dip(&wild), dip(&mixed));
+    let mut young = wild;
+    young.age = BroodAge::at_week(3);
+    assert!(dip(&young) < dip(&mixed), "{}", dip(&young));
+    for other in [Strain::WildLowerSword, Strain::GoldenDoubleSword, Strain::BlueScissortail] {
+        let other = shape(Genome::founder(other, sex));
+        assert!(caudal::measured_rim(&other, 1.).is_none());
+    }
+    let dam = Genome::founder(strain, Sex::Dam).appearance(Sex::Dam);
+    assert!(caudal::measured_rim(&Caudal::new(Sex::Dam, dam, 1.), 1.).is_none());
 }
 
 #[test]

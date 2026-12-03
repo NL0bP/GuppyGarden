@@ -1,4 +1,7 @@
-use super::{FINE_LACE, GRASS_STIPPLE, Pair, RED_COBRA_BODY, RED_COBRA_CAUDAL, Sex, mean_rgb, regional::zeke};
+use super::{
+    FINE_LACE, GRASS_STIPPLE, Pair, RED_COBRA_BODY, RED_COBRA_CAUDAL, Sex, mean_rgb,
+    regional::{WILD_SWORD_BODY, WILD_SWORD_DORSAL, zeke},
+};
 
 type Rgb = [u8; 3];
 
@@ -33,6 +36,7 @@ pub struct LinePigments {
     pub fine_streaks: u8,
     pub red_back: u8,
     pub plain_dorsal: u8,
+    pub wild_double_sword_flank: u8,
 }
 
 pub(super) fn expressed_tint(left: Option<Rgb>, right: Option<Rgb>) -> Option<(Rgb, u8)> {
@@ -103,6 +107,7 @@ impl LinePigments {
             fine_streaks: dose(fin.0 == [228, 128, 52], fin.1 == [228, 128, 52]),
             red_back: dose(body.0 == Some([185, 194, 181]), body.1 == Some([185, 194, 181])),
             plain_dorsal: dose(plain_dorsal(dorsal.0), plain_dorsal(dorsal.1)),
+            wild_double_sword_flank: dose(body.0 == Some(WILD_SWORD_BODY), body.1 == Some(WILD_SWORD_BODY)),
             ..shared
         }
     }
@@ -123,6 +128,7 @@ pub(super) fn male_body(copy: Rgb, matching_copies: bool) -> Rgb {
         [112, 189, 146] => [202, 195, 158], // Moscow Green Cobra, 04:22
         [220, 202, 55] => [63, 107, 143],   // Fish UA 02:00, Dumbo Ear Red Dragon, photo 2
         [107, 157, 211] => [193, 210, 218], // Blue Sapphire side views, 02:22–02:26
+        WILD_SWORD_BODY => [157, 170, 182], // OT-162, 5:05.
         _ => zeke::sire_pigment(copy),
     }
 }
@@ -140,6 +146,7 @@ pub(super) fn male_fin(copy: Rgb) -> Rgb {
         [239, 186, 82] => [147, 75, 86],    // Red dorsal above the blue flank
         [72, 102, 212] => [173, 172, 209],  // Blue Sapphire: lavender caudal under cool light
         [107, 130, 208] => [163, 173, 195], // its smaller dorsal
+        WILD_SWORD_DORSAL => [93, 94, 88],
         _ => zeke::sire_pigment(copy),
     }
 }
