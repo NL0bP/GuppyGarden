@@ -87,7 +87,7 @@ fn sample_png() -> Vec<u8> {
 }
 
 fn distinctive_genome() -> Genome {
-    let mut value = serde_json::to_value(Genome::founder(Strain::Wild, Sex::Sire)).unwrap();
+    let mut value = serde_json::to_value(Genome::founder(Strain::BackgroundGrey, Sex::Sire)).unwrap();
     let selection = &mut value["selection"];
     selection["body"] = serde_json::json!([[20, 131, 197], [20, 132, 197]]);
     selection["fin"] = serde_json::json!([[245, 239, 226], [245, 240, 226]]);
@@ -184,7 +184,7 @@ fn native_fsh_rejects_bad_snapshot_and_wrong_version() {
     let genome = distinctive_genome();
     assert!(FshExchange::new("A", genome, Some(b"not a PNG")).is_err());
     assert!(matches!(
-        FishFile::decode(b"GGFSH 4\n{}"),
+        FishFile::decode(b"GGFSH 7\n{}"),
         Err(RoeError::Version)
     ));
     let mut png = sample_png();

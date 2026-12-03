@@ -255,7 +255,7 @@ fn all_sixteen_author_backgrounds_have_the_original_table_names() {
         assert_eq!(background::Background::known(doses).name(), Some(name));
     }
     assert!(
-        Genome::founder(Strain::PearlLemon, Sire)
+        Genome::founder(Strain::Flamenco, Sire)
             .background_name()
             .is_none()
     );

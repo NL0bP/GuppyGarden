@@ -2,6 +2,12 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 106
+
+- The `M/G/E/X` background genes affect the intensity of coat colour on the body and fins as guppies mature. [The same coat on two backgrounds](docs/guppy-coat-example.webp)
+- Six Atlas stocks have background genotype estimates based on the reference specimens. Asterisks mark individual estimated copies on the fish card. Those marks pass to offspring and are saved in `.fsh` and `.roe` files. [Colour and breeding guide](docs/guppy-colour-genetics.ru.md)
+- Added an index to the local collection of 252 source files and a guide to primary research on guppy species, inheritance and colour. [Collection index](references/README.md) · [Research guide](docs/guppy-selection-research.ru.md)
+
 ## Build 105
 
 - Restored the black rear flank and caudal peduncle of the Canadian Half Black White male and female. The black ends at the arc where the milky or translucent blue caudal rays begin. [Atlas comparison and swimming footage](docs/visual-review/atlas-105/index.html)

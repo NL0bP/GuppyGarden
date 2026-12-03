@@ -1,4 +1,7 @@
-use super::{BreedingRoom, FishId, RoeError, RoeExchange, roe::valid_label};
+use super::{
+    BreedingRoom, FishId, RoeError, RoeExchange,
+    roe::{valid_label, version_header, versioned_payload},
+};
 use crate::lineage::Genome;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
@@ -7,7 +10,13 @@ use std::io::{self, Cursor};
 mod legacy;
 pub use legacy::{LegacyFsh, LegacyRoe};
 
-const FSH_HEADERS: [&[u8]; 3] = [b"GGFSH 1\n", b"GGFSH 2\n", b"GGFSH 3\n"];
+const ESTIMATED_BACKGROUND_VERSION: u8 = 5;
+const FSH_HEADERS: &[(u8, &[u8])] = &[
+    (1, b"GGFSH 1\n"),
+    (2, b"GGFSH 2\n"),
+    (3, b"GGFSH 3\n"),
+    (ESTIMATED_BACKGROUND_VERSION, b"GGFSH 5\n"),
+];
 const MAX_SNAPSHOT_SIDE: usize = 512;
 const MAX_PNG_BYTES: usize = 256 * 1024;
 
@@ -32,11 +41,11 @@ impl FishFile {
         if bytes.len() > Self::MAX_BYTES {
             return Err(RoeError::TooLarge);
         }
-        if let Some((version, json)) = super::roe::versioned_payload(bytes, FSH_HEADERS) {
+        if let Some((version, json)) = versioned_payload(bytes, FSH_HEADERS) {
             let file: FshExchange =
                 serde_json::from_slice(json).map_err(|_| RoeError::InvalidFile)?;
             file.validate()?;
-            if version < file.genome.exchange_version() {
+            if version < file.minimum_version() {
                 return Err(RoeError::Version);
             }
             return Ok(Self::Fsh(file));
@@ -139,12 +148,21 @@ impl FshExchange {
 
     pub fn encode(&self) -> Result<Vec<u8>, RoeError> {
         self.validate()?;
-        let mut bytes = FSH_HEADERS[2].to_vec();
+        let version = self.minimum_version().max(3);
+        let mut bytes = version_header(FSH_HEADERS, version)?.to_vec();
         serde_json::to_writer(&mut bytes, self).map_err(|_| RoeError::InvalidFile)?;
         if bytes.len() > FishFile::MAX_BYTES {
             return Err(RoeError::TooLarge);
         }
         Ok(bytes)
+    }
+
+    fn minimum_version(&self) -> u8 {
+        if self.genome.has_estimated_background() {
+            ESTIMATED_BACKGROUND_VERSION
+        } else {
+            self.genome.exchange_version()
+        }
     }
 
     fn validate(&self) -> Result<(), RoeError> {

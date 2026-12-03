@@ -21,14 +21,32 @@ const HOMOZYGOUS: [(&str, [u8; 3]); 16] = [
     ("Прозрачный", [206, 221, 218]),
 ];
 
-/// An absent copy records undocumented ancestry. A known grandparental copy can
-/// reappear in a later generation even when the other parent had no formula.
+const UNESTIMATED: [Pair<bool>; 4] = [Pair(false, false); 4];
+
+fn unestimated() -> [Pair<bool>; 4] {
+    UNESTIMATED
+}
+
+fn no_estimates(copies: &[Pair<bool>; 4]) -> bool {
+    *copies == UNESTIMATED
+}
+
+/// An absent copy records undocumented ancestry. Estimates travel with each
+/// copied allele, including when both the estimated and recorded allele agree.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct Background(pub(super) [Pair<Option<bool>>; 4]);
+pub(super) struct Background {
+    #[serde(rename = "background")]
+    copies: [Pair<Option<bool>>; 4],
+    #[serde(rename = "background_estimates", default = "unestimated", skip_serializing_if = "no_estimates")]
+    estimated: [Pair<bool>; 4],
+}
 
 impl Background {
     pub(super) fn known(doses: [u8; 4]) -> Self {
-        Self(doses.map(|dose| Pair(Some(dose == 2), Some(dose != 0))))
+        Self {
+            copies: doses.map(|dose| Pair(Some(dose == 2), Some(dose != 0))),
+            estimated: UNESTIMATED,
+        }
     }
 
     pub(super) fn founder(strain: Strain) -> Self {
@@ -39,37 +57,113 @@ impl Background {
             Strain::HalfBlackWhite => Self::known([0, 1, 1, 2]),
             Strain::BackgroundGrey => Self::known([0; 4]),
             Strain::BackgroundClear => Self::known([2; 4]),
-            _ => Self([Pair::same(None); 4]),
+            // Zaytsev plates 22–24 and table 1 of Storozhev. The photographs
+            // support the choice of background colour, not an observed genotype.
+            Strain::PearlLemon => Self::estimate([2, 2, 2, 0]),
+            Strain::PearlGold => Self::estimate([0, 2, 0, 2]),
+            Strain::PearlGrey => Self::estimate([0; 4]),
+            // Khoo fig. 1C–D and V_yGPiStv1M 05:05/05:13 identify the wild phenotype.
+            Strain::Wild | Strain::WildDoubleSword | Strain::WildLowerSword => Self::estimate([0; 4]),
+            _ => Self { copies: [Pair(None, None); 4], estimated: UNESTIMATED },
         }
     }
 
+    fn estimate(doses: [u8; 4]) -> Self {
+        Self { estimated: [Pair(true, true); 4], ..Self::known(doses) }
+    }
+
+    fn alleles(self, locus: usize) -> Pair<(Option<bool>, bool)> {
+        let Pair(maternal, paternal) = self.copies[locus];
+        let Pair(maternal_estimate, paternal_estimate) = self.estimated[locus];
+        Pair((maternal, maternal_estimate), (paternal, paternal_estimate))
+    }
+
     pub(super) fn cross(self, sire: Self, rng: &mut impl Rng) -> Self {
-        Self(std::array::from_fn(|i| self.0[i].cross(sire.0[i], rng)))
+        let inherited: [_; 4] =
+            std::array::from_fn(|i| self.alleles(i).cross(sire.alleles(i), rng));
+        Self {
+            copies: inherited.map(|Pair((dam, _), (sire, _))| Pair(dam, sire)),
+            estimated: inherited.map(|Pair((_, dam), (_, sire))| Pair(dam, sire)),
+        }
     }
 
     pub(super) fn inherited(self, dam: Self, sire: Self) -> bool {
-        (0..4).all(|i| self.0[i].inherited(dam.0[i], sire.0[i]))
+        (0..4).all(|i| self.alleles(i).inherited(dam.alleles(i), sire.alleles(i)))
     }
 
-    pub(super) fn formula(self) -> String {
+    pub(super) fn has_estimates(self) -> bool {
+        !no_estimates(&self.estimated)
+    }
+
+    pub(super) fn valid(self) -> bool {
+        (0..4).all(|i| {
+            let Pair((dam, dam_estimate), (sire, sire_estimate)) = self.alleles(i);
+            (!dam_estimate || dam.is_some()) && (!sire_estimate || sire.is_some())
+        })
+    }
+
+    pub(super) fn matches_founder(self, reference: Self) -> bool {
+        self == reference || self == reference.without_estimates()
+    }
+
+    pub(super) fn without_estimates(self) -> Self {
+        Self {
+            copies: std::array::from_fn(|i| {
+                let Pair((dam, dam_estimate), (sire, sire_estimate)) = self.alleles(i);
+                Pair(dam.filter(|_| !dam_estimate), sire.filter(|_| !sire_estimate))
+            }),
+            estimated: UNESTIMATED,
+        }
+    }
+
+    pub(super) fn copies(self) -> [[Option<bool>; 2]; 4] {
+        self.copies.map(|Pair(dam, sire)| [dam, sire])
+    }
+
+    pub(super) fn estimated_values(self) -> [[Option<bool>; 2]; 4] {
+        std::array::from_fn(|i| {
+            let Pair((dam, dam_estimate), (sire, sire_estimate)) = self.alleles(i);
+            [dam.filter(|_| dam_estimate), sire.filter(|_| sire_estimate)]
+        })
+    }
+
+    pub(super) fn from_spec(
+        values: [[Option<bool>; 2]; 4],
+        estimates: [[Option<bool>; 2]; 4],
+    ) -> Self {
+        Self {
+            copies: values.map(|[dam, sire]| Pair(dam, sire)),
+            estimated: std::array::from_fn(|i| {
+                let [dam, sire] = values[i];
+                let [dam_estimate, sire_estimate] = estimates[i];
+                Pair(dam.is_some() && dam == dam_estimate, sire.is_some() && sire == sire_estimate)
+            }),
+        }
+    }
+
+    pub(super) fn formula(self, mark_estimates: bool) -> String {
         let mut text = String::with_capacity(11);
-        for (letter, pair) in ['M', 'G', 'E', 'X'].into_iter().zip(self.0) {
+        for (index, letter) in ['M', 'G', 'E', 'X'].into_iter().enumerate() {
             if !text.is_empty() {
                 text.push(' ');
             }
-            let mut alleles = [pair.0, pair.1];
+            let Pair(maternal, paternal) = self.alleles(index);
+            let mut alleles = [maternal, paternal];
             // Uppercase first and any unknown copy last, regardless of parent of origin.
-            alleles.sort_by_key(|allele| match allele {
+            alleles.sort_by_key(|(allele, _)| match allele {
                 Some(false) => 0,
                 Some(true) => 1,
                 None => 2,
             });
-            for allele in alleles {
+            for (allele, estimated) in alleles {
                 text.push(match allele {
                     Some(false) => letter,
                     Some(true) => letter.to_ascii_lowercase(),
                     None => '?',
                 });
+                if mark_estimates && estimated {
+                    text.push('*');
+                }
             }
         }
         text
@@ -77,7 +171,7 @@ impl Background {
 
     pub(super) fn name(self) -> Option<&'static str> {
         let mut mask = 0;
-        for pair in self.0 {
+        for pair in self.copies {
             if pair.0 != pair.1 {
                 return None;
             }
@@ -88,7 +182,7 @@ impl Background {
 
     pub(super) fn loci(self) -> Option<[Locus; 4]> {
         let mut loci = [Locus(0, 0); 4];
-        for (locus, pair) in loci.iter_mut().zip(self.0) {
+        for (locus, pair) in loci.iter_mut().zip(self.copies) {
             *locus = Locus(u8::from(pair.0?), u8::from(pair.1?));
         }
         Some(loci)

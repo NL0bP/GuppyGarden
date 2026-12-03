@@ -116,6 +116,12 @@ pub fn forecast(dam: Genome, sire: Genome) -> Vec<String> {
             tr("Формулы фона M/G/E/X по Сторожеву при независимом расхождении, для обоих полов.")
                 .into(),
         );
+        if dam.has_estimated_background() || sire.has_estimated_background() {
+            rows.push(crate::localization::pick(
+                "Прогноз использует копии фона, оценённые по внешности.",
+                "The forecast uses background copies estimated from appearance.",
+            ).into());
+        }
         let odds: [[u8; 3]; 4] = std::array::from_fn(|i| a[i].odds(b[i]));
         // All 3^4 unordered genotype classes. Each locus has four equally
         // likely transmissions, so the complete product always totals 256.
@@ -134,7 +140,7 @@ pub fn forecast(dam: Genome, sire: Genome) -> Vec<String> {
                 .unwrap_or(tr("гетерозигота, цвет в таблице не указан"));
             rows.push(format!(
                 "{} — {} · {name}",
-                genotype.formula(),
+                genotype.formula(false),
                 percent(weight, 256)
             ));
         }

@@ -18,7 +18,7 @@ pub use morphology::BodyMeasure;
 use morphology::Morphology;
 
 use appearance::Selection;
-pub use appearance::LinePigments;
+pub use appearance::{CoverPigments, LinePigments};
 pub(crate) use appearance::FinCopyChange;
 pub use appearance::{
     BirthVariation, CaudalLobe, FlankSpot, TailNotch,
@@ -882,6 +882,7 @@ pub struct Genome {
     asian_blau: Locus,
     #[serde(default, skip_serializing_if = "GuppyAncestry::is_reticulata")]
     ancestry: GuppyAncestry,
+    #[serde(flatten)]
     background: Background,
     chromosomes: Pair<SexMarks>,
     y_maculatus: bool,
@@ -981,7 +982,7 @@ impl Genome {
     pub fn form_founder(form: TailForm, sex: Sex) -> Self {
         Self {
             selection: Selection::reference(form),
-            ..Self::founder(Strain::Wild, sex)
+            ..Self::founder(Strain::Wild, sex).without_estimated_background()
         }
     }
 
@@ -1106,11 +1107,31 @@ impl Genome {
     }
 
     pub fn background_formula(self) -> String {
-        self.background.formula()
+        self.background.formula(false)
+    }
+
+    pub fn background_formula_with_estimates(self) -> String {
+        self.background.formula(true)
     }
     pub fn background_name(self) -> Option<&'static str> {
         self.background.name()
     }
+
+    pub fn has_estimated_background(self) -> bool {
+        self.background.has_estimates()
+    }
+
+    pub(crate) fn without_estimated_background(mut self) -> Self {
+        self.background = self.background.without_estimates();
+        self
+    }
+
+    pub(crate) fn apply_background_from_founder(&mut self, reference: Self) {
+        if reference.has_estimated_background() && self.background == reference.background.without_estimates() {
+            self.background = reference.background;
+        }
+    }
+
     pub fn genotype_description(self, sex: Sex) -> String {
         let b = match self.blond.dose() {
             0 => "+/+",
@@ -1146,8 +1167,14 @@ impl Genome {
         let mut description = format!(
             "blond {b} · {} / {second} · M/G/E/X {} ({background})",
             x(self.chromosomes.0),
-            self.background_formula()
+            self.background_formula_with_estimates()
         );
+        if self.has_estimated_background() {
+            description.push_str(crate::localization::pick(
+                " · * копия оценена по внешности",
+                " · * copy estimated from appearance",
+            ));
+        }
         match self.albino.dose() {
             0 => {}
             1 => description.push_str(" · albino A/a"),
@@ -1190,7 +1217,7 @@ impl Genome {
             && self.lutino == reference.lutino
             && self.asian_blau == reference.asian_blau
             && self.ancestry == reference.ancestry
-            && self.background == reference.background
+            && self.background.matches_founder(reference.background)
             && self.chromosomes == reference.chromosomes
             && self.y_maculatus == reference.y_maculatus
             && self.y_silverado_red == reference.y_silverado_red
@@ -1202,6 +1229,7 @@ impl Genome {
             && valid_locus(self.albino)
             && valid_locus(self.lutino)
             && valid_locus(self.asian_blau)
+            && self.background.valid()
             && (self.sex == Sex::Sire || !(self.y_maculatus || self.y_silverado_red))
             && (self.sex == Sex::Dam
                 || !(self.chromosomes.1.malinka || self.chromosomes.1.grass || self.chromosomes.1.rose_half_black))

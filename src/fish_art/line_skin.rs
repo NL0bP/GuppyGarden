@@ -3,7 +3,7 @@ use bevy_egui::egui::{Color32, ColorImage, Context, Id, TextureHandle, TextureOp
 use guppy_garden::{
     Sex,
     lineage::{
-        ALBINO, Appearance, BLUE_CAP, BOLD_RAYS, CARPET, COBRA, DARK_RIM, DUMBO, ENDLER_PATCHES,
+        ALBINO, Appearance, BLUE_CAP, BOLD_RAYS, CARPET, COBRA, CoverPigments, DARK_RIM, DUMBO, ENDLER_PATCHES,
         FIN_SPOTS, FINE_LACE, GOLD_PEDUNCLE, GRASS_STIPPLE, HALF_BLACK, KOI_CAP, LUTINO, MACULATUS,
         FlankSpot, GrassColour, MALINKA, METAL_HEAD, MOSAIC, PEARL, RED_FLANK, SADDLEBACK_BAND, SHEER_BODY, SHEER_FINS, STREAKS, TIGER_BANDS, VAR, WILD_PATCHES,
     },
@@ -41,6 +41,7 @@ struct Pigment {
     body_accent: Option<[u8; 3]>,
     flank_spot: Option<FlankSpot>,
     half_black_strength: u8,
+    cover_pigments: CoverPigments,
     line_pigments: guppy_garden::lineage::LinePigments,
     silverado_red: bool,
     show_sail: Option<show_sails::Sail>,
@@ -139,6 +140,7 @@ fn pigments(sex: Sex, look: Appearance, small: bool, age: BroodAge) -> Pigment {
         body_accent: look.body_accent.filter(|_| !uncoloured),
         flank_spot: look.flank_spot.filter(|_| !uncoloured),
         half_black_strength: look.half_black_strength,
+        cover_pigments: if uncoloured { CoverPigments::default() } else { look.cover_pigments },
         line_pigments: look.line_pigments,
         silverado_red: look.silverado_red && !uncoloured,
         show_sail: if sex == Sex::Sire { show_sails::Sail::select(look, age) } else { None },
@@ -176,7 +178,7 @@ pub(super) fn texture_at_age(
     let source = template(sex, small);
     let mut image = source.color(key);
     if let Some(sail) = key.show_sail {
-        sail.pack(&mut image, key.fin, key.dorsal.unwrap_or(key.fin));
+        sail.pack(&mut image, key.fin, key.dorsal.unwrap_or(key.fin), key.cover_pigments);
     }
     // Solid swatch for geometry inside the body, away from all three skin strips.
     let ix = (image.width() as f32 * INNER_UV.x) as usize;
@@ -184,22 +186,25 @@ pub(super) fn texture_at_age(
     for y in iy-1..=iy+1 {
         for x in ix-1..=ix+1 { image[(x,y)] = Color32::WHITE; }
     }
-    super::fins::pack_pectoral(
-        &mut image, sex, source.width, source.height, key.pectoral.or_else(|| if key.marks & DUMBO == 0 {
+    let growth = byte(age.pigment());
+    let tint = |rgb| mix(rgb, key.cover_pigments.shade(rgb), growth);
+    let white_caudal = mix_channel(0, key.line_pigments.white_caudal, growth);
+    let pectoral = key.pectoral.or_else(|| {
+        if key.marks & DUMBO == 0 {
             None
         } else if key.marks & HALF_BLACK != 0 {
             Some([22, 29, 44])
         } else {
             Some(key.body.map(|c| c / 2))
-        }),
-        mix_channel(0, key.line_pigments.white_caudal, byte(age.pigment())),
-    );
+        }
+    });
+    super::fins::pack_pectoral(&mut image, sex, source.width, source.height, pectoral.map(tint), white_caudal);
     if sex == Sex::Dam {
+        let base = mix(mix([143, 157, 167], key.fin, 36), [103, 191, 245], white_caudal);
         pelvic::pack(
             &mut image,
             pelvic::LINE_UV,
-            mix(mix([143, 157, 167], key.fin, 36), [103, 191, 245],
-                mix_channel(0, key.line_pigments.white_caudal, byte(age.pigment()))),
+            tint(base),
             key.marks & SHEER_FINS != 0 || key.material().is_some() || (key.line_pigments.white_caudal == 255 && age.pigment() > 0.),
             0.48 + 0.52 * age.fins(),
         );
@@ -927,7 +932,10 @@ impl Template {
             let week = f32::from(dye.age.week());
             let visibility = smooth(2., 5., week) * (1. - smooth(8., 12., week));
             let amount = mix_channel(0, dose, byte(visibility));
-            (amount > 0).then(|| (lit_ramp(rgb, fin_strength), amount))
+            (amount > 0).then(|| (
+                lit_ramp(rgb, fin_strength).map(|rgb| dye.cover_pigments.shade(rgb)),
+                amount,
+            ))
         });
         let fry_flank = if albino {
             [190, 166, 156]
@@ -1174,6 +1182,7 @@ impl Template {
                             rgb = mix(rgb, shade, mix_channel(0, coverage, 255 - t.lower_fin));
                         }
                     }
+                    rgb = dye.cover_pigments.shade(rgb);
                     if let Some(&(tissue, _, _)) = young_columns.get(x) {
                         rgb = mix(fry_body(t.tone), rgb, growth);
                         let opacity = mix_channel(tissue, 255, t.eye.max(growth));
@@ -1225,6 +1234,7 @@ impl Template {
                         density = mix_channel(density, white_web(female, t.dorsal_print.clear_ray).1, dye.line_pigments.white_dorsal);
                     }
                     let alpha = mix_channel(0, t.dorsal_alpha, density);
+                    let rgb = dye.cover_pigments.shade(rgb);
                     let [r, g, b] = if growth == 255 { rgb } else { mix(fry_fin(t.fin_tone), rgb, growth) };
                     dorsal[y * width + x] =
                         Color32::from_rgba_unmultiplied(r, g, b, mix_channel(t.dorsal_alpha / 2, alpha, growth));
@@ -1366,6 +1376,7 @@ impl Template {
                         rgb = mix(rgb, colour, coverage);
                         alpha = mix_channel(alpha, t.source[3], coverage);
                     }
+                    rgb = dye.cover_pigments.shade(rgb);
                     if let Some(&(_, membrane, stem)) = young_columns.get(x) {
                         let quiet = mix(fry_fin(t.fin_tone), fry_body(t.fin_tone), stem);
                         rgb = mix(quiet, rgb, growth);

@@ -134,7 +134,7 @@ impl SelectionTable {
                 1 => tr("+/b · скрытый носитель blond"),
                 _ => tr("b/b · светлый фенотип blond"),
             });
-            ui.monospace(fish.genome.background_formula());
+            ui.monospace(fish.genome.background_formula_with_estimates());
             if let Some(name) = fish.genome.background_name() {
                 small(
                     ui,
@@ -143,6 +143,12 @@ impl SelectionTable {
                         "Base color in table · {name}"
                     ),
                 );
+            }
+            if fish.genome.has_estimated_background() {
+                small(ui, guppy_garden::localization::pick(
+                    "* Копия оценена по внешности",
+                    "* Copy estimated from appearance",
+                ));
             }
         });
         ui.collapsing(

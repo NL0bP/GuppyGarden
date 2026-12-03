@@ -16,6 +16,8 @@ pub struct GenotypeSpec {
     #[serde(default, skip_serializing_if = "GuppyAncestry::is_reticulata")]
     ancestry: GuppyAncestry,
     pub background: [[Option<bool>; 2]; 4],
+    #[serde(default, skip_serializing_if = "no_estimated_background")]
+    estimated_background: [[Option<bool>; 2]; 4],
     pub var: [bool; 2],
     pub malinka: [bool; 2],
     #[serde(default, skip_serializing_if = "no_mutant_copies")]
@@ -34,6 +36,10 @@ fn no_mutant_copies(copies: &[bool; 2]) -> bool {
     *copies == [false; 2]
 }
 
+fn no_estimated_background(copies: &[[Option<bool>; 2]; 4]) -> bool {
+    *copies == [[None; 2]; 4]
+}
+
 impl Genome {
     pub fn genotype(self) -> GenotypeSpec {
         let first = self.chromosomes.0;
@@ -45,7 +51,8 @@ impl Genome {
             lutino: [self.lutino.0 != 0, self.lutino.1 != 0],
             asian_blau: [self.asian_blau.0 != 0, self.asian_blau.1 != 0],
             ancestry: self.ancestry,
-            background: self.background.0.map(|Pair(a, b)| [a, b]),
+            background: self.background.copies(),
+            estimated_background: self.background.estimated_values(),
             var: [first.var, second.var],
             malinka: [first.malinka, second.malinka],
             grass: [first.grass, second.grass],
@@ -69,7 +76,7 @@ impl GenotypeSpec {
     }
 
     pub fn background_name(&self) -> Option<&'static str> {
-        Background(self.background.map(|[a, b]| Pair(a, b))).name()
+        Background::from_spec(self.background, self.estimated_background).name()
     }
     pub fn from_strain(strain: Strain, sex: Sex) -> Self {
         Genome::founder(strain, sex).genotype()
@@ -124,7 +131,7 @@ impl GenotypeSpec {
             lutino: Locus(u8::from(self.lutino[0]), u8::from(self.lutino[1])),
             asian_blau: Locus(u8::from(self.asian_blau[0]), u8::from(self.asian_blau[1])),
             ancestry: self.ancestry,
-            background: Background(self.background.map(|[a, b]| Pair(a, b))),
+            background: Background::from_spec(self.background, self.estimated_background),
             chromosomes: Pair(chromosomes[0], chromosomes[1]),
             y_maculatus: self.maculatus,
             y_silverado_red: self.silverado_red,

@@ -57,8 +57,10 @@ impl Origin {
         match self {
             Self::Stock(strain) => Genome::founder(strain, sex),
             Self::Form(form) => Genome::form_founder(form, sex),
-            Self::Imported => Genome::founder(Strain::Wild, sex),
-            Self::BlondArchive(locus) => Genome::founder(Strain::Wild, sex).with_blond_locus(locus),
+            Self::Imported => Genome::founder(Strain::Wild, sex).without_estimated_background(),
+            Self::BlondArchive(locus) => Genome::founder(Strain::Wild, sex)
+                .without_estimated_background()
+                .with_blond_locus(locus),
             Self::WorkshopDragonDamA | Self::WorkshopDragonDamB => {
                 Genome::founder(Strain::WorkshopDragonImport, sex)
             }
@@ -579,12 +581,17 @@ impl BreedingRoom {
     }
 
     pub fn introduce(&mut self, origin: Origin, sex: Sex) -> FishId {
-        if let Some(id) = self.founders(origin, sex) {
-            return id;
+        let genome = origin.genome(sex);
+        if let Some(index) = self.stock.iter().position(|fish| {
+            fish.sex == sex
+                && fish.birth == Birth::Founder(origin)
+                && fish.genome.has_estimated_background() == genome.has_estimated_background()
+        }) {
+            return index as FishId + 1;
         }
         self.stock.push(Specimen {
             sex,
-            genome: origin.genome(sex),
+            genome,
             generation: Some(0),
             birth: Birth::Founder(origin),
             kept: true,
@@ -911,6 +918,32 @@ impl BreedingRoom {
         self.stock
             .iter()
             .any(|fish| fish.genome.exchange_version() >= 3)
+    }
+
+    pub fn has_estimated_background(&self) -> bool {
+        self.stock.iter().any(|fish| fish.genome.has_estimated_background())
+    }
+
+    /// Old parent records still produce the genotypes recorded in their broods.
+    /// A fresh catalogue fish can be introduced for crosses with the estimate.
+    pub fn apply_catalogue_background_estimates(&mut self) {
+        let mut parents = BTreeSet::new();
+        for litter in &self.broods {
+            parents.insert(litter.dam);
+            match litter.father {
+                Parentage::Known(sire) => { parents.insert(sire); }
+                Parentage::Candidates(sires) => { parents.extend(sires); }
+                Parentage::Unrecorded => {}
+            }
+        }
+        for (index, fish) in self.stock.iter_mut().enumerate() {
+            if let Birth::Founder(origin @ Origin::Stock(_)) = fish.birth
+                && !fish.genome.has_estimated_background()
+                && !parents.contains(&(index as FishId + 1))
+            {
+                fish.genome.apply_background_from_founder(origin.genome(fish.sex));
+            }
+        }
     }
 
     pub fn valid(&self) -> bool {

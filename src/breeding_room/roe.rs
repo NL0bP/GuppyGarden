@@ -3,13 +3,33 @@ use crate::{lineage::Genome, localization::pick};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
 
-const HEADERS: [&[u8]; 3] = [b"GGROE 1\n", b"GGROE 2\n", b"GGROE 3\n"];
+const ESTIMATED_BACKGROUND_VERSION: u8 = 4;
+const HEADERS: &[(u8, &[u8])] = &[
+    (1, b"GGROE 1\n"),
+    (2, b"GGROE 2\n"),
+    (3, b"GGROE 3\n"),
+    (ESTIMATED_BACKGROUND_VERSION, b"GGROE 4\n"),
+];
 
-pub(super) fn versioned_payload<'a>(bytes: &'a [u8], headers: [&[u8]; 3]) -> Option<(u8, &'a [u8])> {
-    headers.into_iter().zip(1..).find_map(|(header, version)| {
+pub(super) fn versioned_payload<'a>(
+    bytes: &'a [u8],
+    headers: &[(u8, &[u8])],
+) -> Option<(u8, &'a [u8])> {
+    headers.iter().find_map(|&(version, header)| {
         bytes.strip_prefix(header).map(|payload| (version, payload))
     })
 }
+
+pub(super) fn version_header(
+    headers: &[(u8, &'static [u8])],
+    version: u8,
+) -> Result<&'static [u8], RoeError> {
+    headers
+        .iter()
+        .find_map(|&(candidate, header)| (version == candidate).then_some(header))
+        .ok_or(RoeError::Version)
+}
+
 pub const OWNER_NAME_LIMIT: usize = 48;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -91,7 +111,8 @@ impl RoeExchange {
 
     pub fn encode(&self) -> Result<Vec<u8>, RoeError> {
         self.validate()?;
-        let mut bytes = HEADERS[2].to_vec();
+        let version = self.exchange_version().max(3);
+        let mut bytes = version_header(HEADERS, version)?.to_vec();
         serde_json::to_writer(&mut bytes, self).map_err(|_| RoeError::InvalidFile)?;
         if bytes.len() > Self::MAX_BYTES {
             return Err(RoeError::TooLarge);
@@ -121,7 +142,17 @@ impl RoeExchange {
     }
 
     fn exchange_version(&self) -> u8 {
-        self.fry.iter().map(|genome| genome.exchange_version()).max().unwrap_or(1)
+        self.fry
+            .iter()
+            .map(|genome| {
+                if genome.has_estimated_background() {
+                    ESTIMATED_BACKGROUND_VERSION
+                } else {
+                    genome.exchange_version()
+                }
+            })
+            .max()
+            .unwrap_or(1)
     }
 
     fn validate(&self) -> Result<(), RoeError> {

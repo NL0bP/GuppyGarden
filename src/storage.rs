@@ -181,11 +181,14 @@ impl ScreensaverSettings {
     }
 }
 
+const BACKGROUND_ESTIMATE_SAVE_VERSION: u32 = 5;
+
 pub fn load_lines(slot: &Slot) -> io::Result<(BreedingRoom, ScreensaverSettings)> {
-    let save: LineSave<BreedingRoom> = serde_json::from_slice(&read_bytes(slot)?)?;
-    if !matches!(save.version, 1..=3)
+    let mut save: LineSave<BreedingRoom> = serde_json::from_slice(&read_bytes(slot)?)?;
+    if !matches!(save.version, 1..=3 | BACKGROUND_ESTIMATE_SAVE_VERSION)
         || (save.version == 1 && save.room.has_inherited_patterns())
         || (save.version < 3 && save.room.culled_count() != 0)
+        || (save.version < BACKGROUND_ESTIMATE_SAVE_VERSION && save.room.has_estimated_background())
         || !save.room.valid()
     {
         return Err(io::Error::new(
@@ -193,6 +196,7 @@ pub fn load_lines(slot: &Slot) -> io::Result<(BreedingRoom, ScreensaverSettings)
             "Нарушена структура родословной",
         ));
     }
+    save.room.apply_catalogue_background_estimates();
     Ok((save.room, save.screensaver.normalized()))
 }
 
@@ -204,7 +208,13 @@ pub fn save_lines(
     write_json(
         slot,
         &LineSave {
-            version: if room.culled_count() == 0 { 2 } else { 3 },
+            version: if room.has_estimated_background() {
+                BACKGROUND_ESTIMATE_SAVE_VERSION
+            } else if room.culled_count() != 0 {
+                3
+            } else {
+                2
+            },
             legacy_open: true,
             room,
             screensaver: screensaver.normalized(),
@@ -432,6 +442,83 @@ mod tests {
         assert!(!older.broods[index].records_birth_variations());
         assert_eq!(older.birth_variation(id), None);
         assert_eq!(older.fish(id).unwrap().genome, genome);
+    }
+
+    #[test]
+    fn nursery_save_uses_version_five_for_a_background_estimate() {
+        use guppy_garden::lineage::{Genome, Strain};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lines.json");
+        let mut room = BreedingRoom::default();
+        let genome = Genome::founder(Strain::PearlLemon, Sex::Dam);
+        let id = room.create_founder("Lemon pearl", genome).unwrap();
+        save_lines(&path, &room, Default::default()).unwrap();
+
+        let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["version"], 5);
+        let (reopened, _) = load_lines(&path).unwrap();
+        let fish = reopened.fish(id).unwrap();
+        assert_eq!(fish.genome, genome);
+        assert_eq!(fish.look(), room.fish(id).unwrap().look());
+
+        saved["version"] = 4.into();
+        fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
+        assert_eq!(load_lines(&path).unwrap_err().kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn old_nursery_preserves_bred_founders_and_fry_when_upgrading_unused_founders() {
+        use guppy_garden::{
+            breeding_room::{Origin, Study},
+            lineage::Strain,
+        };
+        use serde_json::{Value, json};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lines.json");
+        let mut stock = BreedingRoom::default();
+        stock.open_study(Study::PearlOnBodies);
+        let [dam, sire] = stock.family().starting_pair;
+        let unused = stock
+            .founders(Origin::Stock(Strain::PearlGold), Sex::Dam)
+            .unwrap();
+        let mut previous = serde_json::to_value(stock).unwrap();
+        for fish in previous["stock"].as_array_mut().unwrap() {
+            let genome = &mut fish["genome"];
+            if genome.as_object_mut().unwrap().remove("background_estimates").is_some() {
+                genome["background"] = json!([[null, null], [null, null], [null, null], [null, null]]);
+            }
+        }
+        let mut previous: BreedingRoom = serde_json::from_value(previous).unwrap();
+        assert!(previous.valid());
+        assert!(!previous.has_estimated_background());
+        let brood = previous
+            .cross_with_count(6, &mut StdRng::seed_from_u64(42))
+            .unwrap();
+        let before = json!({"version": 2, "room": &previous});
+        fs::write(&path, serde_json::to_vec(&before).unwrap()).unwrap();
+
+        let (reopened, _) = load_lines(&path).unwrap();
+        assert!(reopened.valid());
+        for id in [dam, sire].into_iter().chain(previous.broods[brood].ids()) {
+            assert_eq!(
+                reopened.fish(id).unwrap().genome,
+                previous.fish(id).unwrap().genome
+            );
+        }
+        let upgraded = reopened.fish(unused).unwrap().genome;
+        assert_eq!(upgraded.background_formula(), "MM gg EE xx");
+        assert_eq!(
+            serde_json::to_value(upgraded).unwrap()["background_estimates"],
+            json!([[true, true], [true, true], [true, true], [true, true]])
+        );
+
+        save_lines(&path, &reopened, Default::default()).unwrap();
+        let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["version"], 5);
+        let (reopened_again, _) = load_lines(&path).unwrap();
+        assert_eq!(reopened_again.fish(unused).unwrap().genome, upgraded);
     }
 
     #[test]

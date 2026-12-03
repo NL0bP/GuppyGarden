@@ -453,6 +453,7 @@ fn a_known_locus_with_an_unrecorded_background_does_not_predict_a_visible_color(
     let mut session = LineSession::load(None, false);
     for (sex, name) in [(Sex::Dam, "A"), (Sex::Sire, "B")] {
         let mut spec = GenotypeSpec::from_strain(Strain::Wild, sex);
+        spec.background = [[None; 2]; 4];
         spec.background[1] = [Some(false), Some(false)];
         use_founder(&mut session, name, spec);
     }

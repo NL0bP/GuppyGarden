@@ -101,6 +101,56 @@ pub const GRASS_STIPPLE: u32 = 1 << 23;
 pub const SADDLEBACK_BAND: u32 = 1 << 30;
 pub const BLUE_CAP: u32 = 1 << 31;
 
+/// Relative pigment coverage of the cover, in M/G/E/X order.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub struct CoverPigments([u16; 4]);
+
+impl Default for CoverPigments {
+    fn default() -> Self {
+        Self([100; 4])
+    }
+}
+
+impl CoverPigments {
+    fn relative_to(background: Background, reference: Background) -> Self {
+        let coverage = |value: Background| {
+            let doses = value.loci()?.map(Locus::dose);
+            // Storozhev gives the size example for M. The game uses its midpoint
+            // for heterozygotes and the same curve for the other three pigments.
+            // Only the direction of the shared density change comes from the source.
+            let density = 100 - 7 * doses.iter().sum::<usize>();
+            Some(doses.map(|dose| [100, 85, 50][dose] * density))
+        };
+        let (Some(actual), Some(calibrated)) = (coverage(background), coverage(reference)) else {
+            return Self::default();
+        };
+        Self(std::array::from_fn(|i| (100 * actual[i] / calibrated[i]) as u16))
+    }
+
+    /// Shade already composed pigments, before the eye and fry layers.
+    pub fn shade(self, rgb: [u8; 3]) -> [u8; 3] {
+        if self == Self::default() {
+            return rgb;
+        }
+        let [m, g, e, x] = self.0;
+        let scale = |coverage, pigment| i32::from(coverage) * i32::from(pigment) / 100;
+        // Decompose the distance from white into shadow and subtractive tint.
+        // Red absorbs both green and blue. Yellow absorbs the remaining blue.
+        // Blue-green absorbs red and any remaining green.
+        let light = rgb[0].max(rgb[1]).max(rgb[2]);
+        let [cyan, green, blue] = rgb.map(|channel| light - channel);
+        let red = green.min(blue);
+        let light = 255 - scale(255 - light, m);
+        let warm = scale(red, e);
+        [
+            light - scale(cyan, g),
+            light - warm - scale(green - red, g),
+            light - warm - scale(blue - red, x),
+        ]
+        .map(|channel| channel.clamp(0, 255) as u8)
+    }
+}
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct Appearance {
     pub fin_folds: FinFolds,
@@ -108,6 +158,7 @@ pub struct Appearance {
     pub body: [u8; 3],
     pub body_accent: Option<[u8; 3]>,
     pub half_black_strength: u8,
+    pub cover_pigments: CoverPigments,
     pub line_pigments: LinePigments,
     pub caudal_cobra_strength: u8,
     pub albino_caudal_print: Option<(u32, [u8; 3], u8)>,
@@ -324,6 +375,13 @@ fn colour_word(rgb: [u8; 3]) -> &'static str {
 }
 
 const MOTIFS: [u32; 5] = [PEARL, CARPET, HALF_BLACK, GOLD_PEDUNCLE, STREAKS];
+const PEARL_LEMON_BODY: [u8; 3] = [206, 205, 108];
+const PEARL_LEMON_FIN: [u8; 3] = [195, 198, 104];
+const PEARL_GOLD_BODY: [u8; 3] = [198, 150, 63];
+const PEARL_GOLD_FIN: [u8; 3] = [188, 141, 61];
+const MOSCOW_BLACK_BODY: [u8; 3] = [36, 41, 48];
+const MOSCOW_BLACK_FIN: [u8; 3] = [25, 29, 40];
+const BACKGROUND_FIN: [u8; 3] = [150, 171, 165];
 // This swatch is also present on inherited copies in existing family saves.
 pub(super) const BERLIN_BODY: [u8; 3] = [211, 64, 31];
 const TANGERINE_BODY: [u8; 3] = [232, 213, 187];
@@ -600,16 +658,16 @@ impl Selection {
             BluePlatinum => (Some([168, 198, 212]), [143, 188, 219], Triangle, 0),
             Carpet | CarpetFixed => (Some([143, 143, 108]), [159, 123, 63], AcuteFan, CARPET),
             BroadFan => (Some([134, 151, 163]), [115, 142, 179], Fan, 0),
-            PearlLemon => (Some([206, 205, 108]), [195, 198, 104], Fan, PEARL),
-            PearlGold => (Some([198, 150, 63]), [188, 141, 61], Fan, PEARL),
+            PearlLemon => (Some(PEARL_LEMON_BODY), PEARL_LEMON_FIN, Fan, PEARL),
+            PearlGold => (Some(PEARL_GOLD_BODY), PEARL_GOLD_FIN, Fan, PEARL),
             PearlGrey => (Some([121, 130, 129]), [113, 126, 133], Fan, PEARL),
-            MoscowBlack => (Some([36, 41, 48]), [25, 29, 40], Fan, 0),
+            MoscowBlack => (Some(MOSCOW_BLACK_BODY), MOSCOW_BLACK_FIN, Fan, 0),
             HalfBlackWhite => (Some(atlas::WHITE_BODY), atlas::WHITE_FIN, Triangle, HALF_BLACK),
             Wild | Blond | Maculatus => (Some([133, 147, 123]), [134, 143, 110], Round, 0),
             Variegated => (Some(VARIEGATED_BODY), VARIEGATED_CAUDAL, Triangle, 0),
             Malinka | MoscowVeil => (Some([119, 145, 161]), [46, 53, 61], Skirt, 0),
             SilverA | SilverB | BackgroundGrey | BackgroundClear => {
-                (None, [150, 171, 165], Round, 0)
+                (None, BACKGROUND_FIN, Round, 0)
             }
             // Visible palettes and fin profiles from the two guppy videos.
             // These founders carry no assigned M/G/E/X or sex-linked markings.
@@ -984,6 +1042,25 @@ impl Selection {
             && self.fin_variation.valid()
     }
 
+    fn cover_pigments(self, background: Background) -> CoverPigments {
+        let (body, fin) = (self.body.0, self.fin.0);
+        // Background demonstrations already get their colour from the background swatch.
+        // There is no ornamental palette to adjust when both of their copies are present.
+        let reference = if self.body.1 == body && self.fin.1 == fin {
+            match (body, fin) {
+                (None, BACKGROUND_FIN) => return CoverPigments::default(),
+                (Some(PEARL_LEMON_BODY), PEARL_LEMON_FIN) => Strain::PearlLemon,
+                (Some(PEARL_GOLD_BODY), PEARL_GOLD_FIN) => Strain::PearlGold,
+                (Some(MOSCOW_BLACK_BODY), MOSCOW_BLACK_FIN) => Strain::MoscowBlack,
+                (Some(atlas::WHITE_BODY), atlas::WHITE_FIN) => Strain::HalfBlackWhite,
+                _ => Strain::BackgroundGrey,
+            }
+        } else {
+            Strain::BackgroundGrey
+        };
+        CoverPigments::relative_to(background, Background::founder(reference))
+    }
+
     pub(super) fn express(
         self,
         sex: Sex,
@@ -1318,6 +1395,7 @@ impl Selection {
             grass,
             body: paint(body),
             half_black_strength: mean(Pair(half_a, half_b)),
+            cover_pigments: self.cover_pigments(background),
             line_pigments: LinePigments::from_copies(sex, self.body, self.fin, self.fin_details.dorsal),
             caudal_cobra_strength: if ornaments & COBRA == 0 { 255 } else {
                 let strength = |copy| {

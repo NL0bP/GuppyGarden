@@ -85,6 +85,172 @@ fn marlboro_and_red_grass_males_carry_red_above_the_lateral_midline() {
 }
 
 #[test]
+fn recessive_copies_in_other_background_loci_fade_red_even_with_ee() {
+    let full = marlboro_with_background([[Some(false); 2]; 4]);
+    let reduced = marlboro_with_background([
+        [Some(true); 2],
+        [Some(true); 2],
+        [Some(false); 2],
+        [Some(true); 2],
+    ]);
+    let full_view = super::portrait(&Context::default(), Sex::Sire, full, 0.);
+    let reduced_view = super::portrait(&Context::default(), Sex::Sire, reduced, 0.);
+    let full = super::skin(&full_view);
+    let reduced = super::skin(&reduced_view);
+    assert!(
+        marlboro_back_red(&full) > marlboro_back_red(&reduced) + 10,
+        "red chroma on the back: {} vs {}",
+        marlboro_back_red(&full),
+        marlboro_back_red(&reduced),
+    );
+    assert!(
+        caudal_red(&full) > caudal_red(&reduced) + 10,
+        "red chroma on the caudal: {} vs {}",
+        caudal_red(&full),
+        caudal_red(&reduced),
+    );
+    assert!(full.pixels.iter().zip(&reduced.pixels).all(|(a, b)| a.a() == b.a()));
+    let eye = |atlas| super::sample_atlas(atlas, false, 0.926, 0.477);
+    assert!(eye(&full).a() > 100);
+    assert_eq!(eye(&full), eye(&reduced));
+    if let Some(dir) = std::env::var_os("GUPPY_COAT_AUDIT_DIR") {
+        let dir = std::path::PathBuf::from(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for (filename, view) in [("grey-background.png", full_view), ("light-background.png", reduced_view)] {
+            save(&dir.join(filename), &super::rasterized(&view, [280, 210]));
+        }
+    }
+}
+
+#[test]
+fn the_red_locus_heterozygote_renders_between_its_homozygotes() {
+    let saturated = [[Some(false); 2]; 4];
+    let strengths = [[false, false], [false, true], [true, true]].map(|pair| {
+        let mut background = saturated;
+        background[2] = pair.map(Some);
+        let look = marlboro_with_background(background);
+        caudal_red(&super::skin(&super::portrait(&Context::default(), Sex::Sire, look, 0.)))
+    });
+    assert!(strengths[0] > strengths[1] && strengths[1] > strengths[2], "{strengths:?}");
+}
+
+#[test]
+fn incomplete_background_keeps_the_calibrated_coat() {
+    let incomplete = [[Some(true); 2], [Some(true), None], [Some(false); 2], [Some(true); 2]];
+    let original = marlboro_with_background([[None; 2]; 4]);
+    let unconfirmed = marlboro_with_background(incomplete);
+    let atlas = |look| super::skin(&super::portrait(&Context::default(), Sex::Sire, look, 0.));
+    assert!(atlas(original).pixels == atlas(unconfirmed).pixels);
+}
+
+#[test]
+fn background_modifiers_follow_the_pigmented_layer_as_fry_grow() {
+    let full = marlboro_with_background([[Some(false); 2]; 4]);
+    let reduced = marlboro_with_background([
+        [Some(true); 2],
+        [Some(true); 2],
+        [Some(false); 2],
+        [Some(true); 2],
+    ]);
+    let atlas = |look, week| {
+        super::skin(&Context::default().run(Default::default(), |ctx| {
+            line_portrait_at_age(
+                &ctx.layer_painter(egui::LayerId::background()),
+                Sex::Sire,
+                look,
+                egui::pos2(140., 105.),
+                100.,
+                0.,
+                BroodAge::at_week(week),
+            );
+        }))
+    };
+    assert!(atlas(full, 0).pixels == atlas(reduced, 0).pixels);
+    let mature_difference = caudal_red(&atlas(full, 12)) - caudal_red(&atlas(reduced, 12));
+    let young_difference = caudal_red(&atlas(full, 6)) - caudal_red(&atlas(reduced, 6));
+    assert!(young_difference > 0 && young_difference < mature_difference);
+}
+
+#[test]
+fn calibrated_founder_palettes_keep_their_appearance_with_the_reference_background() {
+    for sex in [Sex::Dam, Sex::Sire] {
+        for strain in [Strain::MoscowBlack, Strain::HalfBlackWhite, Strain::PearlLemon, Strain::PearlGold] {
+            let founder = Genome::founder(strain, sex);
+            let mut original = founder.genotype();
+            original.background = [[None; 2]; 4];
+            let atlas = |look| super::skin(&super::portrait(&Context::default(), sex, look, 0.));
+            let rendered = atlas(founder.appearance(sex));
+            let original = atlas(original.build().unwrap().appearance(sex));
+            assert!(rendered.pixels == original.pixels, "{strain:?} {sex:?}");
+        }
+    }
+}
+
+#[test]
+fn background_modifiers_reach_the_photographed_scarlet_fin_panels() {
+    let sex = Sex::Sire;
+    let mut fish = Genome::founder(Strain::ScarletFan, sex).genotype();
+    fish.background = [[Some(false); 2]; 4];
+    let full = fish.build().unwrap().appearance(sex);
+    fish.background[2] = [Some(true); 2];
+    let softened = fish.build().unwrap().appearance(sex);
+    let atlas = |look| super::skin(&super::portrait(&Context::default(), sex, look, 0.));
+    let (full_atlas, softened_atlas) = (atlas(full), atlas(softened));
+    for dorsal in [false, true] {
+        let mut peaks = [0; 2];
+        for ray in [0.2, 0.5, 0.8] {
+            for reach in [0.2, 0.5, 0.8] {
+                let uv = |look| {
+                    crate::fish_art::line_skin::show_sail_uv(look, BroodAge::ADULT, dorsal, ray, reach)
+                        .expect("the photographed panel is used for both backgrounds")
+                };
+                let pos = uv(full);
+                assert_eq!(pos, uv(softened));
+                let pixel = |atlas: &ColorImage| {
+                    atlas[((pos.x * atlas.width() as f32) as usize, (pos.y * atlas.height() as f32) as usize)]
+                };
+                let (strong, gentle) = (pixel(&full_atlas), pixel(&softened_atlas));
+                assert_eq!(strong.a(), gentle.a());
+                peaks[0] = peaks[0].max(red_chroma(strong));
+                peaks[1] = peaks[1].max(red_chroma(gentle));
+            }
+        }
+        assert!(peaks[0] > peaks[1] + 10, "red fin chroma, dorsal={dorsal}: {peaks:?}");
+    }
+}
+
+fn marlboro_with_background(background: [[Option<bool>; 2]; 4]) -> guppy_garden::lineage::Appearance {
+    let mut fish = Genome::founder(Strain::Marlboro, Sex::Sire).genotype();
+    fish.background = background;
+    fish.build().unwrap().appearance(Sex::Sire)
+}
+
+fn red_chroma(pixel: egui::Color32) -> u8 {
+    let [red, green, blue, _] = pixel.to_srgba_unmultiplied();
+    red.saturating_sub(green.max(blue))
+}
+
+fn marlboro_back_red(atlas: &ColorImage) -> u8 {
+    let root = crate::fish_art::tail_root(Sex::Sire);
+    let u = root + 0.46 * (1. - root);
+    let (top, bottom) = crate::fish_art::motion::body_section(Sex::Sire, u);
+    red_chroma(super::sample_atlas(atlas, false, u, top + 0.24 * (bottom - top)))
+}
+
+fn caudal_red(atlas: &ColorImage) -> u8 {
+    let mut peak = 0;
+    for x in 3..46 {
+        for y in 18..83 {
+            let pixel = super::sample_atlas(atlas, true, x as f32 / 100., y as f32 / 100.);
+            if pixel.a() > 100 {
+                peak = peak.max(red_chroma(pixel));
+            }
+        }
+    }
+    peak
+}
+
+#[test]
 fn visual_audit_exports_every_catalogue_portrait() {
     let Ok(dir) = std::env::var("GUPPY_VISUAL_AUDIT_DIR") else {
         return;

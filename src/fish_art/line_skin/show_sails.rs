@@ -1,6 +1,6 @@
 use super::{BroodAge, scarlet};
 use bevy_egui::egui::{Color32, ColorImage, Pos2, pos2};
-use guppy_garden::lineage::{Appearance, BOLD_RAYS, DARK_RIM, FIN_SPOTS, FINE_LACE, TailForm};
+use guppy_garden::lineage::{Appearance, BOLD_RAYS, CoverPigments, DARK_RIM, FIN_SPOTS, FINE_LACE, TailForm};
 use image::{GrayAlphaImage, ImageFormat, imageops};
 use std::sync::OnceLock;
 
@@ -55,9 +55,17 @@ impl Sail {
                   RADIAL_V.0 + (RADIAL_V.1 - RADIAL_V.0) * t.clamp(0., 1.)))
     }
 
-    pub(super) fn pack(self, image: &mut ColorImage, fin: [u8; 3], dorsal: [u8; 3]) {
+    pub(super) fn pack(
+        self,
+        image: &mut ColorImage,
+        fin: [u8; 3],
+        dorsal: [u8; 3],
+        cover_pigments: CoverPigments,
+    ) {
         if self == Self::Scarlet {
             scarlet::pack(image, fin, dorsal);
+            shade_panel(image, DORSAL_U, cover_pigments);
+            shade_panel(image, CAUDAL_U, cover_pigments);
             return;
         }
         static MAP: OnceLock<GrayAlphaImage> = OnceLock::new();
@@ -73,6 +81,7 @@ impl Sail {
             Self::Scarlet => unreachable!(),
         };
         pack_panel(image, map, panel, 3, DORSAL_U, |texel| self.colour(dorsal, texel));
+        shade_panel(image, DORSAL_U, cover_pigments);
     }
 
     fn colour(self, dye: [u8; 3], [ink, light]: [u8; 2]) -> Color32 {
@@ -95,23 +104,44 @@ impl Sail {
     }
 }
 
+fn panel_span(uv: (f32, f32), extent: usize) -> [usize; 2] {
+    [uv.0, uv.1].map(|point| (point * extent as f32 - 0.5).round() as usize)
+}
+
+fn padded_span([start, end]: [usize; 2], extent: usize) -> std::ops::RangeInclusive<usize> {
+    start.saturating_sub(1)..=(end + 1).min(extent - 1)
+}
+
+fn shade_panel(image: &mut ColorImage, endpoints: (f32, f32), cover_pigments: CoverPigments) {
+    if cover_pigments == CoverPigments::default() {
+        return;
+    }
+    let columns = padded_span(panel_span(endpoints, image.width()), image.width());
+    let rows = padded_span(panel_span(RADIAL_V, image.height()), image.height());
+    for y in rows {
+        for x in columns.clone() {
+            let pixel = &mut image[(x, y)];
+            let [r, g, b, alpha] = pixel.to_srgba_unmultiplied();
+            let [r, g, b] = cover_pigments.shade([r, g, b]);
+            *pixel = Color32::from_rgba_unmultiplied(r, g, b, alpha);
+        }
+    }
+}
+
 pub(super) fn pack_panel(
     image: &mut ColorImage, map: &GrayAlphaImage, panel: u32, panel_count: u32,
     endpoints: (f32, f32), colour: impl Fn([u8; 2]) -> Color32,
 ) {
     let panel_height = map.height() / panel_count;
-    let pixel = |uv: f32, size: usize| (uv * size as f32 - 0.5).round() as usize;
-    let x0 = pixel(endpoints.0, image.width());
-    let x1 = pixel(endpoints.1, image.width());
-    let y0 = pixel(RADIAL_V.0, image.height());
-    let y1 = pixel(RADIAL_V.1, image.height());
+    let [x0, x1] = panel_span(endpoints, image.width());
+    let [y0, y1] = panel_span(RADIAL_V, image.height());
     let source = imageops::crop_imm(map, 0, panel * panel_height, map.width(), panel_height);
     let resized = imageops::resize(
         &*source, (x1 - x0 + 1) as u32, (y1 - y0 + 1) as u32, imageops::FilterType::Triangle,
     );
     // Continue the outermost pigment under the GPU's bilinear footprint.
-    for y in y0.saturating_sub(1)..=(y1 + 1).min(image.height() - 1) {
-        for x in x0.saturating_sub(1)..=(x1 + 1).min(image.width() - 1) {
+    for y in padded_span([y0, y1], image.height()) {
+        for x in padded_span([x0, x1], image.width()) {
             let sx = (x.clamp(x0, x1) - x0) as u32;
             let sy = (y.clamp(y0, y1) - y0) as u32;
             image[(x, y)] = colour(resized.get_pixel(sx, sy).0);
@@ -147,7 +177,7 @@ mod tests {
     #[test]
     fn amber_rays_stay_separate_across_the_middle_of_the_small_sail() {
         let mut atlas = ColorImage::filled([384, 192], Color32::TRANSPARENT);
-        Sail::Amber.pack(&mut atlas, [211, 224, 212], [211, 149, 80]);
+        Sail::Amber.pack(&mut atlas, [211, 224, 212], [211, 149, 80], CoverPigments::default());
         let x0 = (DORSAL_U.0 * atlas.width() as f32).round() as usize;
         let x1 = (DORSAL_U.1 * atlas.width() as f32).round() as usize;
         for t in [0.35, 0.65, 0.82] {

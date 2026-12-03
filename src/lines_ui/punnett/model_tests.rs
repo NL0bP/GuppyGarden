@@ -113,6 +113,8 @@ fn blond_carriers_give_one_two_one_genotypes_and_three_one_visible_classes() {
 #[test]
 fn a_dihybrid_square_preserves_independent_segregation_and_unknowns_stay_unknown() {
     let (mut a, mut b) = parents();
+    a.background = [[None; 2]; 4];
+    b.background = [[None; 2]; 4];
     assert!(Square::cross(Marker::G, a, b).is_err());
     a.background = b.background.map(|_| [Some(false), Some(false)]);
     a.background[1] = [Some(false), Some(true)];

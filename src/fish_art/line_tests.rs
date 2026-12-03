@@ -170,6 +170,7 @@ fn stock() -> Appearance {
         body: [122, 131, 139],
         body_accent: None,
         half_black_strength: 255,
+        cover_pigments: Default::default(),
         line_pigments: Default::default(),
         caudal_cobra_strength: 255,
         albino_caudal_print: None,
