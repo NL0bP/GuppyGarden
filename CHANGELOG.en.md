@@ -2,6 +2,12 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 104
+
+- Rebuilt the curved caudal insertion and rounded the shoulders of broad fins. The Canadian Half Black White male and female have separate outlines measured from ZK-009 and DM-03.
+- Matched the male's milky ground colour and the female's translucent blue tissue. The male's dorsal now overlaps the caudal in profile. Three other Atlas males with the same visible overlap received stock-specific adjustments.
+- Added body-length-matched comparisons against Build 103, inspection captures and a recording of the Canadian pair swimming. [Visual report](docs/visual-review/atlas-104/README.md)
+
 ## Build 103
 
 - Adjusted adult body depth, caudal spread, dorsal height and reach, paired ribbons and localized pigments using the photographs and footage catalogued in the Atlas. Stock and sex affect expression in founders and descendants.

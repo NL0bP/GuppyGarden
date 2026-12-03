@@ -72,10 +72,26 @@ fn caudal(copy: [u8; 3], sex: Sex, grass: Option<GrassColour>) -> (u16, i16) {
     }
 }
 
+// Leading insertion in % of standard length from the caudal joint, followed
+// by height and length multipliers for the independently inherited measures.
+pub(in crate::lineage) fn swept_dorsal(copy: [u8; 3]) -> Option<(u8, u16, u16)> {
+    Some(match copy {
+        [101, 184, 128] => (54, 63, 225),  // ZK-004, Green Moscow.
+        [103, 123, 195] => (36, 83, 183),  // ZK-008, blue tuxedo.
+        [234, 232, 212] => (52, 169, 246), // ZK-009, white tuxedo: 0.22 high, 0.69 long.
+        [118, 169, 216] => (41, 82, 231),  // ZK-065, albino blue topaz.
+        _ => return None,
+    })
+}
+
 fn dorsal(copy: [u8; 3], sex: Sex, grass: Option<GrassColour>) -> (u16, u16) {
     use Sex::{Dam, Sire};
+    if sex == Sire && let Some((_, height, extent)) = swept_dorsal(copy) {
+        return (height, extent);
+    }
     // Scale height above the back and total fore-aft extent independently.
     match (copy, sex) {
+        ([234, 232, 212], Dam) => (125, 100), // Dat MS3 at 1:57: separate short rounded dorsal.
         // Dat MS1: the male's blue fin sweeps aft, clear of the two swords.
         ([148, 183, 225], Sire) => (64, 148),
         // MS4: a long red male membrane and a smaller upright female fan.
@@ -253,6 +269,23 @@ mod tests {
         // One koi copy modifies the mean of 32; a pure koi male with the
         // same two length alleles would express the full extent adjustment.
         assert_eq!(restored.appearance(Sex::Sire).dorsal_length_pct, 43);
+    }
+
+    #[test]
+    fn saved_tuxedo_dorsal_keeps_its_insertion_and_one_copy_in_a_cross() {
+        let white = Genome::founder(Strain::HalfBlackWhite, Sex::Dam);
+        let wild = Genome::founder(Strain::Wild, Sex::Sire);
+        let child = Genome::offspring(white, wild, Sex::Sire, &mut StdRng::seed_from_u64(42));
+        let restored: Genome = serde_json::from_str(&serde_json::to_string(&child).unwrap()).unwrap();
+        let male = restored.appearance(Sex::Sire);
+        assert_eq!(male.fin_folds.swept_sail, 1);
+        assert_eq!(male.fin_folds.swept_insertion, 52);
+        assert_eq!(restored.appearance(Sex::Dam).fin_folds.swept_sail, 0);
+
+        let full = Genome::founder(Strain::HalfBlackWhite, Sex::Sire).appearance(Sex::Sire);
+        assert_eq!(full.fin_folds.swept_insertion, 104);
+        assert!(male.dorsal_length_pct < full.dorsal_length_pct);
+        assert!(male.dorsal_length_pct > wild.appearance(Sex::Sire).dorsal_length_pct);
     }
 
     #[test]

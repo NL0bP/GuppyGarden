@@ -58,13 +58,25 @@ const RAISED: [[f32; 2]; 19] = [
     [0.40, -0.08],
 ];
 
-fn outline(q: f32, drape: f32) -> Vec2 {
+// ZK-009, rotated to the mouth–peduncle axis. The low crown runs
+// into a free, oblique rear edge that fans down across the caudal.
+const SWEPT: [[f32; 2]; 19] = [
+    [0.01, 0.07], [0.04, 0.33], [0.10, 0.63], [0.19, 0.84],
+    [0.29, 0.96], [0.40, 1.00], [0.51, 0.98], [0.62, 0.94],
+    [0.73, 0.87], [0.83, 0.80], [0.92, 0.77], [0.99, 0.76],
+    [1.00, 0.46], [0.98, 0.19], [0.92, -0.07], [0.84, -0.31],
+    [0.75, -0.55], [0.65, -0.72], [0.55, -0.82],
+];
+
+fn outline(q: f32, drape: f32, swept: f32) -> Vec2 {
     let col = q * (DRAPED.len() - 1) as f32;
     let i = (col as usize).min(DRAPED.len() - 2);
     let station = |n: usize| {
         let [x, y] = RAISED[n];
         let [dx, dy] = DRAPED[n];
-        vec2(egui::lerp(x..=dx, drape), egui::lerp(y..=dy, drape))
+        let raised = vec2(egui::lerp(x..=dx, drape), egui::lerp(y..=dy, drape));
+        let [sx, sy] = SWEPT[n];
+        raised + (vec2(sx, sy) - raised) * swept
     };
     station(i) + (station(i + 1) - station(i)) * (col - i as f32)
 }
@@ -118,7 +130,7 @@ fn flank_clearance(shape: &Caudal, sex: Sex, u: f32, y: f32) -> f32 {
     let (top, bottom) = motion::body_section(sex, src);
     let anchor = Caudal::body_anchor(sex, top, bottom);
     let depth = shape.depth_scale(sex, src);
-    let back = shape.body_y(anchor, top, depth);
+    let back = shape.body_y(anchor, shape.shoulder_v(src, top, depth), depth);
     let deep = shape.body_y(anchor, bottom, depth) - back;
     let across = ((y - back) / deep).clamp(0., 0.5);
     let radius = 0.345 * deep * smooth(tail - 0.035, tail + 0.025, src);
@@ -154,12 +166,18 @@ pub(super) fn dorsal(
     shape: &Caudal,
 ) {
     let folds = shape.look.fin_folds;
-    let dose = f32::from(folds.sail) * 0.5 * shape.age.fins();
-    let drape = f32::from(folds.draped_sail) / f32::from(folds.sail);
+    let copies = f32::from(folds.shaped_dorsal_copies());
+    let dose = copies * 0.5 * shape.age.fins();
+    let drape = f32::from(folds.draped_sail) / f32::from(folds.sail.max(1));
+    let swept = f32::from(folds.swept_sail) / copies;
+    // The swept fins show shallow, continuous corrugations even while spread.
+    // Their leading edge is smooth compared with the deep folds on a show sail.
+    let relief_scale = 1. - 0.64 * swept;
     let body = 1. - shape.base;
     let height = body * f32::from(shape.look.dorsal_height_pct) * 0.01;
-    let width = body * f32::from(shape.look.dorsal_length_pct) * 0.0092;
-    let pivot = shape.base + 0.406 * body;
+    let width = body * f32::from(shape.look.dorsal_length_pct) * egui::lerp(0.0092..=0.01, swept);
+    let insertion_shift = (f32::from(folds.swept_insertion) * 0.01 / copies - 0.43 * swept) * dose;
+    let pivot = shape.base + (0.406 + insertion_shift) * body;
     let first = mesh.vertices.len() as u32;
     let root = tail_root(sex);
     let pigment = pigment_tile(shape, true);
@@ -167,21 +185,25 @@ pub(super) fn dorsal(
     for (i, uv_ray) in source_rays().iter().enumerate() {
         let q = i as f32 / (SAIL_RAYS - 1) as f32;
         let pleat = Pleat::new(q, fish.pose.fin_phase, true, facing);
-        let along = 0.43 - (0.083 + 0.12 * (1. - dose)) * q;
+        let along = 0.43 + insertion_shift - (0.083 + 0.12 * (1. - dose)) * q;
         let src = root + along * (1. - root);
         let joint = shape.base + along * body;
         let (top, bottom) = motion::body_section(sex, src);
         let attached_y = shape.body_y(
             Caudal::body_anchor(sex, top, bottom),
-            top + 0.006,
+            shape.shoulder_v(src, top + 0.006, shape.depth_scale(sex, src)),
             shape.depth_scale(sex, src),
         );
-        let rim = outline(q, drape);
+        let rim = outline(q, drape, swept);
         let edge_u = pivot - width * egui::lerp(q * 0.9..=rim.x, dose);
-        let edge_y = -height * egui::lerp((1. - q) * 0.74..=rim.y, dose);
+        // A low laid-back dorsal can extend down well beyond its height above
+        // the back. Its hanging lobe scales with ray length rather than lift.
+        let depth = if rim.y < 0. { egui::lerp(height..=0.44 * width, swept) } else { height };
+        let edge_y = -depth * egui::lerp((1. - q) * 0.74..=rim.y, dose);
         for &t in &SAIL_NODES {
             let (sweep, extension, sway) = fins::dorsal_flex(fish.pose, q, t, fish.effort);
             let (relief, fold_light) = pleat.at(t);
+            let relief = relief * relief_scale;
             let free = t * t;
             let hem = 1. + (0.019 + 0.020 * drape) * relief * free * dose;
             let u = joint + (edge_u - joint) * t * hem + width * 0.31 * sweep * free;
@@ -203,7 +225,7 @@ pub(super) fn dorsal(
                 || pos2(uv.x / ATLAS_WIDTH, (1. + uv.y) / ATLAS_HEIGHT),
                 |tile| tile.lerp_inside(vec2(q, t)),
             );
-            let light = fins::lit(fish.light, 0.97 + 0.23 * fold_light * dose + 0.12 * sway);
+            let light = fins::lit(fish.light, 0.97 + 0.23 * fold_light * relief_scale * dose + 0.12 * sway);
             let alpha = if t >= 1. { 142 } else { 255 };
             fish.vertex(
                 mesh,
@@ -227,11 +249,14 @@ pub(super) fn dorsal(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use guppy_garden::lineage::{Genome, Strain};
+    use guppy_garden::lineage::{Genome, Strain, ZekeLine};
 
     fn scarlet_dorsal(phase: f32) -> (Caudal, Mesh, Vec<f32>) {
-        let sex = Sex::Sire;
-        let look = Genome::founder(Strain::ScarletFan, sex).appearance(sex);
+        isolated_dorsal(Strain::ScarletFan, Sex::Sire, phase)
+    }
+
+    fn isolated_dorsal(strain: Strain, sex: Sex, phase: f32) -> (Caudal, Mesh, Vec<f32>) {
+        let look = Genome::founder(strain, sex).appearance(sex);
         let photo = skin::reference(sex, false);
         let shape = Caudal::new(sex, look, photo.height() as f32 / photo.width() as f32);
         let mut pose = Pose::portrait(Pos2::ZERO, 1., 1., 0.);
@@ -255,8 +280,34 @@ mod tests {
         };
         let mut mesh = Mesh::default();
         let mut z = Vec::new();
-        dorsal(&mut mesh, &mut z, &fish, sex, &shape);
+        super::super::dorsal(&mut mesh, &mut z, &fish, sex, &shape);
         (shape, mesh, z)
+    }
+
+    #[test]
+    fn tuxedo_dorsal_sweeps_across_the_near_surface_of_the_caudal() {
+        for stock in [Strain::HalfBlackWhite, Strain::HalfBlackBlue,
+            Strain::Zeke(ZekeLine::MoscowGreen), Strain::Zeke(ZekeLine::AlbinoBlueTopaz)]
+        {
+            let (shape, mesh, z) = isolated_dorsal(stock, Sex::Sire, 0.);
+            let body = 1. - shape.base;
+            let bounds = mesh.calc_bounds();
+            let extent = bounds.width() / body;
+            assert!((0.59..0.94).contains(&extent), "{stock:?} dorsal span {extent}");
+            let (_, moving, z_moving) = isolated_dorsal(stock, Sex::Sire, 2.8);
+            let roots = (0..SAIL_RAYS).map(|i| i * SAIL_NODES.len());
+            for root in roots {
+                assert_eq!(mesh.vertices[root].pos, moving.vertices[root].pos);
+            }
+            let tip = |q: f32| (q * (SAIL_RAYS - 1) as f32).round() as usize * SAIL_NODES.len() + SAIL_NODES.len() - 1;
+            let back = tip(0.65);
+            assert!(mesh.vertices[back].pos.x < mesh.vertices[0].pos.x - 0.53 * body);
+            assert!(z[back] > body * 0.025, "{stock:?} free hem behind the near surface");
+            assert!(z.iter().zip(z_moving).any(|(a, b)| (a-b).abs() > 0.006 * body));
+        }
+        let dam = Genome::founder(Strain::HalfBlackWhite, Sex::Dam).appearance(Sex::Dam);
+        assert!(dam.dorsal_length_pct <= 23 && dam.dorsal_height_pct <= 14);
+        assert_eq!(dam.fin_folds, Default::default());
     }
 
     #[test]

@@ -9,21 +9,43 @@ use variation::FinVariation;
 pub(crate) use variation::FinCopyChange;
 pub use variation::{BirthVariation, FlankSpot, TailNotch};
 
+/// A photographed caudal rim expressed by an inherited fin copy in the male.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub enum CaudalLobe {
+    HalfBlackBlue,
+    MoscowGreen,
+    AlbinoBlueTopaz,
+}
+
 /// Observed outlines carried by the separate caudal and dorsal stock copies.
 /// A single copy can contribute to the outline of an outcross.
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Hash)]
 pub struct FinFolds {
+    pub caudal_lobes: [Option<CaudalLobe>; 2],
     pub open_caudal: u8,
     pub rounded_swords: u8,
     pub sail: u8,
     pub draped_sail: u8,
+    pub swept_sail: u8,
+    /// Sum of the leading insertions of swept copies, in % of standard length from the caudal joint.
+    pub swept_insertion: u8,
     pub trailing_dorsal: u8,
 }
 
 impl FinFolds {
+    pub fn shaped_dorsal_copies(self) -> u8 {
+        self.sail + self.swept_sail
+    }
+
     fn from_copies(sex: Sex, caudal: Pair<[u8; 3]>, dorsal: Pair<Option<[u8; 3]>>) -> Self {
         let mut folds = Self::default();
         if sex == Sex::Sire {
+            folds.caudal_lobes = [caudal.0, caudal.1].map(|copy| match copy {
+                [69, 77, 172] => Some(CaudalLobe::HalfBlackBlue),
+                [109, 214, 157] => Some(CaudalLobe::MoscowGreen),
+                [50, 88, 173] => Some(CaudalLobe::AlbinoBlueTopaz),
+                _ => None,
+            });
             for (tail, back) in [(caudal.0, dorsal.0), (caudal.1, dorsal.1)] {
                 if regional::fin_proportions::open_fan(tail).is_some() {
                     folds.open_caudal += 1;
@@ -35,7 +57,10 @@ impl FinFolds {
                     [218, 66, 40] => { folds.sail += 1; folds.draped_sail += 1; }
                     [97, 153, 223] | [225, 220, 177] | [217, 148, 72] => folds.sail += 1,
                     [55, 157, 107] => folds.trailing_dorsal += 1, // Flamenco plate 018.
-                    _ => {}
+                    copy => if let Some((insertion, _, _)) = regional::fin_proportions::swept_dorsal(copy) {
+                        folds.swept_sail += 1;
+                        folds.swept_insertion += insertion;
+                    }
                 }
             }
         }
@@ -579,7 +604,7 @@ impl Selection {
             PearlGold => (Some([198, 150, 63]), [188, 141, 61], Fan, PEARL),
             PearlGrey => (Some([121, 130, 129]), [113, 126, 133], Fan, PEARL),
             MoscowBlack => (Some([36, 41, 48]), [25, 29, 40], Fan, 0),
-            HalfBlackWhite => (Some([182, 190, 186]), [234, 232, 212], Triangle, HALF_BLACK),
+            HalfBlackWhite => (Some(atlas::WHITE_BODY), atlas::WHITE_FIN, Triangle, HALF_BLACK),
             Wild | Blond | Maculatus => (Some([133, 147, 123]), [134, 143, 110], Round, 0),
             Variegated => (Some(VARIEGATED_BODY), VARIEGATED_CAUDAL, Triangle, 0),
             Malinka | MoscowVeil => (Some([119, 145, 161]), [46, 53, 61], Skirt, 0),
@@ -1008,6 +1033,9 @@ impl Selection {
         let backdrop = background.swatch();
         let female = (sex == Sex::Dam).then(|| &*dam_palette::SWATCHES);
         let body_copy = |copy: Option<[u8; 3]>| {
+            if copy == Some(atlas::WHITE_BODY) {
+                return (atlas::white_pigment(sex), 0);
+            }
             if sex == Sex::Sire {
                 let half = match copy {
                     Some([91, 142, 201]) => 46,    // Carnation has a pale rear flank.
@@ -1023,6 +1051,7 @@ impl Selection {
         let (a, half_a) = body_copy(self.body.0);
         let (b, half_b) = body_copy(self.body.1);
         let caudal_copy = |rgb| {
+            if rgb == atlas::WHITE_FIN { return (atlas::white_pigment(sex), false); }
             // Khoo et al. (1999), fig. 1A–B: the sire has an amber fan and
             // the dam a blue-grey one. The Var locus alone specifies the spots.
             if sex == Sex::Sire && rgb == VARIEGATED_CAUDAL {
@@ -1177,6 +1206,7 @@ impl Selection {
             paint(rgb)
         };
         let dorsal_copy = |dye, original_caudal, caudal| match dye {
+            Some(atlas::WHITE_FIN) => atlas::white_pigment(sex),
             Some(rgb) if sex == Sex::Sire => atlas::male_fin(rgb),
             Some(rgb) => female.and_then(|paints| paints.dorsal.get(&rgb).copied()).unwrap_or(rgb),
             None if sex == Sex::Sire && original_caudal == [55, 157, 107] => [71, 92, 83],
@@ -1330,6 +1360,7 @@ impl Selection {
                 let deep = |copy: Option<[u8; 3]>| match copy {
                     Some([219, 155, 116]) => 6, // Fish UA short koi, photo 10.
                     Some([59, 102, 146]) => 4, // Gulfstream photo 1 and Fish UA Moscow Blue.
+                    Some(atlas::WHITE_BODY) => 3, // ZK-009 and DM-03: fuller male trunk behind the gill.
                     _ => 0,
                 };
                 deep(self.body.0) + deep(self.body.1)

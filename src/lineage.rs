@@ -21,7 +21,7 @@ use appearance::Selection;
 pub use appearance::LinePigments;
 pub(crate) use appearance::FinCopyChange;
 pub use appearance::{
-    BirthVariation, FlankSpot, TailNotch,
+    BirthVariation, CaudalLobe, FlankSpot, TailNotch,
     ALBINO, Appearance, FinFolds, CROWNTAIL, SPARSE_TAIL_SPOTS, BOLD_RAYS, CARPET, COBRA, DARK_RIM, ENDLER_PATCHES, FIN_SPOTS,
     DUMBO, FINE_LACE, GOLD_PEDUNCLE, GRASS_STIPPLE, HALF_BLACK, KOI_CAP, LUTINO, MACULATUS, MALINKA,
     RIBBON, SWALLOW, METAL_HEAD, MOSAIC, PEARL, RED_FLANK, SHEER_BODY, SHEER_FINS, STREAKS, TIGER_BANDS, VAR, WILD_PATCHES,

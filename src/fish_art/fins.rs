@@ -37,10 +37,12 @@ const TILE_U: (f32, f32) = (0.795, 0.955);
 const TILE_V: (f32, f32) = (0.012, 0.134);
 
 pub(super) fn pack_membrane(image: &mut ColorImage, sex: Sex, w: usize, h: usize) {
-    pack_pectoral(image, sex, w, h, None);
+    pack_pectoral(image, sex, w, h, None, 0);
 }
 
-pub(super) fn pack_pectoral(image: &mut ColorImage, sex: Sex, w: usize, h: usize, tint: Option<[u8; 3]>) {
+pub(super) fn pack_pectoral(
+    image: &mut ColorImage, sex: Sex, w: usize, h: usize, tint: Option<[u8; 3]>, white_dose: u8,
+) {
     let layer = layers(sex);
     let x0 = (TILE_U.0 * w as f32).floor() as usize;
     let x1 = (TILE_U.1 * w as f32).ceil() as usize;
@@ -63,7 +65,21 @@ pub(super) fn pack_pectoral(image: &mut ColorImage, sex: Sex, w: usize, h: usize
                 [150 + r / 4, 162 + g / 4, 177 + b / 4,
                  (f32::from(a) * (0.18 + 0.57 * ray)) as u8]
             };
-            image[(x, y)] = Color32::from_rgba_unmultiplied(r, g, b, a);
+            let mut rgba = [r, g, b, a];
+            if white_dose != 0 {
+                // In the moving mesh u follows each ray, and v runs across the fan.
+                // Its outline is supplied by the mesh, including the free edge.
+                let q = (y-y0) as f32 / (y1-y0-1) as f32;
+                let u = (x-x0) as f32 / (x1-x0-1) as f32;
+                let filament = (q * 8. * std::f32::consts::PI).cos().powi(8);
+                let ray = (filament * (0.50 + 0.50 * u) * 255.) as u8;
+                let ([r,g,b], a) = super::line_skin::white_web(sex == Sex::Dam, ray);
+                let opacity = if sex == Sex::Dam { a } else { 77 + ray / 4 };
+                for (value, white) in rgba.iter_mut().zip([r, g, b, opacity]) {
+                    *value = super::line_skin::mix_channel(*value, white, white_dose);
+                }
+            }
+            image[(x, y)] = Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]);
         }
     }
 }

@@ -71,6 +71,20 @@ impl Tissue {
         }
     }
 
+    pub(super) fn white_body(self, female: bool) -> ([u8; 3], u8) {
+        // The chord through the flank and the angle across its section change
+        // continuously. They carry volume without reprinting the source scales.
+        let light = 255 - self.uv[1].abs_diff(75);
+        if female {
+            let flank = mix([103, 156, 217], [173, 214, 249], light);
+            let sheen = self.back.max(self.gill) / 2;
+            (mix(flank, [113, 185, 251], sheen), 58 + self.path / 2)
+        } else {
+            let flank = mix([225, 228, 223], [253, 253, 247], light);
+            (mix(flank, [222, 224, 214], self.gill / 2), 255)
+        }
+    }
+
     pub(super) fn red_flank(self) -> u8 {
         self.flank
     }

@@ -10,7 +10,7 @@ use guppy_garden::{
     },
 };
 use std::sync::Arc;
-mod audit;
+pub(super) mod audit;
 mod growth;
 mod translucency;
 mod variation;
@@ -1135,6 +1135,7 @@ fn sword_founders_have_a_continuous_visible_blade_between_the_bulb_and_the_tip()
 
 #[test]
 fn broadside_triangle_matches_the_displayed_length_ratio_and_opening_in_both_sexes() {
+    let mut measurements = Vec::new();
     for sex in [Sex::Sire, Sex::Dam] {
         for (length, opening) in [(35, 38), (80, 76), (105, 105)] {
             let look = Appearance {
@@ -1143,27 +1144,31 @@ fn broadside_triangle_matches_the_displayed_length_ratio_and_opening_in_both_sex
                 tail_quality: 100,
                 ..stock()
             };
-            let out = portrait(&Context::default(), sex, look, 0.);
-            let verts = &meshes(&out).next().unwrap().vertices;
-            let fins: Vec<_> = verts
-                .iter()
-                .filter(|v| v.uv.x > 0.67)
-                .map(|v| v.pos)
-                .collect();
-            let caudal = Rect::from_points(&fins);
-            let nose = verts
+            let out = Context::default().run(Default::default(), |ctx| {
+                super::inspect_line(&ctx.layer_painter(egui::LayerId::background()), sex, look,
+                    pos2(140., 105.), 100., super::BroodAge::ADULT, Default::default(), 0.);
+            });
+            let mesh = meshes(&out).next().unwrap();
+            let ray = |q, tip| super::line_motion::projected_caudal_ray(
+                mesh, sex, look, super::BroodAge::ADULT, q, tip,
+            );
+            let root = ray(0., false);
+            let nose = mesh.vertices
                 .iter()
                 .filter(|v| v.uv.x < 0.67)
                 .map(|v| v.pos.x)
                 .fold(f32::MIN, f32::max);
-            let percent = 100. * caudal.width() / (nose - caudal.right());
-            let angle = (caudal.height() * 0.5 / caudal.width()).atan().to_degrees() * 2.;
-            assert!(
-                (percent - f32::from(length)).abs() < 7. && (angle - f32::from(opening)).abs() < 5.,
-                "{sex:?} expected {length}% and {opening} degrees, drew {percent:.1}% and {angle:.1} degrees"
-            );
+            // Rounded shoulders and a rounded peduncle do not coincide with
+            // the corners of the membrane's bounding rectangle.
+            let percent = 100. * (root.x - ray(0., true).x) / (nose - root.x);
+            let upper = (ray(-1., true) - root).normalized();
+            let lower = (ray(1., true) - root).normalized();
+            let angle = upper.dot(lower).clamp(-1., 1.).acos().to_degrees();
+            measurements.push((sex, length, opening, percent, angle));
         }
     }
+    assert!(measurements.iter().all(|&(_, l, o, p, a)|
+        (p - f32::from(l)).abs() < 7. && (a - f32::from(o)).abs() < 5.), "{measurements:?}");
 }
 
 #[test]

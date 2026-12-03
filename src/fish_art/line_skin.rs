@@ -122,6 +122,14 @@ impl Cache {
     }
 }
 
+pub(super) fn white_web(female: bool, ray: u8) -> ([u8; 3], u8) {
+    if female {
+        (mix([64, 148, 226], [117, 207, 255], ray), 62 + ray / 2)
+    } else {
+        (mix([237, 239, 232], [254, 254, 248], ray), 235 + ray / 13)
+    }
+}
+
 fn pigments(sex: Sex, look: Appearance, small: bool, age: BroodAge) -> Pigment {
     let uncoloured = age.pigment() == 0.;
     Pigment {
@@ -184,13 +192,15 @@ pub(super) fn texture_at_age(
         } else {
             Some(key.body.map(|c| c / 2))
         }),
+        mix_channel(0, key.line_pigments.white_caudal, byte(age.pigment())),
     );
     if sex == Sex::Dam {
         pelvic::pack(
             &mut image,
             pelvic::LINE_UV,
-            mix([143, 157, 167], key.fin, 36),
-            key.marks & SHEER_FINS != 0 || key.material().is_some(),
+            mix(mix([143, 157, 167], key.fin, 36), [103, 191, 245],
+                mix_channel(0, key.line_pigments.white_caudal, byte(age.pigment()))),
+            key.marks & SHEER_FINS != 0 || key.material().is_some() || (key.line_pigments.white_caudal == 255 && age.pigment() > 0.),
             0.48 + 0.52 * age.fins(),
         );
     }
@@ -448,7 +458,7 @@ pub(super) fn dorsal_base(sex: Sex, u: f32) -> f32 {
     anchors[anchors.len() - 1].1
 }
 
-fn mix_channel(a: u8, b: u8, amount: u8) -> u8 {
+pub(super) fn mix_channel(a: u8, b: u8, amount: u8) -> u8 {
     ((u32::from(a) * u32::from(255 - amount) + u32::from(b) * u32::from(amount) + 127) / 255) as u8
 }
 
@@ -979,6 +989,10 @@ impl Template {
                     let red_albino = albino && red > green.saturating_add(40) && red > blue.saturating_add(40);
                     let weight = if pale_sheer_body || red_albino { silver_weight / 3 } else { silver_weight };
                     rgb = mix(rgb, silver, weight);
+                    let white_body = dye.line_pigments.white_body;
+                    if white_body != 0 {
+                        rgb = mix(rgb, t.tissue.white_body(female).0, white_body);
+                    }
                     if amber > 0 {
                         let highlight = mix([213, 125, 31], [255, 201, 69], t.tone);
                         rgb = mix(rgb, highlight, mix_channel(0, t.upper_flank.max(t.shoulder), amber));
@@ -1110,6 +1124,10 @@ impl Template {
                         let protected = t.eye.max(dark).max(if koi { t.koi_cap } else { 0 });
                         alpha = mix_channel(0, alpha, t.tissue.local_opacity(sparse_body, protected));
                     }
+                    if white_body != 0 && growth != 0 {
+                        let density = mix_channel(t.tissue.white_body(female).1, 255, t.eye);
+                        alpha = mix_channel(alpha, mix_channel(0, t.body_alpha, density), mix_channel(0, white_body, growth));
+                    }
                     if t.lower_fin > 0 && growth != 0 {
                         let ray = t.lower_ray;
                         let clear = tissue.is_some() || dye.marks & SHEER_FINS != 0;
@@ -1131,7 +1149,13 @@ impl Template {
                             _ => [203, 210, 216],
                         };
                         let fin = mix([115, 135, 151], edge, ray);
-                        let colour = if clear { fin } else { mix(fin, rgb, 113) };
+                        let mut colour = if clear { fin } else { mix(fin, rgb, 113) };
+                        let mut density = density;
+                        if dye.line_pigments.white_caudal != 0 {
+                            let (web, opacity) = white_web(female, ray);
+                            colour = mix(colour, web, dye.line_pigments.white_caudal);
+                            density = mix_channel(density, opacity, dye.line_pigments.white_caudal);
+                        }
                         let free = mix_channel(0, t.lower_fin, growth);
                         rgb = mix(rgb, colour, free);
                         alpha = mix_channel(alpha, mix_channel(0, t.body_alpha, density), free);
@@ -1166,6 +1190,9 @@ impl Template {
                     if dye.grass == Some(GrassColour::Red) {
                         rgb = mix(rgb, [148, 152, 165], t.dorsal_print.rim / 2);
                     }
+                    if dye.line_pigments.white_dorsal != 0 {
+                        rgb = mix(rgb, white_web(female, t.dorsal_print.clear_ray).0, dye.line_pigments.white_dorsal);
+                    }
                     if patterned {
                         if let Some(ink) = dorsal_ray_ink {
                             rgb = mix(rgb, ink, mix_channel(0, t.dorsal_print.rays, print_strength));
@@ -1189,6 +1216,9 @@ impl Template {
                         rgb = mix([225, 62, 16], [254, 146, 46], t.fin_tone);
                         density = 222 + t.dorsal_print.clear_ray / 8;
                     }
+                    if dye.line_pigments.white_dorsal != 0 {
+                        density = mix_channel(density, white_web(female, t.dorsal_print.clear_ray).1, dye.line_pigments.white_dorsal);
+                    }
                     let alpha = mix_channel(0, t.dorsal_alpha, density);
                     let [r, g, b] = if growth == 255 { rgb } else { mix(fry_fin(t.fin_tone), rgb, growth) };
                     dorsal[y * width + x] =
@@ -1196,6 +1226,9 @@ impl Template {
                 }
                 if t.tail_alpha > 0 {
                     let mut rgb = fin[t.fin_tone as usize];
+                    if dye.line_pigments.white_caudal != 0 {
+                        rgb = mix(rgb, white_web(female, t.tail_print.clear_ray).0, dye.line_pigments.white_caudal);
+                    }
                     if eagle_rays {
                         rgb = mix(rgb, [175, 178, 187], 75 + t.tail_print.rim / 4);
                     }
@@ -1310,6 +1343,10 @@ impl Template {
                         rgb = mix(rgb, [248, 162, 50], mix_channel(0, t.tail_print.rim, 43 + t.fin_tone / 3));
                         alpha = mix_channel(0, t.source[3], 221 + folds / 8);
                     }
+                    if dye.line_pigments.white_caudal != 0 {
+                        let web = mix_channel(0, t.source[3], white_web(female, t.tail_print.clear_ray).1);
+                        alpha = mix_channel(alpha, web, dye.line_pigments.white_caudal);
+                    }
                     if dye.marks & GRASS_STIPPLE != 0 {
                         alpha = mix_channel(alpha, t.source[3], t.tail_print.stipple);
                     }
@@ -1382,3 +1419,6 @@ mod phoenix_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod half_black_white_tests;

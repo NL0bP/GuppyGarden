@@ -7,13 +7,34 @@ use guppy_garden::{
     lineage::{Genome, Strain},
 };
 
+#[test]
+fn the_audit_marks_the_central_caudal_ray_in_side_and_overhead_inspection() {
+    use crate::fish_art::{InspectionAngle, inspect_line, line_skin::{ATLAS_HEIGHT, ATLAS_WIDTH}, tail_root};
+    for sex in [Sex::Dam, Sex::Sire] {
+        let look = Genome::founder(Strain::HalfBlackWhite, sex).appearance(sex);
+        for elevation in [0., std::f32::consts::FRAC_PI_2] {
+            let out = Context::default().run(Default::default(), |ctx| {
+                let painter = ctx.layer_painter(egui::LayerId::background());
+                inspect_line(&painter, sex, look, egui::pos2(210.,110.), 90., BroodAge::ADULT,
+                    InspectionAngle { yaw: 0., elevation }, 0.);
+            });
+            let uv = egui::pos2((1. + tail_root(sex) - 0.033) / ATLAS_WIDTH,
+                if sex == Sex::Sire { 0.501 } else { 0.539 } / ATLAS_HEIGHT);
+            let actual = super::meshes(&out).next().unwrap().vertices.iter()
+                .find(|v| v.uv.distance(uv) < 0.00001).unwrap().pos;
+            let [x, y] = body_landmarks(&out, sex, look, BroodAge::ADULT)[1];
+            assert!(actual.distance(egui::pos2(x,y)) < 0.10, "{sex:?} at {elevation}: {:?}", actual - egui::pos2(x,y));
+        }
+    }
+}
+
 // Use the transverse body stations shared by the inspection and swimming meshes.
 // The caudal tip varies by stock and is not part of standard body length.
-fn body_landmarks(out: &egui::FullOutput, sex: Sex) -> [[f32; 2]; 2] {
-    use crate::fish_art::{line_skin::{ATLAS_HEIGHT, ATLAS_WIDTH}, motion, tail_root};
+pub(in crate::fish_art) fn body_landmarks(out: &egui::FullOutput, sex: Sex, look: guppy_garden::lineage::Appearance, age: BroodAge) -> [[f32; 2]; 2] {
+    use crate::fish_art::{line_skin::{ATLAS_HEIGHT, ATLAS_WIDTH}, line_motion::projected_caudal_ray, motion};
     let mesh = super::meshes(out).next().unwrap();
     let station = |u| {
-        let (top, bottom) = motion::body_section(sex, u);
+        let (top, bottom) = motion::body_section(age.source_sex(sex), u);
         let [back, belly] = [top, bottom].map(|v| {
             let uv = egui::pos2(u / ATLAS_WIDTH, v / ATLAS_HEIGHT);
             mesh.vertices.iter().find(|p| p.uv.distance(uv) < 0.00005)
@@ -21,9 +42,7 @@ fn body_landmarks(out: &egui::FullOutput, sex: Sex) -> [[f32; 2]; 2] {
         });
         back.lerp(belly, 0.5)
     };
-    let root = tail_root(sex);
-    let left = if sex == Sex::Sire { 0.40 } else { 0.20 };
-    let joint = station(left).lerp(station(left + 0.05), (root - left) / 0.05);
+    let joint = projected_caudal_ray(mesh, sex, look, age, 0., false);
     [station(0.993), joint].map(|p| [p.x, p.y])
 }
 
@@ -111,7 +130,7 @@ fn visual_audit_exports_every_catalogue_portrait() {
                 "label": strain.label(),
                 "sex": sex_name,
                 "file": file,
-                "body": body_landmarks(&out, sex),
+                "body": body_landmarks(&out, sex, look, age),
             }));
         }
     }

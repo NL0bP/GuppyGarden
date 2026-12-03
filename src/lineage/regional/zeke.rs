@@ -403,7 +403,6 @@ pub(super) fn sire_dorsal_proportions(copy: [u8; 3]) -> (u16, u16) {
         [174, 126, 64] => (94, 241),                  // Ginga Rubra
         [226, 218, 199] => (78, 150),                 // Rio Abre
         [87, 82, 114] => (71, 172), // MoscowPurple, 32 s
-        [101, 184, 128] => (143, 221), // MoscowGreen, 36 s
         [107, 181, 192] => (129, 150), // AlbinoBlueMoscow, 46 s
         [225, 248, 134] => (80, 154), // HalfBlackYellow, 70 s
         [139, 162, 190] => (100, 122), // PlatinumRedDragon, 94 s
@@ -430,7 +429,6 @@ pub(super) fn sire_dorsal_proportions(copy: [u8; 3]) -> (u16, u16) {
         [181, 188, 194] => (162, 136), // WhiteKingCobra, 310 s
         [60, 62, 101] => (119, 157), // MetalBlackCobra, 319 s
         [142, 124, 206] => (175, 100), // MetalBlueKingCobra, 328 s
-        [118, 169, 216] => (142, 189), // AlbinoBlueTopaz, 341 s
         [101, 133, 171] => (164, 81), // AlbinoBlueGrass, 346 s
         [110, 167, 186] => (130, 138), // AlbinoBlueTuxedo, 351 s
         [203, 76, 35] => (124, 155), // AlbinoRedLace, 384 s

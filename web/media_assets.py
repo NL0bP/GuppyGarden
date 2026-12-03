@@ -14,10 +14,10 @@ def aquarium_files(root: Path) -> dict[str, Path]:
 
 
 def atlas_comparison_files(root: Path) -> dict[str, Path]:
-    directory = root / "docs" / "visual-review" / "atlas-103"
+    directory = root / "docs" / "visual-review"
     return {
-        f"visual-review/atlas-103/{path.relative_to(directory).as_posix()}": path
-        for path in sorted(directory.rglob("*"))
+        f"visual-review/{path.relative_to(directory).as_posix()}": path
+        for path in sorted(directory.glob("atlas-[0-9]*/**/*"))
         if path.is_file()
     }
 

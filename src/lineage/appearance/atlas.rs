@@ -2,10 +2,23 @@ use super::{FINE_LACE, GRASS_STIPPLE, Pair, RED_COBRA_BODY, RED_COBRA_CAUDAL, Se
 
 type Rgb = [u8; 3];
 
+pub(super) const WHITE_BODY: Rgb = [182, 190, 186];
+pub(super) const WHITE_FIN: Rgb = [234, 232, 212];
+
+pub(super) fn white_pigment(sex: Sex) -> Rgb {
+    match sex {
+        Sex::Sire => [248, 248, 241],
+        Sex::Dam => [166, 205, 227],
+    }
+}
+
 /// Localised pigments on the expressed fish. Their strengths count the two
 /// inherited copies. The genome and the photographs use independent storage.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct LinePigments {
+    pub white_body: u8,
+    pub white_caudal: u8,
+    pub white_dorsal: u8,
     pub juvenile_caudal: Option<(Rgb, u8)>,
     pub metal_head: Option<(Rgb, u8)>,
     pub caudal_rays: Option<(Rgb, u8)>,
@@ -40,8 +53,18 @@ impl LinePigments {
             _ => None,
         };
         let juvenile_caudal = expressed_tint(early(fin.0), early(fin.1));
+        let dose = |left, right| match (left, right) {
+            (true, true) => 255, (false, false) => 0, _ => 128,
+        };
+        let shared = Self {
+            juvenile_caudal,
+            white_body: dose(body.0 == Some(WHITE_BODY), body.1 == Some(WHITE_BODY)),
+            white_caudal: dose(fin.0 == WHITE_FIN, fin.1 == WHITE_FIN),
+            white_dorsal: dose(dorsal.0.unwrap_or(fin.0) == WHITE_FIN, dorsal.1.unwrap_or(fin.1) == WHITE_FIN),
+            ..Self::default()
+        };
         if sex == Sex::Dam {
-            return Self { juvenile_caudal, ..Self::default() };
+            return shared;
         }
         let head = |copy: Option<Rgb>| match copy {
             // MS23, MS34 and the sire at Workshop 05:18 show different metals.
@@ -56,9 +79,6 @@ impl LinePigments {
             [113, 126, 133] => Some([52, 48, 34]),
             _ => None,
         };
-        let dose = |left, right| match (left, right) {
-            (true, true) => 255, (false, false) => 0, _ => 128,
-        };
         let print = |motif| {
             let ink = |copy| zeke::sire_caudal_print_ink(copy)
                 .and_then(|(mark, rgb)| (mark == motif).then_some(rgb));
@@ -70,7 +90,6 @@ impl LinePigments {
         let dorsal_ray = |copy| (copy == Some([234, 255, 240])).then_some([91, 171, 200]);
         let plain_dorsal = |copy: Option<Rgb>| matches!(copy, Some([170, 55, 38] | [185, 45, 35]));
         Self {
-            juvenile_caudal,
             metal_head: expressed_tint(head(body.0), head(body.1)),
             caudal_rays: expressed_tint(zeke::sire_ray_ink(fin.0), zeke::sire_ray_ink(fin.1)),
             dorsal_rays: expressed_tint(dorsal_ray(dorsal.0), dorsal_ray(dorsal.1)),
@@ -84,6 +103,7 @@ impl LinePigments {
             fine_streaks: dose(fin.0 == [228, 128, 52], fin.1 == [228, 128, 52]),
             red_back: dose(body.0 == Some([185, 194, 181]), body.1 == Some([185, 194, 181])),
             plain_dorsal: dose(plain_dorsal(dorsal.0), plain_dorsal(dorsal.1)),
+            ..shared
         }
     }
 }
