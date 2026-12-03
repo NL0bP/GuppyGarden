@@ -29,6 +29,7 @@ pub(super) struct Filters {
     pub angle: u8,
     pub quality: u8,
     pub formula: String,
+    pub offspring_formula: String,
     pub standard: Option<TailForm>,
     pub grade: StandardFilter,
     pub measurements: [Option<(u8, u8)>; 4],

@@ -1,8 +1,10 @@
 use super::{
     BreedingRoom, Group, SelectedCell, Square, Ui, egui, percent,
-    square::{Gamete, Outcome},
+    background_estimate_notice,
+    square::{BackgroundLimit, Gamete, Marker, Outcome},
 };
 use guppy_garden::localized_format;
+use guppy_garden::localization::pick;
 use std::collections::BTreeMap;
 
 // A homozygous parent can have two entries carrying the same allele.
@@ -24,7 +26,7 @@ fn all_matching(classes: &BTreeMap<(Group, String), u32>, result: &str) -> u32 {
         .sum()
 }
 
-fn offspring(ui: &mut Ui, square: &Square, child: &Outcome, weight: u32) {
+fn offspring(ui: &mut Ui, marker: Marker, square: &Square, child: &Outcome, weight: u32) {
     let counts = &square.distribution;
     let genotype = all_matching(&counts.genotypes, &child.genotype);
     ui.label(localized_format!(
@@ -33,21 +35,39 @@ fn offspring(ui: &mut Ui, square: &Square, child: &Outcome, weight: u32) {
         child.genotype,
         percent(genotype, square.total)
     ));
-    if !child.phenotype_known {
-        ui.label(localized_format!(
-            "Фенотип — {}. Данных модели недостаточно, чтобы оценить вероятность конкретного окраса для этой клетки.",
-            "Phenotype — {}. The model has too little information to give a probability for a specific color in this cell.",
-            child.phenotype
-        ));
+    if let Some(limit) = child.background_limit {
+        ui.label(&child.phenotype);
+        ui.weak(match limit {
+            BackgroundLimit::UnknownCopies => pick(
+                "У родителей есть неизвестные копии фона. Для оценки вероятности конкретного окраса нужны обе копии каждого локуса.",
+                "The parents have unknown base-color copies. Estimating the probability of a specific base color requires both copies at each locus.",
+            ),
+            BackgroundLimit::OtherLociSegregate => pick(
+                "Выбранные локусы дают генотип этой клетки. Остальные расщепляются. Полные формулы смотрите в прогнозе пары.",
+                "The selected loci determine the genotype shown in this cell. The other loci segregate. The pair forecast shows the complete formulas.",
+            ),
+            BackgroundLimit::UnnamedHeterozygote => pick(
+                "В этой формуле есть локусы с разными копиями. Таблица Сторожева даёт названия для четырёх пар одинаковых копий.",
+                "This formula contains a locus with two different copies. Storozhev's table names backgrounds with matching copies at all four loci.",
+            ),
+        });
         return;
     }
     let phenotype = all_matching(&counts.phenotypes, &child.phenotype);
-    ui.label(localized_format!(
-        "Фенотип — {}. Во всей решётке клетки с таким фенотипом вместе дают {} от всего потомства.",
-        "Phenotype — {}. Across the whole grid, cells with this phenotype add up to {} of all fry.",
-        child.phenotype,
-        percent(phenotype, square.total)
-    ));
+    let share = percent(phenotype, square.total);
+    ui.label(if marker.loci().is_empty() {
+        localized_format!(
+            "Фенотип — {}. Во всей решётке клетки с таким фенотипом вместе дают {share} от всего потомства.",
+            "Phenotype — {}. Across the whole grid, cells with this phenotype add up to {share} of all fry.",
+            child.phenotype
+        )
+    } else {
+        localized_format!(
+            "Фон по таблице — {}. Во всей решётке клетки с таким названием фона вместе дают {share} от всего потомства.",
+            "Base color in the table — {}. Across the whole grid, cells with this base-color name add up to {share} of all fry.",
+            child.phenotype
+        )
+    });
     if child.group == Group::All {
         return;
     }
@@ -93,6 +113,7 @@ pub(super) fn show(ui: &mut Ui, square: &Square, book: &BreedingRoom, cell: Sele
                     book.name(cell.sire),
                     marker.label()
                 ));
+                background_estimate_notice(ui, square);
                 ui.label(localized_format!(
                     "Гамета матери — {} ({}), гамета отца — {} ({}).",
                     "The mother contributes {} ({}), and the father contributes {} ({}).",
@@ -111,7 +132,7 @@ pub(super) fn show(ui: &mut Ui, square: &Square, book: &BreedingRoom, cell: Sele
                     percent(mother.weight, maternal_total), percent(father.weight, paternal_total),
                     percent(weight, square.total)
                 ));
-                offspring(ui, square, child, weight);
+                offspring(ui, marker, square, child, weight);
             });
         ui.button(localized_format!("К решётке", "Back to grid")).clicked()
     });

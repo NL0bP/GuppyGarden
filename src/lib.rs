@@ -71,6 +71,10 @@ impl ColorModel {
 pub struct Locus(u8, u8);
 
 impl Locus {
+    pub fn from_copies([maternal, paternal]: [bool; 2]) -> Self {
+        Self(u8::from(maternal), u8::from(paternal))
+    }
+
     pub fn dose(self) -> usize {
         usize::from(self.0) + usize::from(self.1)
     }

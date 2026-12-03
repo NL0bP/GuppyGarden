@@ -1,4 +1,6 @@
+use super::background::BACKGROUND_LOCI;
 use super::*;
+use crate::localization::pick;
 use guppy_garden::localization::text as tr;
 
 /// Exact conditional probabilities per daughter or son. Ornamental selection
@@ -42,7 +44,11 @@ pub fn forecast(dam: Genome, sire: Genome) -> Vec<String> {
                 continue;
             }
             if grass_sons < 2 || grass_daughters < 2 {
-                rows.push(format!("Asian Blau {} · {}", colour.genotype(), percent(weight, 4)));
+                rows.push(format!(
+                    "Asian Blau {} · {}",
+                    colour.genotype(),
+                    probability_percent(weight, 4)
+                ));
             }
             if grass_daughters != 0 {
                 let label = format!("{} · {}", colour.label(), colour.genotype());
@@ -108,59 +114,105 @@ pub fn forecast(dam: Genome, sire: Genome) -> Vec<String> {
         rows.push(guppy_garden::localized_format!(
             "Дочери с X-фактором малинки — {}.",
             "Daughters with the X-linked raspberry factor — {}.",
-            percent(daughters_with_factor, 2)
+            probability_percent(daughters_with_factor, 2)
         ));
     }
-    if let (Some(a), Some(b)) = (dam.background.loci(), sire.background.loci()) {
-        rows.push(
-            tr("Формулы фона M/G/E/X по Сторожеву при независимом расхождении, для обоих полов.")
-                .into(),
-        );
-        if dam.has_estimated_background() || sire.has_estimated_background() {
-            rows.push(crate::localization::pick(
-                "Прогноз использует копии фона, оценённые по внешности.",
-                "The forecast uses background copies estimated from appearance.",
-            ).into());
-        }
-        let odds: [[u8; 3]; 4] = std::array::from_fn(|i| a[i].odds(b[i]));
-        // All 3^4 unordered genotype classes. Each locus has four equally
-        // likely transmissions, so the complete product always totals 256.
-        for code in 0..81 {
-            let doses = [27, 9, 3, 1].map(|power| (code / power % 3) as u8);
-            let mut weight = 1;
-            for (i, dose) in doses.iter().enumerate() {
-                weight *= u32::from(odds[i][usize::from(*dose)]);
-            }
-            if weight == 0 {
-                continue;
-            }
-            let genotype = Background::known(doses);
-            let name = genotype
-                .name()
-                .unwrap_or(tr("гетерозигота, цвет в таблице не указан"));
-            rows.push(format!(
-                "{} — {} · {name}",
-                genotype.formula(false),
-                percent(weight, 256)
-            ));
-        }
-    }
+    forecast_background(&mut rows, dam.background, sire.background);
     rows.push(tr("Оттенки покрова, перламутр, ковровый рисунок, получёрная окраска и форма плавников передаются по игровой модели отбора.").into());
     rows
+}
+
+fn forecast_background(rows: &mut Vec<String>, dam: Background, sire: Background) {
+    let odds = std::array::from_fn(|i| {
+        dam.locus(i).zip(sire.locus(i)).map(|(a, b)| a.odds(b))
+    });
+    if odds.iter().all(Option::is_none) {
+        rows.push(pick(
+            "Для прогноза по фону M/G/E/X нужны обе копии хотя бы одного локуса у обоих родителей.",
+            "An M/G/E/X forecast requires both copies at one or more loci in both parents.",
+        ).into());
+        return;
+    }
+
+    let complete = match odds {
+        [Some(m), Some(g), Some(e), Some(x)] => Some([m, g, e, x]),
+        _ => None,
+    };
+    let heading = match complete {
+        Some(_) => tr("Формулы фона M/G/E/X по Сторожеву при независимом расхождении, для обоих полов."),
+        None => pick(
+            "Полный фон неизвестен. Для обоих полов показаны доли по каждому локусу с двумя записанными копиями у обоих родителей.",
+            "The complete background is unknown. Probabilities apply to both sexes and are shown separately for each locus with both copies recorded in both parents.",
+        ),
+    };
+    rows.push(heading.into());
+    if odds.iter().enumerate().any(|(i, value)| {
+        value.is_some() && (dam.has_estimates_at(i) || sire.has_estimates_at(i))
+    }) {
+        rows.push(pick(
+            "Прогноз использует копии фона, оценённые по внешности.",
+            "The forecast uses background copies estimated from appearance.",
+        ).into());
+    }
+
+    if let Some(complete) = complete {
+        forecast_complete_background(rows, complete);
+    } else {
+        for (locus, odds) in BACKGROUND_LOCI.into_iter().zip(odds) {
+            let Some(odds) = odds else { continue };
+            let lower = locus.to_ascii_lowercase();
+            for ((first, second), weight) in [(locus, locus), (locus, lower), (lower, lower)]
+                .into_iter()
+                .zip(odds)
+            {
+                if weight != 0 {
+                    rows.push(format!(
+                        "{first}{second} — {}",
+                        probability_percent(u32::from(weight), 4)
+                    ));
+                }
+            }
+        }
+    }
+}
+
+fn forecast_complete_background(rows: &mut Vec<String>, odds: [[u8; 3]; 4]) {
+    // All 3^4 unordered genotype classes. Each locus has four equally
+    // likely transmissions, so the complete product always totals 256.
+    for code in 0..81 {
+        let doses = [27, 9, 3, 1].map(|power| (code / power % 3) as u8);
+        let weight = odds
+            .into_iter()
+            .zip(doses)
+            .map(|(locus, dose)| u32::from(locus[usize::from(dose)]))
+            .product::<u32>();
+        if weight == 0 {
+            continue;
+        }
+        let genotype = Background::known(doses);
+        let name = genotype
+            .name()
+            .unwrap_or(tr("гетерозигота, цвет в таблице не указан"));
+        rows.push(format!(
+            "{} — {} · {name}",
+            genotype.formula(false),
+            probability_percent(weight, 256)
+        ));
+    }
 }
 
 fn per_sex(label: &str, daughters: u32, sons: u32, denominator: u32) -> String {
     guppy_garden::localized_format!(
         "{label} · дочери {} · сыновья {}",
         "{label} · daughters {} · sons {}",
-        percent(daughters, denominator),
-        percent(sons, denominator)
+        probability_percent(daughters, denominator),
+        probability_percent(sons, denominator)
     )
 }
 
-/// Denominators here are 2, 4, 256 and 2000. Six decimals represent every
-/// percentage exactly, including 1/256 = 0.390625%.
-fn percent(count: u32, denominator: u32) -> String {
+/// Localized percentage for a nonzero denominator, with up to six decimal
+/// places. This preserves even the smallest four-locus share of 1/256.
+pub fn probability_percent(count: u32, denominator: u32) -> String {
     let scaled = u64::from(count) * 100_000_000 / u64::from(denominator);
     let whole = scaled / 1_000_000;
     let part = scaled % 1_000_000;
@@ -168,5 +220,6 @@ fn percent(count: u32, denominator: u32) -> String {
         return format!("{whole}%");
     }
     let decimals = format!("{part:06}");
-    format!("{whole},{}%", decimals.trim_end_matches('0'))
+    let separator = pick(",", ".");
+    format!("{whole}{separator}{}%", decimals.trim_end_matches('0'))
 }

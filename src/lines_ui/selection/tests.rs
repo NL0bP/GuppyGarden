@@ -23,6 +23,154 @@ fn four_locus_queries_preserve_allele_case_and_treat_only_search_question_marks_
 }
 
 #[test]
+fn offspring_formula_combines_loci_and_ignores_estimates_at_wildcards() {
+    use guppy_garden::{
+        lineage::GenotypeSpec,
+        localization::{Language, with_language},
+    };
+
+    let mut carrier = GenotypeSpec::from_strain(Strain::BackgroundGrey, Sex::Dam);
+    carrier.background = [[Some(false), Some(true)]; 4];
+    let chance = |query: &str, first: &GenotypeSpec, second: &GenotypeSpec| {
+        OffspringTarget::from_query(&Formula::parse(query))
+            .unwrap()
+            .chance(first, second)
+    };
+    with_language(Language::Russian, || {
+        assert_eq!(chance("mm gg ee xx", &carrier, &carrier).label(), "0,390625%");
+    });
+    with_language(Language::English, || {
+        assert_eq!(chance("m? gg ?? XX", &carrier, &carrier).label(), "4.6875%");
+        let mut estimated = GenotypeSpec::from_strain(Strain::Wild, Sex::Dam);
+        estimated.background[2] = [Some(true); 2];
+        let mut unknown = carrier;
+        unknown.background = [[None; 2]; 4];
+        assert_eq!(chance("?? ?? e? ??", &estimated, &unknown).label(), "100%");
+        assert_eq!(chance("?? ?? ?? ??", &estimated, &unknown).label(), "100%");
+    });
+}
+
+#[test]
+fn offspring_formula_ranks_candidates_and_recalculates_when_the_active_parent_changes() {
+    use guppy_garden::{
+        lineage::GenotypeSpec,
+        localization::{Language, with_language},
+    };
+
+    fn founder(book: &mut BreedingRoom, name: &str, sex: Sex, locus: [Option<bool>; 2]) -> FishId {
+        let mut genotype = GenotypeSpec::from_strain(Strain::BackgroundGrey, sex);
+        genotype.background = [[None; 2]; 4];
+        genotype.background[2] = locus;
+        book.create_founder(name, genotype.build().unwrap()).unwrap()
+    }
+
+    let mut session = LineSession::load(None, false);
+    let book = &mut session.book;
+    let dam = founder(book, "Anna", Sex::Dam, [Some(true); 2]);
+    let other_dam = founder(book, "Dora", Sex::Dam, [Some(false); 2]);
+    let certain = founder(book, "Certain", Sex::Sire, [Some(true); 2]);
+    let half = founder(book, "Half", Sex::Sire, [Some(false), Some(true)]);
+    let impossible = founder(book, "Impossible", Sex::Sire, [Some(false); 2]);
+    let unknown = founder(book, "Unknown", Sex::Sire, [None; 2]);
+    let estimated = book.introduce(Origin::Stock(Strain::PearlLemon), Sex::Sire);
+    book.select(dam).unwrap();
+    session.selection.filter.sex = Some(Sex::Sire);
+
+    let ctx = egui::Context::default();
+    let frame = |session: &mut LineSession, events| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    vec2(1040., 1800.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| session.selection_table(ui, 0.));
+            },
+        )
+    };
+    let has_text = |frame: &egui::FullOutput, expected: &str| {
+        frame.shapes.iter().any(|item| matches!(
+            &item.shape, egui::Shape::Text(text) if text.galley.text().contains(expected)
+        ))
+    };
+    with_language(Language::English, || {
+        let before = frame(&mut session, Vec::new());
+        let pos = before
+            .shapes
+            .iter()
+            .find_map(|item| match &item.shape {
+                egui::Shape::Text(text) if text.galley.text() == "?? ?? ee ??" => {
+                    Some(text.pos + text.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .expect("the selection form has a separate offspring formula input");
+        for pressed in [true, false] {
+            frame(
+                &mut session,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        pressed,
+                        button: egui::PointerButton::Primary,
+                        modifiers: Default::default(),
+                    },
+                ],
+            );
+        }
+        let ranked = frame(&mut session, vec![egui::Event::Text("?? ?? ee ??".into())]);
+        let ids = [certain, half, impossible, unknown, estimated];
+        let ranked_candidates = |session: &LineSession| {
+            session
+                .selection
+                .page_ids()
+                .filter(|id| ids.contains(id))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            ranked_candidates(&session),
+            [estimated, certain, half, impossible, unknown]
+        );
+        for expected in [
+            "Offspring chance · 100%",
+            "Offspring chance · 50%",
+            "Offspring chance · 0%",
+            "Unknown · unrecorded alleles",
+            "uses estimated alleles",
+            "With Anna",
+        ] {
+            assert!(has_text(&ranked, expected), "{expected}");
+        }
+        assert!(
+            !session
+                .selection
+                .page_ids()
+                .any(|id| id == dam || id == other_dam)
+        );
+
+        session.book.select(other_dam).unwrap();
+        let reranked = frame(&mut session, Vec::new());
+        assert_eq!(
+            ranked_candidates(&session),
+            [estimated, unknown, impossible, half, certain]
+        );
+        assert!(has_text(&reranked, "With Dora"));
+        assert!(!has_text(&reranked, "Unknown · unrecorded alleles"));
+        assert!(!has_text(&reranked, "Offspring chance · 100%"));
+        assert!(!has_text(&reranked, "Offspring chance · 50%"));
+
+        session.selection.filter.formula = "?? ?? Ee ??".into();
+        frame(&mut session, Vec::new());
+        assert_eq!(ranked_candidates(&session), [half]);
+    });
+}
+
+#[test]
 fn visible_blond_and_hidden_carriers_can_be_selected_separately_from_all_fry() {
     let mut book = BreedingRoom::default();
     let blond = book.introduce(Origin::Stock(Strain::Blond), Sex::Dam);

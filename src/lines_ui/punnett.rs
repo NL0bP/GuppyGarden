@@ -102,10 +102,15 @@ impl LineSession {
                     });
                     ui.allocate_ui_with_layout(egui::vec2(width * 0.25, 0.), egui::Layout::top_down(egui::Align::Min), |ui| {
                         ui.set_width(width * 0.25);
-                        ui.weak(crate::appearance::title(pick("ПРИЗНАКИ ВЫВОДКА", "BROOD TRAITS"), 11.));
+                        let marker = self.punnett_view.marker;
+                        let title = if marker.loci().is_empty() {
+                            pick("ПРИЗНАКИ ВЫВОДКА", "BROOD TRAITS")
+                        } else {
+                            pick("ФОН ПО ТАБЛИЦЕ", "BASE COLOR FROM TABLE")
+                        };
+                        ui.weak(crate::appearance::title(title, 11.));
                         if let Some(Parentage::Known(sire)) = self.book.planned_father() {
                             let dam = self.book.family().pair[0];
-                            let marker = self.punnett_view.marker;
                             if let (Some(d), Some(s)) = (self.book.fish(dam), self.book.fish(sire))
                                 && let Ok(square) = Square::cross(marker, d.genome.genotype(), s.genome.genotype()) {
                                 for ((group, label), weight) in &square.distribution.phenotypes {
@@ -318,11 +323,23 @@ fn compact_prediction(ui: &mut Ui, book: &BreedingRoom, source: PredictionSource
     };
     let marker = source.marker;
     match Square::cross(marker, mother.genome.genotype(), father.genome.genotype()) {
-        Ok(square) => grid::compact_matrix(ui, &square, marker).map(|index| SelectedCell { source, sire, index }),
+        Ok(square) => {
+            background_estimate_notice(ui, &square);
+            grid::compact_matrix(ui, &square, marker).map(|index| SelectedCell { source, sire, index })
+        }
         Err(reason) => {
             ui.weak(reason);
             None
         }
+    }
+}
+
+fn background_estimate_notice(ui: &mut Ui, square: &Square) {
+    if square.uses_background_estimates {
+        ui.weak(guppy_garden::localization::pick(
+            "Прогноз использует копии фона, оценённые по внешности (*).",
+            "This forecast uses base-color copies estimated from appearance (*).",
+        ));
     }
 }
 
@@ -388,6 +405,7 @@ fn prediction(
             marker,
         ),
         |ui| {
+            background_estimate_notice(ui, &square);
             if let Some(index) = matrix(ui, &square, marker) {
                 *selected = Some(SelectedCell {
                     source,
@@ -445,10 +463,12 @@ fn counts_ui(ui: &mut Ui, counts: &Counts, marker: Marker, expected: bool) {
             ui.weak(tr("В этом выводке таких рыб нет."));
             continue;
         }
-        for (title, values) in [
-            (tr("Генотипы"), &counts.genotypes),
-            (tr("Фенотипы"), &counts.phenotypes),
-        ] {
+        let trait_title = if marker.loci().is_empty() {
+            tr("Фенотипы")
+        } else {
+            guppy_garden::localization::pick("Фон по таблице Сторожева", "Base color in Storozhev's table")
+        };
+        for (title, values) in [(tr("Генотипы"), &counts.genotypes), (trait_title, &counts.phenotypes)] {
             let classes = values.iter().filter(|((g, _), _)| *g == group);
             if expected {
                 let labels = classes

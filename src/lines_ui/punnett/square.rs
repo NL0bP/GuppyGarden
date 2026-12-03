@@ -56,7 +56,7 @@ impl Marker {
             Self::WorkshopCross1 => guppy_garden::localization::pick("C1 · X(Hb) и Y(Sr)", "C1 · X(Hb) and Y(Sr)"),
         }
     }
-    fn loci(self) -> &'static [usize] {
+    pub(super) fn loci(self) -> &'static [usize] {
         match self {
             Self::M => &[0],
             Self::G => &[1],
@@ -281,7 +281,27 @@ pub(super) struct Outcome {
     pub(super) group: Group,
     pub(super) genotype: String,
     pub(super) phenotype: String,
-    pub(super) phenotype_known: bool,
+    pub(super) background_limit: Option<BackgroundLimit>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum BackgroundLimit {
+    UnknownCopies,
+    OtherLociSegregate,
+    UnnamedHeterozygote,
+}
+
+impl BackgroundLimit {
+    fn label(self) -> &'static str {
+        match self {
+            Self::UnknownCopies => tr("Полный фон не определён"),
+            Self::OtherLociSegregate => guppy_garden::localization::pick(
+                "Другие фоновые локусы расщепляются",
+                "Other base-color loci segregate",
+            ),
+            Self::UnnamedHeterozygote => tr("Оттенок гетерозиготы не указан"),
+        }
+    }
 }
 
 fn blond_label(alleles: [bool; 2]) -> &'static str {
@@ -312,6 +332,14 @@ fn background_pair(index: usize, mut pair: [Option<bool>; 2]) -> String {
 }
 
 pub(super) fn classify(marker: Marker, fish: &GenotypeSpec) -> Outcome {
+    classify_with_background_limit(marker, fish, BackgroundLimit::UnknownCopies)
+}
+
+fn classify_with_background_limit(
+    marker: Marker,
+    fish: &GenotypeSpec,
+    incomplete_background: BackgroundLimit,
+) -> Outcome {
     let male = fish.sex == Sex::Sire;
     let group = if !marker.linked() {
         Group::All
@@ -321,7 +349,7 @@ pub(super) fn classify(marker: Marker, fish: &GenotypeSpec) -> Outcome {
         Group::Daughters
     };
     let b = blond_label(fish.blond);
-    let mut phenotype_known = true;
+    let mut background_limit = None;
     let (genotype, phenotype) = match marker {
         Marker::Blond => (
             b.to_owned(),
@@ -436,12 +464,13 @@ pub(super) fn classify(marker: Marker, fish: &GenotypeSpec) -> Outcome {
                 .collect::<Vec<_>>()
                 .join(" ");
             let phenotype = fish.background_name().unwrap_or_else(|| {
-                phenotype_known = false;
-                if fish.background.iter().flatten().any(Option::is_none) {
-                    tr("Полный фон не определён")
+                let limit = if fish.background.iter().flatten().any(Option::is_none) {
+                    incomplete_background
                 } else {
-                    tr("Оттенок гетерозиготы не указан")
-                }
+                    BackgroundLimit::UnnamedHeterozygote
+                };
+                background_limit = Some(limit);
+                limit.label()
             });
             (genotype, phenotype)
         }
@@ -450,7 +479,7 @@ pub(super) fn classify(marker: Marker, fish: &GenotypeSpec) -> Outcome {
         group,
         genotype,
         phenotype: phenotype.into(),
-        phenotype_known,
+        background_limit,
     }
 }
 
@@ -481,6 +510,7 @@ pub(super) struct Square {
     pub(super) maternal: Vec<Gamete>,
     pub(super) paternal: Vec<Gamete>,
     pub(super) cells: Vec<Outcome>,
+    pub(super) uses_background_estimates: bool,
 }
 
 impl Square {
@@ -505,6 +535,19 @@ impl Square {
         let mut child = dam;
         child.background =
             std::array::from_fn(|i| [constant(dam.background[i]), constant(sire.background[i])]);
+        let incomplete_background = if dam.background.iter().chain(&sire.background).flatten().any(Option::is_none) {
+            BackgroundLimit::UnknownCopies
+        } else {
+            BackgroundLimit::OtherLociSegregate
+        };
+        let loci = marker.loci();
+        let other_loci_fixed = child.background.iter().enumerate().all(|(i, copies)| {
+            loci.contains(&i) || copies.iter().all(Option::is_some)
+        });
+        let uses_background_estimates = !loci.is_empty() && (0..child.background.len()).any(|i| {
+            (other_loci_fixed || loci.contains(&i))
+                && (dam.has_estimated_background_at(i) || sire.has_estimated_background_at(i))
+        });
         for a in &maternal {
             for b in &paternal {
                 child.sex = if b.y { Sex::Sire } else { Sex::Dam };
@@ -530,14 +573,13 @@ impl Square {
                         child.albino = [a.albino, b.albino];
                     }
                     _ => {
-                        let indices = marker.loci();
-                        child.background[indices[0]] = alleles.map(Some);
-                        if indices.len() == 2 {
-                            child.background[indices[1]] = [Some(a.second), Some(b.second)];
+                        child.background[loci[0]] = alleles.map(Some);
+                        if let [_, second] = loci {
+                            child.background[*second] = [Some(a.second), Some(b.second)];
                         }
                     }
                 }
-                let outcome = classify(marker, &child);
+                let outcome = classify_with_background_limit(marker, &child, incomplete_background);
                 let weight = a.weight * b.weight;
                 distribution.add(&outcome, weight);
                 cells.push(outcome);
@@ -550,6 +592,7 @@ impl Square {
             maternal,
             paternal,
             cells,
+            uses_background_estimates,
         })
     }
 }

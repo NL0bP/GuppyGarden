@@ -78,6 +78,13 @@ impl GenotypeSpec {
     pub fn background_name(&self) -> Option<&'static str> {
         Background::from_spec(self.background, self.estimated_background).name()
     }
+
+    /// True if either current copy at a background locus is an estimate.
+    /// Indices follow the M/G/E/X order.
+    pub fn has_estimated_background_at(&self, locus: usize) -> bool {
+        Background::from_spec(self.background, self.estimated_background).has_estimates_at(locus)
+    }
+
     pub fn from_strain(strain: Strain, sex: Sex) -> Self {
         Genome::founder(strain, sex).genotype()
     }

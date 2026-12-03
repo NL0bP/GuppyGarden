@@ -29,7 +29,7 @@ pub use appearance::{
 };
 use background::Background;
 pub use designer::GenotypeSpec;
-pub use forecast::forecast;
+pub use forecast::{forecast, probability_percent};
 pub use forms::TailForm;
 pub use grass::GrassColour;
 

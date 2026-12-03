@@ -463,8 +463,77 @@ fn a_known_locus_with_an_unrecorded_background_does_not_predict_a_visible_color(
     let shown = live_text(&ctx, &mut session);
     assert!(shown.contains("Генотип — GG"));
     assert!(shown.contains("Полный фон не определён"));
-    assert!(shown.contains("оценить вероятность конкретного окраса"));
+    assert!(shown.contains("У родителей есть неизвестные копии фона"));
     assert!(!shown.contains("с таким фенотипом"));
+}
+
+#[test]
+fn the_moscow_square_distinguishes_unselected_loci_from_unknown_copies() {
+    let mut session = LineSession::load(None, false);
+    session.book.open_study(Study::MoscowCross);
+    session.punnett_view.marker = Marker::M;
+    let ctx = egui::Context::default();
+    let shown = live_text(&ctx, &mut session);
+    assert!(shown.contains("Другие фоновые локусы расщепляются"), "{shown}");
+    assert!(!shown.contains("Полный фон не определён"), "{shown}");
+
+    click(&ctx, &mut session, "MM");
+    let cell = live_text(&ctx, &mut session);
+    assert!(cell.contains("Генотип — MM"), "{cell}");
+    assert!(cell.contains("смотрите в прогнозе пары"), "{cell}");
+    assert!(!cell.contains("Данных модели недостаточно"), "{cell}");
+
+    let brood = session.book.cross_with_count(6, &mut StdRng::seed_from_u64(42)).unwrap();
+    session.punnett_view.select_litter(brood);
+    let shown = live_text(&ctx, &mut session);
+    let (_, observations) = shown.split_once("Фактическое потомство").unwrap();
+    assert!(observations.contains("Фон по таблице Сторожева"), "{observations}");
+    assert!(!observations.contains("Фенотипы"), "{observations}");
+}
+
+#[test]
+fn the_punnett_predictions_explain_estimates_used_by_the_selected_locus() {
+    use guppy_garden::{
+        lineage::GenotypeSpec,
+        localization::{Language, with_language},
+    };
+    let mut session = LineSession::load(None, false);
+    let mut a = GenotypeSpec::from_strain(Strain::PearlGrey, Sex::Dam);
+    a.background = [[Some(true); 2]; 4];
+    a.background[1] = [Some(false), Some(true)];
+    use_founder(&mut session, "A", a);
+    use_founder(
+        &mut session,
+        "B",
+        GenotypeSpec::from_strain(Strain::BackgroundClear, Sex::Sire),
+    );
+    let ctx = egui::Context::default();
+    let warning = "Прогноз использует копии фона, оценённые по внешности (*)";
+
+    session.punnett_view.marker = Marker::M;
+    assert!(!live_text(&ctx, &mut session).contains(warning));
+    session.punnett_view.marker = Marker::G;
+    let shown = live_text(&ctx, &mut session);
+    assert!(shown.contains(warning), "{shown}");
+
+    let compact = ctx.run(egui::RawInput::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| session.current_pair_prediction(ui));
+    });
+    assert!(compact.shapes.iter().any(|entry| match &entry.shape {
+        egui::Shape::Text(t) => t.galley.text().contains(warning),
+        _ => false,
+    }));
+
+    with_language(Language::English, || {
+        click(&ctx, &mut session, "Gg");
+        let shown = live_text(&ctx, &mut session);
+        let (_, modal) = shown.split_once("How this cell works").unwrap();
+        let warning = "This forecast uses base-color copies estimated from appearance (*)";
+        assert!(modal.contains(warning), "{modal}");
+    });
+
+    session.punnett_view.marker = Marker::Blond;
+    assert!(!live_text(&ctx, &mut session).contains(warning));
 }
 
 #[test]

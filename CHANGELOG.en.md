@@ -6,6 +6,8 @@
 
 - If saving a `.roe` import fails, the nursery rolls back the import and keeps the preview open. Once saving is available again, confirming the same preview adds the brood once.
 - Fish descriptions reflect how the background affects the expressed coat. The comparison view shows body and tail colour swatches alongside their names.
+- The forecast shows odds for recorded loci when the complete background is unknown. The Punnett square explains which loci are outside the current view and when the calculation uses estimates based on appearance.
+- Selection can rank potential partners by the chance of producing offspring with a requested M/G/E/X formula. Each candidate is paired with the opposite-sex breeder in the current pair.
 
 ## Build 106
 

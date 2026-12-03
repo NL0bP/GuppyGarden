@@ -1,5 +1,7 @@
 use super::*;
 
+pub(super) const BACKGROUND_LOCI: [char; 4] = ['M', 'G', 'E', 'X'];
+
 // Storozhev, table 1, in binary order of the recessive M/G/E/X states.
 // Colours are illustrative swatches; the source supplies names, not RGB measurements.
 const HOMOZYGOUS: [(&str, [u8; 3]); 16] = [
@@ -95,6 +97,10 @@ impl Background {
         !no_estimates(&self.estimated)
     }
 
+    pub(super) fn has_estimates_at(self, locus: usize) -> bool {
+        self.estimated.get(locus).is_some_and(|pair| pair.0 || pair.1)
+    }
+
     pub(super) fn valid(self) -> bool {
         (0..4).all(|i| {
             let Pair((dam, dam_estimate), (sire, sire_estimate)) = self.alleles(i);
@@ -143,7 +149,7 @@ impl Background {
 
     pub(super) fn formula(self, mark_estimates: bool) -> String {
         let mut text = String::with_capacity(11);
-        for (index, letter) in ['M', 'G', 'E', 'X'].into_iter().enumerate() {
+        for (index, letter) in BACKGROUND_LOCI.into_iter().enumerate() {
             if !text.is_empty() {
                 text.push(' ');
             }
@@ -180,10 +186,15 @@ impl Background {
         Some(guppy_garden::localization::text(HOMOZYGOUS[mask].0))
     }
 
+    pub(super) fn locus(self, index: usize) -> Option<Locus> {
+        let Pair(first, second) = self.copies[index];
+        Some(Locus::from_copies([first?, second?]))
+    }
+
     pub(super) fn loci(self) -> Option<[Locus; 4]> {
         let mut loci = [Locus(0, 0); 4];
-        for (locus, pair) in loci.iter_mut().zip(self.copies) {
-            *locus = Locus(u8::from(pair.0?), u8::from(pair.1?));
+        for (index, locus) in loci.iter_mut().enumerate() {
+            *locus = self.locus(index)?;
         }
         Some(loci)
     }

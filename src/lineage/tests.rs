@@ -231,6 +231,35 @@ fn video_cross_yields_six_genotype_classes_and_the_dosages_in_its_slides() {
 }
 
 #[test]
+fn a_partial_background_forecast_shows_only_loci_known_in_both_parents() {
+    let mut dam = Genome::founder(Strain::Flamenco, Dam).genotype();
+    let mut sire = Genome::founder(Strain::Wild, Sire).genotype();
+    dam.background = [
+        [None; 2],
+        [Some(false), Some(true)],
+        [Some(true), None],
+        [None; 2],
+    ];
+    sire.background[1] = [Some(false), Some(true)];
+    let dam = dam.build().unwrap();
+    let rows = forecast(dam, sire.build().unwrap());
+
+    assert!(rows.iter().any(|r| r.contains("фон неизвестен")), "{rows:?}");
+    for (genotype, probability) in [("GG", 25), ("Gg", 50), ("gg", 25)] {
+        assert!(rows.contains(&format!("{genotype} — {probability}%")), "{rows:?}");
+    }
+    assert!(!rows.iter().any(|r| r.starts_with("MM") || r.starts_with("Ee")));
+    assert!(rows.iter().any(|r| r.contains("оценённые по внешности")));
+
+    sire.background[1] = [Some(true); 2];
+    assert!(!sire.has_estimated_background_at(1));
+    assert!(sire.has_estimated_background_at(2));
+    assert!(!forecast(dam, sire.build().unwrap())
+        .iter()
+        .any(|r| r.contains("оценённые по внешности")));
+}
+
+#[test]
 fn all_sixteen_author_backgrounds_have_the_original_table_names() {
     let expected = [
         "Серый",

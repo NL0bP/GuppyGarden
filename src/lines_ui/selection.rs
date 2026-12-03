@@ -1,5 +1,5 @@
 use super::*;
-use guppy_garden::localization::text as tr;
+use guppy_garden::localization::{pick, text as tr};
 use guppy_garden::{
     breeding_room::Specimen,
     lineage::{
@@ -12,10 +12,12 @@ use guppy_garden::{
 
 mod comparison;
 mod filters;
+mod offspring;
 #[cfg(test)]
 mod tests;
 
-use filters::{Blond, Filters, StandardFilter};
+use filters::{Blond, Filters, Formula, StandardFilter};
+use offspring::OffspringTarget;
 
 const PAGE_SIZE: usize = 8;
 const MARKS: [(u32, &str); 25] = [
@@ -52,6 +54,7 @@ pub(super) struct SelectionTable {
     applied: Option<Filters>,
     scanned: usize,
     culled: usize,
+    ranked_against: Option<[FishId; 2]>,
     results: Vec<FishId>,
     page: usize,
     compared: [Option<FishId>; 2],
@@ -60,7 +63,11 @@ pub(super) struct SelectionTable {
 
 impl SelectionTable {
     pub(super) fn browse_fish(&mut self, ui: &mut Ui, id: FishId) -> Option<FishId> {
-        let found = self.results.binary_search(&id).ok()?;
+        let found = if self.ranked_against.is_some() {
+            self.results.iter().position(|&candidate| candidate == id)?
+        } else {
+            self.results.binary_search(&id).ok()?
+        };
         let count = self.results.len();
         let mut position = count - 1 - found;
         crate::navigation::pager(ui, &mut position, count, |_, _| {});
@@ -69,15 +76,21 @@ impl SelectionTable {
     }
 
     fn refresh(&mut self, book: &BreedingRoom) {
+        let offspring_query = Formula::parse(&self.filter.offspring_formula);
+        let target = OffspringTarget::from_query(&offspring_query);
+        let pair = target.as_ref().map(|_| book.family().pair);
         let culled = book.culled_count();
-        if self.applied.as_ref() != Some(&self.filter) || book.stock.len() < self.scanned
+        if self.applied.as_ref() != Some(&self.filter)
+            || book.stock.len() < self.scanned
             || self.culled != culled
+            || self.ranked_against != pair
         {
             self.scanned = 0;
             self.results.clear();
             self.page = 0;
             self.applied = Some(self.filter.clone());
             self.culled = culled;
+            self.ranked_against = pair;
         }
         for id in &mut self.compared {
             if id.is_some_and(|id| book.is_culled(id)) {
@@ -87,9 +100,13 @@ impl SelectionTable {
         if self.scanned == book.stock.len() {
             return;
         }
-        let query = filters::Formula::parse(&self.filter.formula);
-        // A new litter or imported family appends specimens. Selecting a parent changes
-        // its kept flag, which does not affect any of these phenotype/genotype filters.
+        if matches!(offspring_query, Formula::Invalid) {
+            self.scanned = book.stock.len();
+            return;
+        }
+        let query = Formula::parse(&self.filter.formula);
+        // A new litter or imported family appends specimens. Ordinary filters
+        // depend on each specimen, and ranking also depends on the active pair.
         for (index, &fish) in book.stock[self.scanned..].iter().enumerate() {
             let id = (self.scanned + index + 1) as FishId;
             if !book.is_culled(id) && self.filter.matches(fish, &query) {
@@ -97,6 +114,15 @@ impl SelectionTable {
             }
         }
         self.scanned = book.stock.len();
+        if let (Some(target), Some(pair)) = (target, pair) {
+            let parents = pair.map(|id| book.fish(id).expect("active parent").genome.genotype());
+            self.results.sort_by_cached_key(|&id| {
+                let fish = book.fish(id).expect("registered specimen");
+                let mate = &parents[1 - fish.sex.slot()];
+                let chance = target.chance(&fish.genome.genotype(), mate);
+                (chance.exact_weight, id)
+            });
+        }
     }
     fn compare(&mut self, id: FishId) {
         if let Some(slot) = self.compared.iter().position(|&s| s == Some(id)) {
@@ -170,15 +196,23 @@ impl SelectionTable {
                 ui.label(tr("Прочность от"));
                 ui.add(egui::DragValue::new(&mut self.filter.quality).range(0..=100).suffix("/100"));
             });
-            crate::appearance::control_row(ui, |ui| {
-                ui.label(tr("Формула M/G/E/X"));
-                let query = egui::TextEdit::singleline(&mut self.filter.formula)
-                    .hint_text("MM ?? Ee xx").desired_width(127.).char_limit(28);
-                ui.add(query).on_hover_text(tr("Четыре пары M, G, E, X. Регистр различает аллели. В поиске ? подходит к любой копии."));
-                if matches!(filters::Formula::parse(&self.filter.formula), filters::Formula::Invalid) {
-                    ui.colored_label(ui.visuals().error_fg_color, tr("Введите четыре пары в порядке M, G, E, X, например MM ?? Ee xx."));
-                }
-            });
+            formula_field(
+                ui,
+                tr("Формула M/G/E/X"),
+                &mut self.filter.formula,
+                "MM ?? Ee xx",
+                tr("Четыре пары M, G, E, X. Регистр различает аллели. В поиске ? подходит к любой копии."),
+            );
+            formula_field(
+                ui,
+                pick("Формула потомка M/G/E/X", "Offspring formula M/G/E/X"),
+                &mut self.filter.offspring_formula,
+                "?? ?? ee ??",
+                pick(
+                    "Сортирует по шансу получить формулу с родителем противоположного пола из активной пары. Знак ? допускает любую копию.",
+                    "Ranks candidates by the chance of this formula with the opposite-sex parent in the active pair. ? matches either allele.",
+                ),
+            );
             ui.collapsing(tr("Промеры корпуса и плавника"), |ui| {
                 let dimensions = [
                     (tr("Длина корпуса"), tr(" мм"), 44),
@@ -241,6 +275,8 @@ impl SelectionTable {
             return None;
         }
         let ids: Vec<_> = self.page_ids().collect();
+        let target = OffspringTarget::from_query(&Formula::parse(&self.filter.offspring_formula));
+        let pair = book.family().pair;
         let columns = if ui.available_width() >= 700. { 2 } else { 1 };
         for row in ids.chunks(columns) {
             ui.columns(columns, |cols| {
@@ -259,6 +295,25 @@ impl SelectionTable {
                                     }
                                     small(ui, fish.sex.label());
                                 });
+                                if let Some(target) = &target {
+                                    let mate = pair[1 - fish.sex.slot()];
+                                    let genotype =
+                                        book.fish(mate).expect("active parent").genome.genotype();
+                                    let chance =
+                                        target.chance(&fish.genome.genotype(), &genotype).label();
+                                    let name = book.name(mate);
+                                    small(
+                                        ui,
+                                        &guppy_garden::localized_format!(
+                                            "Шанс формулы потомка · {chance}",
+                                            "Offspring chance · {chance}"
+                                        ),
+                                    );
+                                    small(
+                                        ui,
+                                        &guppy_garden::localized_format!("В паре с {name}", "With {name}"),
+                                    );
+                                }
                                 ui.horizontal(|ui| {
                                     thumbnail(
                                         ui,
@@ -312,6 +367,23 @@ impl SelectionTable {
 enum Action {
     Inspect(FishId),
     Select(FishId),
+}
+
+fn formula_field(ui: &mut Ui, label: &str, value: &mut String, hint: &str, help: &str) {
+    crate::appearance::control_row(ui, |ui| {
+        let label = ui.label(label);
+        let query = egui::TextEdit::singleline(value)
+            .hint_text(hint)
+            .desired_width(127.)
+            .char_limit(28);
+        ui.add(query).labelled_by(label.id).on_hover_text(help);
+        if matches!(Formula::parse(value), Formula::Invalid) {
+            ui.colored_label(
+                ui.visuals().error_fg_color,
+                tr("Введите четыре пары в порядке M, G, E, X, например MM ?? Ee xx."),
+            );
+        }
+    });
 }
 
 fn form_picker(ui: &mut Ui, key: &str, value: &mut Option<TailForm>, empty: &str) {
