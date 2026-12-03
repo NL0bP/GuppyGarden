@@ -284,7 +284,9 @@ impl FinPrint {
         let mosaic = spots(reach * 5.3 + bend * 0.57, lanes, 0.53)
             .max(0.72 * smooth(0.48, 0.89, reach) * spots(reach * 12.3, lanes * 1.7, 0.36));
         let loops = pearl_seam(reach * 10.8 + 0.7 * bend, angle * 17.6 + 0.4 * (reach * 17.).sin());
-        let radial_spots = spots(reach * 5.9 + 0.22 * bend, angle * 10.8 + 0.19 * bend, 0.34);
+        // Leopard/dragon webs carry dashes stretched along the rays, not round
+        // islands: a low reach frequency elongates each cell radially.
+        let radial_spots = spots(reach * 2.0 + 0.22 * bend, angle * 10.8 + 0.19 * bend, 0.34);
         let lobe = angle.abs() + 0.11 * (reach * 8. + angle).sin();
         let accent_lobes = smooth(0.19, 0.43, lobe)
             * (1. - smooth(0.83, 1.16, lobe))
@@ -330,7 +332,9 @@ impl FinPrint {
             rgb = mix(rgb, [234, 227, 215], mix_channel(0, exposed, 115));
         }
         if marks & FINE_LACE != 0 {
-            if marks & METAL_HEAD == 0 {
+            // A near-black web keeps its dark base; only pale webs get the light wash.
+            let dark_web = rgb.into_iter().max().unwrap() < 107;
+            if marks & METAL_HEAD == 0 && !dark_web {
                 rgb = mix(rgb, [220, 233, 244], mix_channel(0, 255 - self.rim, 84));
             }
             let lace = if marks & METAL_HEAD != 0 { self.lace.saturating_mul(2) } else { self.lace };
@@ -365,7 +369,11 @@ impl FinPrint {
         let mut density = 0;
         for (flag, mask) in [
             (DARK_RIM, self.rim), (GRASS_STIPPLE, self.stipple),
-            (FIN_SPOTS, self.spots), (BOLD_RAYS, self.rays),
+            (FIN_SPOTS, if marks & (BOLD_RAYS | FIN_SPOTS) == (BOLD_RAYS | FIN_SPOTS) {
+                self.radial_spots
+            } else {
+                self.spots
+            }), (BOLD_RAYS, self.rays),
             (MOSAIC, self.mosaic), (FINE_LACE, self.lace),
             (COBRA, mix_channel(0, self.reticulation, cobra)), (TIGER_BANDS, self.bands),
         ] {
@@ -858,6 +866,10 @@ impl Template {
             if dye.marks & FIN_SPOTS != 0 && r.max(g).max(b) < 107 {
                 return [194, 197, 223];
             }
+            // Black lace carries light pigment lines on a near-black web.
+            if dye.marks & FINE_LACE != 0 && r.max(g).max(b) < 107 {
+                return [194, 197, 223];
+            }
             if albino && dye.marks & MOSAIC != 0 { [217, 76, 45] } else if albino { [156, 103, 71] } else { [r / 10 + 5, g / 10 + 7, b / 7 + 11] }
         };
         let spotted_rays = dye.marks & (BOLD_RAYS | FIN_SPOTS) == (BOLD_RAYS | FIN_SPOTS);
@@ -933,7 +945,11 @@ impl Template {
                     let silver = mix([t.tone; 3], [229, 231, 223], 95);
                     let silver = mix(silver, mix([195, 112, 54], [255, 210, 140], t.tone), amber);
                     let silver_weight = mix_channel(0, t.silver, red.max(blue));
-                    rgb = mix(rgb, silver, if pale_sheer_body { silver_weight / 3 } else { silver_weight });
+                    // A fully red albino keeps its erythrophores: scale silver must
+                    // not wash the red body out to pink/white.
+                    let red_albino = albino && red > green.saturating_add(40) && red > blue.saturating_add(40);
+                    let weight = if pale_sheer_body || red_albino { silver_weight / 3 } else { silver_weight };
+                    rgb = mix(rgb, silver, weight);
                     if amber > 0 {
                         let highlight = mix([213, 125, 31], [255, 201, 69], t.tone);
                         rgb = mix(rgb, highlight, mix_channel(0, t.upper_flank.max(t.shoulder), amber));

@@ -60,13 +60,13 @@ lines! {
     MetalBlueLace, "Металлическое синее кружево", "Metal Blue Lace",
         [[143, 158, 201], [200, 208, 244], [98, 124, 159]], Triangle, FINE_LACE | METAL_HEAD, [64, 82], [28, 22, 19, 32];
     MetalRedLace, "Металлическое красное кружево", "Metal Red Lace",
-        [[152, 127, 123], [137, 121, 98], [179, 148, 119]], Triangle, FINE_LACE | METAL_HEAD, [64, 81], [28, 22, 18, 32];
+        [[152, 127, 123], [180, 60, 40], [170, 70, 45]], Triangle, FINE_LACE | METAL_HEAD, [64, 81], [28, 22, 18, 32];
     MetalYellowLace, "Металлическое жёлтое кружево", "Metal Yellow Lace",
         [[158, 188, 224], [189, 181, 137], [149, 160, 162]], Triangle, FINE_LACE | METAL_HEAD, [66, 85], [28, 22, 20, 32];
     BlackLace, "Чёрное кружево", "Black Lace",
-        [[179, 192, 198], [129, 141, 155], [126, 140, 153]], Triangle, FINE_LACE, [72, 93], [28, 22, 22, 32];
+        [[179, 192, 198], [35, 38, 45], [40, 44, 52]], Triangle, FINE_LACE, [72, 93], [28, 22, 22, 32];
     MetalBlackLace, "Металлическое чёрное кружево", "Metal Black Lace",
-        [[98, 103, 97], [203, 209, 214], [83, 90, 108]], Triangle, FINE_LACE | METAL_HEAD, [69, 89], [28, 22, 21, 32];
+        [[98, 103, 97], [40, 42, 48], [83, 90, 108]], Triangle, FINE_LACE | METAL_HEAD, [69, 89], [28, 22, 21, 32];
     MetalBlackLaceDark, "Металлическое чёрное кружево · тёмный вариант", "Metal Black (New Version) Lace",
         [[98, 109, 93], [27, 28, 22], [46, 49, 42]], Triangle, FINE_LACE | METAL_HEAD, [59, 76], [28, 22, 17, 32];
     JapanBlueGrass, "Японская голубая трава", "Japanese Blue Grass",
@@ -152,7 +152,7 @@ lines! {
     DumboRedDragon, "Красный дракон дамбо", "Dumbo Ear Red Dragon",
         [[220, 202, 55], [219, 159, 58], [239, 186, 82]], Fan, DUMBO | MOSAIC, [59, 75], [28, 22, 18, 32];
     DumboBlueLeopard, "Синий леопард дамбо", "Dumbo Blue Leopard",
-        [[125, 160, 176], [147, 174, 194], [128, 164, 188]], Fan, DUMBO | FIN_SPOTS, [62, 79], [28, 22, 19, 32];
+        [[125, 160, 176], [147, 174, 194], [128, 164, 188]], Fan, DUMBO | FIN_SPOTS | BOLD_RAYS, [62, 79], [28, 22, 19, 32];
     DumboPlatinumRedMosaic, "Платиновая красная мозаика дамбо", "Dumbo Platinum Red Mosaic",
         [[220, 223, 232], [214, 96, 57], [185, 69, 44]], Fan, DUMBO | MOSAIC | PEARL, [61, 77], [28, 22, 19, 32];
     DumboSantaClaus, "Санта-Клаус дамбо", "Dumbo Santa Claus",
@@ -162,15 +162,15 @@ lines! {
     DumboBlueDragon, "Синий дракон дамбо", "Dumbo Blue Dragon",
         [[79, 139, 202], [28, 58, 120], [48, 115, 220]], Fan, DUMBO | MOSAIC, [61, 78], [28, 22, 19, 32];
     WhiteLeopard, "Белый леопард", "White Leopard",
-        [[158, 160, 159], [207, 220, 223], [158, 174, 190]], Triangle, FIN_SPOTS, [61, 77], [28, 22, 19, 32];
+        [[158, 160, 159], [207, 220, 223], [158, 174, 190]], Triangle, FIN_SPOTS | BOLD_RAYS, [61, 77], [28, 22, 19, 32];
     NeonBlueLeopard, "Неоново-голубой леопард", "Neon Blue Leopard",
-        [[207, 233, 230], [164, 217, 228], [233, 249, 248]], Triangle, FIN_SPOTS, [70, 89], [28, 22, 22, 32];
+        [[207, 233, 230], [164, 217, 228], [233, 249, 248]], Triangle, FIN_SPOTS | BOLD_RAYS, [70, 89], [28, 22, 22, 32];
     RedLeopard, "Красный леопард", "Red Leopard",
-        [[144, 131, 125], [150, 40, 25], [163, 54, 23]], Triangle, FIN_SPOTS, [58, 73], [28, 22, 18, 32];
+        [[144, 131, 125], [150, 40, 25], [163, 54, 23]], Triangle, FIN_SPOTS | BOLD_RAYS, [58, 73], [28, 22, 18, 32];
     YellowLeopard, "Жёлтый леопард", "Yellow Leopard",
-        [[165, 144, 89], [142, 136, 84], [179, 164, 109]], Triangle, FIN_SPOTS, [58, 74], [28, 22, 18, 32];
+        [[165, 144, 89], [142, 136, 84], [179, 164, 109]], Triangle, FIN_SPOTS | BOLD_RAYS, [58, 74], [28, 22, 18, 32];
     AlbinoLeopardSharkfin, "Леопард альбинос с акульим плавником", "Albino Leopard Sharkfin",
-        [[171, 158, 142], [232, 235, 214], [138, 134, 123]], Triangle, FIN_SPOTS, [65, 82], [27, 22, 35, 44];
+        [[171, 158, 142], [232, 235, 214], [138, 134, 123]], Triangle, FIN_SPOTS | BOLD_RAYS, [65, 82], [27, 22, 35, 44];
     GalaxyRedCobra, "Красная кобра галактика", "Galaxy Red Cobra",
         [[129, 131, 100], [92, 55, 26], [132, 96, 62]], Fan, METAL_HEAD | COBRA, [56, 70], [27, 22, 35, 44];
     AlbinoBlueGalaxy, "Синяя галактика альбинос", "Albino Blue Galaxy",
