@@ -11,9 +11,9 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 
 if __package__:
-    from .media_assets import aquarium_files, media_files
+    from .media_assets import aquarium_files, atlas_comparison_files, media_files
 else:
-    from media_assets import aquarium_files, media_files
+    from media_assets import aquarium_files, atlas_comparison_files, media_files
 
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -94,7 +94,7 @@ def main() -> None:
 
     staged_archive = WORKSPACE / f".{destination.stem}.tmp.zip"
     sources = {name: WEB_BUILD / name for name in WEB_FILES}
-    media = [*media_files(PROJECT / "web"), *aquarium_files(PROJECT)]
+    media = [*media_files(PROJECT / "web"), *aquarium_files(PROJECT), *atlas_comparison_files(PROJECT)]
     sources.update({name: WEB_BUILD / name for name in media})
     sources.update({name: PUBLISHED_FOLDER / name for name in LAUNCH_FILES})
     assert not staged_archive.exists(), f"Remove the incomplete archive: {staged_archive}"

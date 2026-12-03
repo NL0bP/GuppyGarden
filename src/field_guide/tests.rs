@@ -64,6 +64,44 @@ fn aquarium_textures(ctx: &egui::Context, output: &FullOutput) -> std::collectio
     aquarium_mesh_textures(ctx, output)
 }
 
+#[test]
+fn workshop_compares_juveniles_using_the_skin_for_the_age_in_the_footage() {
+    use crate::fish_art::BroodAge;
+    let skin = |ctx: &egui::Context, output: FullOutput| {
+        let manager = ctx.tex_manager();
+        let textures = manager.read();
+        output.textures_delta.set.into_iter().find_map(|(id, delta)| {
+            if textures.meta(id)?.name != "guppy lineage" { return None; }
+            let egui::ImageData::Color(image) = delta.image;
+            Some(image)
+        }).expect("workshop model skin")
+    };
+    for (index, stock, week, second) in [(0, Strain::WorkshopPurpleDragon, 8, 311), (2, Strain::WorkshopAlbinoRedRose, 5, 1153)] {
+        let ctx = egui::Context::default();
+        let actual = skin(&ctx, frame(&ctx, vec![], |ui| {
+            ui.columns(2, |cols| {
+                let [main, controls] = cols else { unreachable!() };
+                let mut selected = index;
+                workshop::show(main, controls, &mut selected, &mut 0);
+            });
+        }));
+        let expected = |age| {
+            let ctx = egui::Context::default();
+            let look = Genome::founder(stock, Sex::Sire).appearance(Sex::Sire);
+            skin(&ctx, frame(&ctx, vec![], |ui| {
+                ui.columns(2, |cols| {
+                    let shot = video_reference::Reference::shot("QjwrDgZNge0", second);
+                    video_reference::compare(&mut cols[0], shot, |ui, height| {
+                        video_strains::portrait_at_age(ui, Sex::Sire, look, height, age);
+                    });
+                });
+            }))
+        };
+        assert!(actual.pixels == expected(BroodAge::at_week(week)).pixels, "{stock:?} week {week}");
+        assert!(actual.pixels != expected(BroodAge::ADULT).pixels, "{stock:?}: adult in juvenile comparison");
+    }
+}
+
 fn aquarium_mesh_textures<T: FromIterator<egui::TextureId>>(ctx: &egui::Context, output: &FullOutput) -> T {
     let manager = ctx.tex_manager();
     let textures = manager.read();

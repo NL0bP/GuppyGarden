@@ -16,6 +16,9 @@ use std::sync::OnceLock;
 
 mod fan;
 mod maternity;
+mod ribbon;
+#[cfg(test)]
+mod atlas_geometry;
 
 const RAYS: usize = 49;
 const NODES: [f32; 9] = [0., 0.10, 0.25, 0.43, 0.62, 0.80, 0.94, 0.986, 1.];
@@ -107,6 +110,15 @@ impl Caudal {
                 let extension = smooth(0.44, 1., s);
                 let length = 0.34 + 0.66 * extension * extension;
                 (length, 0.34 + 0.60 * extension)
+            }
+            DoubleSword if self.look.fin_folds.rounded_swords > 0 => {
+                // In the blue scissortail the longest rays sit inside each
+                // lobe. The outer rays turn back toward the peduncle.
+                let dose = f32::from(self.look.fin_folds.rounded_swords) * 0.5;
+                let lobe = smooth(0.25, 0.72, s);
+                let reach = 0.40 + 0.60 * lobe - 0.27 * smooth(0.76, 1., s);
+                (egui::lerp(blade.0..=reach, dose),
+                 egui::lerp(blade.1..=0.55 + 0.38 * lobe, dose))
             }
             DoubleSword => blade,
             Lyre if self.look.ornaments & guppy_garden::lineage::SADDLEBACK_BAND != 0
@@ -220,9 +232,13 @@ impl Caudal {
         (1. + flank_change + skull * (self.age.eye_scale() - 1.) * 0.49) * peduncle
     }
 
+    fn body_station(&self, sex: Sex, src: f32) -> f32 {
+        self.base + (src - tail_root(sex)) * self.body_scale
+    }
+
     fn lower_fin_point(&self, sex: Sex, src: f32, v: f32, bottom: f32) -> (f32, f32) {
-        let u = self.base + (src - tail_root(sex)) * self.body_scale;
-        if v > bottom && self.look.ornaments & guppy_garden::lineage::RIBBON != 0 {
+        let u = self.body_station(sex, src);
+        if v > bottom && self.look.ornaments & RIBBON != 0 && self.look.lower_ribbon_pct[0] == 0 {
             let free = (v - bottom) * self.age.fins();
             // Keep the insertion fixed. The photographed lower fin tapers aft.
             let extension = free * smooth(0.33, 0.49, src) * (1. - smooth(0.67, 0.82, src));
@@ -255,12 +271,16 @@ impl Caudal {
     }
 
     fn envelope(&self) -> f32 {
-        let upper = (f32::from(self.look.body_depth_pct) * 0.5
-            + f32::from(self.look.dorsal_height_pct))
-            / 100.
-            * (1. - self.base);
+        let body = (1. - self.base) * 0.01;
+        let half_depth = f32::from(self.look.body_depth_pct) * 0.5;
+        let upper = body * (half_depth + f32::from(self.look.dorsal_height_pct));
+        let [reach, drop] = self.look.lower_ribbon_pct.map(f32::from);
+        // A ray's measured drop is its central stroke. Allow for the sideways
+        // spread of the pair and the changing angle of the distal membrane.
+        let lower = body * (half_depth + (drop + ribbon::TIP_SWEEP * reach) * self.age.fins());
         self.height
             .max(upper)
+            .max(lower)
             .max(self.aspect * self.body_scale * 0.5)
             + 0.025
     }
@@ -620,7 +640,7 @@ fn pectoral(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Se
     let dumbo = if shape.look.ornaments & DUMBO != 0 {
         // Filmed dumbo ears span about the body depth; keep them broad in both sexes.
         let extra = if sex == Sex::Sire { 1.7 } else { 1.1 };
-        1. + extra * shape.age.fins()
+        1. + extra * (1. - 0.39 * f32::from(shape.look.narrow_dumbo_copies)) * shape.age.fins()
     } else {
         1.
     };
@@ -674,6 +694,8 @@ fn dorsal(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex,
     let root = tail_root(sex);
     let grass = if shape.grass_delta() { shape.age.fins() } else { 0. };
     let length_pct = f32::from(shape.look.dorsal_length_pct);
+    let trailing = 0.17 * f32::from(shape.look.fin_folds.trailing_dorsal)
+        * shape.age.fins() * (1. - shape.base);
     let height_pct = f32::from(shape.look.dorsal_height_pct);
     let length = length_pct / 100. * (1. - root) / source_length;
     let height = height_pct / 100. / source_height;
@@ -728,7 +750,8 @@ fn dorsal(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex,
             let arch = 1. - fold * (0.08 + 0.38 * rear.powi(3) + 0.07 * flutter);
             let at = u + membrane * (layback - sweep + fold * (0.23 + 0.18 * rear))
                 - 0.91 * aft * shape.body_scale * fan * smooth(0., 0.61, free)
-                - overhang * smooth(0., 0.48, free);
+                - overhang * smooth(0., 0.48, free)
+                - trailing * smooth(0., 0.35, rear_fraction) * smooth(0., 0.36, free);
             let dorsal_arch = 1. - grass * (0.21 + 0.62 * rear.powi(3));
             fish.vertex(mesh, depths,
                 fish.spatial_point(
@@ -861,6 +884,7 @@ pub(super) fn paint(
     if sex == Sex::Dam {
         pelvic_fin(&mut mesh, &mut depths, &fish, &shape, -near);
     }
+    ribbon::paint(&mut mesh, &mut depths, &fish, sex, &shape, -near);
     let tail_first = pose.yaw.sin() >= 0.;
     let sail_near = shape.look.fin_folds.sail > 0 && near > 0.;
     if tail_first {
@@ -877,6 +901,7 @@ pub(super) fn paint(
     if sex == Sex::Dam {
         pelvic_fin(&mut mesh, &mut depths, &fish, &shape, near);
     }
+    ribbon::paint(&mut mesh, &mut depths, &fish, sex, &shape, near);
     pectoral(&mut mesh, &mut depths, &fish, sex, &shape, near);
     if !tail_first && !sail_near {
         tail(&mut mesh, &mut depths, &fish, sex, &shape);

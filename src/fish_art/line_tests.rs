@@ -170,6 +170,7 @@ fn stock() -> Appearance {
         body: [122, 131, 139],
         body_accent: None,
         half_black_strength: 255,
+        line_pigments: Default::default(),
         caudal_cobra_strength: 255,
         albino_caudal_print: None,
         silverado_red: false,
@@ -179,6 +180,8 @@ fn stock() -> Appearance {
         dorsal_tint: 0,
         flank_spot: None,
         pectoral: None,
+        lower_ribbon_pct: [0, 0],
+        narrow_dumbo_copies: 0,
         ornaments: 0,
         tail_form: TailForm::Triangle,
         tail_length: 62,
@@ -950,9 +953,14 @@ pub(super) fn rasterized(out: &FullOutput, size: [usize; 2]) -> ColorImage {
                         ((uv.x * source.width() as f32) as usize).min(source.width() - 1),
                         ((uv.y * source.height() as f32) as usize).min(source.height() - 1),
                     )];
-                    if texel.a() > 10 {
-                        img[(x, y)] = texel
-                    }
+                    let q = 1. - s - t;
+                    let tint = [0, 1, 2, 3].map(|i| {
+                        (f32::from(a.color[i]) * s + f32::from(b.color[i]) * t
+                            + f32::from(c.color[i]) * q).round() as u8
+                    });
+                    let [r, g, b, alpha] = tint;
+                    let lit = texel * Color32::from_rgba_premultiplied(r, g, b, alpha);
+                    img[(x, y)] = img[(x, y)].blend(lit);
                 }
             }
         }

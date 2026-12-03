@@ -28,24 +28,132 @@ pub(super) const DUMBO_RED_MOSAIC_DORSAL: [u8; 3] = [170, 42, 52];
 pub(super) const WHITE_MOSAIC_CAUDAL: [u8; 3] = [232, 231, 220];
 pub(super) const WHITE_MOSAIC_DORSAL: [u8; 3] = [218, 220, 211];
 
+// The lateral sheen is visible separately from the cheeks and base body
+// colour. The earlier palette keys cover the pigment copies in saved families.
+pub(super) fn sire_body_accent(copy: [u8; 3]) -> Option<[u8; 3]> {
+    Some(match copy {
+        [159, 158, 111] | [191, 81, 75] => [91, 157, 151],  // Zeke 2:02
+        [130, 152, 186] | [98, 156, 171] => [94, 139, 188],  // Fish UA 2:12
+        [116, 147, 186] => [58, 68, 128],                    // Dat MS8
+        [160, 157, 132] | [148, 157, 155] => [96, 95, 98],   // Fish UA 3:04
+        [197, 205, 218] => [70, 115, 177],                   // Dat MS34
+        [139, 166, 176] => [47, 105, 139],                   // Dat MS35
+        [142, 146, 149] => [102, 127, 120],                  // Fish UA 3:04
+        _ => return zeke::sire_body_accent(copy),
+    })
+}
+
+pub(super) fn sire_caudal_accent(copy: [u8; 3]) -> Option<[u8; 3]> {
+    Some(match copy {
+        [47, 43, 115] | [56, 66, 169] => [38, 35, 69],      // dark rim, Dat MS8
+        [62, 65, 139] | [129, 195, 212] => [113, 109, 161], // blue-violet margin, Fish UA 2:12
+        [223, 209, 120] => [147, 205, 199],                  // Dat MS26
+        [209, 205, 150] => [129, 151, 196],                  // Dat MS39
+        [173, 161, 190] | [228, 205, 144] => [159, 196, 223], // Dat MS52
+        _ => return zeke::sire_caudal_accent(copy),
+    })
+}
+
+// These catalogued fish localize inherited markings differently on their
+// own pigment. Restrict changes to two associated copies: a different web
+// or body in an outcross retains the independently inherited marking.
+pub(super) fn specimen_ornaments(
+    body: super::Pair<Option<[u8; 3]>>,
+    fin: super::Pair<[u8; 3]>,
+    sex: crate::Sex,
+    mut marks: u32,
+) -> u32 {
+    let web = |matches: fn([u8; 3]) -> bool| matches(fin.0) && matches(fin.1);
+    let flank = |matches: fn([u8; 3]) -> bool| body.0.is_some_and(matches) && body.1.is_some_and(matches);
+    // Dat MS28/MS31, both sexes: isolated blue-black spots on a pale web
+    // with an independent snakeskin flank.
+    if web(|copy| matches!(copy, [166, 180, 210] | [159, 174, 207]))
+        && marks & (MOSAIC | COBRA) == (MOSAIC | COBRA)
+    {
+        marks = (marks & !MOSAIC) | SPARSE_TAIL_SPOTS;
+    }
+    if sex == crate::Sex::Dam {
+        // The Asia PF dam at 2:20 has small pectorals and fine grey caudal
+        // rays, although her stored dumbo and mosaic markers pass to her sons.
+        if web(|copy| copy == [182, 198, 206]) && marks & DUMBO != 0 {
+            marks &= !MOSAIC;
+            if flank(|copy| copy == [155, 164, 164]) {
+                marks &= !DUMBO;
+            }
+        }
+        return marks;
+    }
+    if web(|copy| copy == [219, 159, 58]) && marks & MOSAIC != 0 {
+        marks |= GRASS_STIPPLE;
+    }
+    if web(|copy| matches!(copy, [62, 65, 139] | [129, 195, 212])) && marks & COBRA != 0 {
+        marks &= !BOLD_RAYS;
+    }
+    if web(|copy| matches!(copy, [47, 43, 115] | [56, 66, 169])) && marks & STREAKS != 0 {
+        marks = (marks & !STREAKS) | COBRA;
+    }
+    if flank(|copy| matches!(copy, [167, 174, 178] | [57, 66, 86])) && marks & METAL_HEAD != 0 {
+        marks |= COBRA;
+    }
+    if flank(|copy| copy == [197, 205, 218]) && marks & (HALF_BLACK | DUMBO) == (HALF_BLACK | DUMBO) {
+        marks = (marks & !HALF_BLACK) | METAL_HEAD;
+    }
+    if flank(|copy| matches!(copy, [216, 177, 178] | [194, 130, 193])) && marks & ALBINO != 0 {
+        marks &= !METAL_HEAD;
+    }
+    if web(|copy| matches!(copy, [236, 119, 32] | [236, 138, 49]))
+        && marks & (FIN_SPOTS | METAL_HEAD | DARK_RIM) == (FIN_SPOTS | METAL_HEAD | DARK_RIM)
+    {
+        marks = (marks & !(FIN_SPOTS | DARK_RIM)) | HALF_BLACK;
+    }
+    if flank(|copy| matches!(copy, [159, 185, 91] | [172, 170, 147])) && marks & WILD_PATCHES != 0 {
+        marks &= !PEARL;
+    }
+    marks
+}
+
 pub(super) fn plain_cobra_caudal(copy: [u8; 3], sex: crate::Sex) -> bool {
     // The dams of MS37, MS40, MS42, MS52 and MS57 have clear or smoky rays.
     let plain_dam = sex == crate::Sex::Dam && matches!(copy,
-        [228, 144, 98] | [233, 185, 89] | [230, 194, 108] | [228, 205, 144] | [216, 212, 146]
+        [228, 144, 98] | [233, 185, 89] | [201, 140, 88] | [230, 194, 108]
+        | [228, 205, 144] | [173, 161, 190] | [216, 212, 146]
     );
     // Dat Guppy MS12, MS46 and MS53 and the Fish UA red-tail have a netted flank,
     // with an even field of pigment between the caudal rays.
-    plain_dam || matches!(copy, [54, 53, 91] | [84, 111, 157] | [189, 88, 55] | [233, 100, 51] | [249, 92, 24])
+    // Modern and earlier red-tail stocks. Their flank net does not continue
+    // into the brick/scarlet web (Fish UA 3:04; Dat MS46).
+    let red_tail = matches!(copy,
+        [165, 50, 32] | [185, 30, 25] | [189, 88, 55] | [233, 100, 51] | [249, 92, 24]
+    );
+    // Fish UA blue dragon and galaxy, Dat MS8 and the male parent at 5:18
+    // in the Workshop Blue Metal cross all show visible, unnetted blue rays.
+    let blue_tail = matches!(copy,
+        [54, 53, 91] | [84, 111, 157] | [62, 65, 139] | [129, 195, 212] | [47, 43, 115]
+        | [56, 66, 169] | [57, 111, 201] | [46, 43, 57] | [166, 180, 210] | [159, 174, 207]
+    );
+    plain_dam || red_tail || blue_tail
         || zeke::plain_cobra_caudal(copy)
 }
 
 pub(super) fn pectoral_colour(copy: [u8; 3]) -> Option<[u8; 3]> {
-    // MS24 shows the open blue pectoral against the male's orange fins.
-    if copy == [141, 174, 189] { Some([63, 135, 192]) } else { zeke::pectoral_colour(copy) }
+    Some(match copy {
+        [141, 174, 189] | [184, 194, 203] => [63, 135, 192], // Dat MS24 and MS25
+        [197, 205, 218] => [39, 61, 123],                    // Panda ribbon, MS34
+        [166, 177, 198] | RED_MOSAIC_BODY => [53, 48, 96],   // Fish UA 2:00
+        [238, 128, 47] | [231, 196, 90] => [43, 46, 60],     // Dat MS9 and MS14
+        _ => return zeke::pectoral_colour(copy),
+    })
 }
 
 pub(super) fn albino_caudal_print(copy: [u8; 3]) -> Option<(u32, [u8; 3])> {
-    zeke::albino_caudal_print(copy)
+    Some(match copy {
+        // Warm non-melanin reticulation visible against the light fan:
+        // MS40, MS52 and Fish UA's Albino Yellow Lace at 3:16.
+        [233, 185, 89] | [201, 140, 88] => (FINE_LACE, [242, 216, 161]),
+        [228, 205, 144] | [173, 161, 190] => (FINE_LACE, [250, 220, 152]),
+        [239, 206, 69] => (FINE_LACE, [186, 139, 69]),
+        _ => return zeke::albino_caudal_print(copy),
+    })
 }
 
 const fn model(
@@ -71,7 +179,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
     Some(match strain {
         Zeke(line) => line.profile(),
         PurpleMosaic => model(
-            [[135, 96, 166], [184, 123, 206], [166, 118, 200]],
+            [[168, 161, 185], [91, 82, 147], [117, 113, 162]],
             Triangle,
             MOSAIC,
             [65, 84],
@@ -113,7 +221,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 22, 22, 38],
         ),
         RedMosaic => model(
-            [[191, 81, 75], [235, 103, 94], [219, 110, 101]],
+            [[159, 158, 111], [223, 91, 55], [207, 108, 72]],
             Triangle,
             MOSAIC,
             [65, 83],
@@ -155,7 +263,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 22, 23, 39],
         ),
         MetalBlack => model(
-            [[57, 66, 86], [46, 43, 57], [49, 52, 66]],
+            [[167, 174, 178], [46, 43, 57], [49, 52, 66]],
             Fan,
             METAL_HEAD,
             [69, 89],
@@ -183,7 +291,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 22, 21, 36],
         ),
         BlueDragon => model(
-            [[98, 156, 171], [129, 195, 212], [110, 163, 184]],
+            [[130, 152, 186], [62, 65, 139], [89, 92, 161]],
             Fan,
             COBRA | BOLD_RAYS,
             [67, 88],
@@ -288,7 +396,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [29, 23, 18, 36],
         ),
         WorkshopPurpleDragon => model(
-            [[107, 116, 153], [236, 119, 32], [57, 43, 74]],
+            [[180, 182, 183], [236, 138, 49], [119, 92, 93]],
             Fan,
             METAL_HEAD | FIN_SPOTS | DARK_RIM,
             [52, 80],
@@ -323,10 +431,10 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [30, 23, 21, 36],
         ),
         WorkshopSilveradoRed => model(
-            [[209, 207, 196], [228, 68, 26], [205, 82, 47]],
-            Triangle,
+            [[209, 207, 196], [226, 161, 63], [221, 152, 57]],
+            Fan,
             0,
-            [60, 76],
+            [55, 96],
             [28, 21, 19, 35],
         ),
         WorkshopIvoryPurpleMosaic => model(
@@ -358,7 +466,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [25, 20, 16, 32],
         ),
         WorkshopElTigre => model(
-            [[159, 185, 91], [151, 164, 99], [151, 162, 112]],
+            [[172, 170, 147], [151, 151, 136], [158, 155, 143]],
             Round,
             WILD_PATCHES | PEARL | SHEER_FINS,
             [32, 57],
@@ -446,7 +554,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             Fan,
             KOI_CAP | SHEER_BODY,
             [53, 70],
-            [27, 24, 16, 30],
+            [25, 27, 16, 30],
         ),
         RedKoiBlond => model(
             [[238, 203, 133], [246, 76, 19], [230, 111, 40]],
@@ -548,4 +656,137 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
         ),
         _ => return dat_guppy::profile(strain).or_else(|| fish_ua::profile(strain)),
     })
+}
+
+#[cfg(test)]
+mod atlas_specimens {
+    use super::*;
+    use crate::{Sex, lineage::Genome};
+
+    fn sire(strain: Strain) -> Appearance {
+        Genome::founder(strain, Sex::Sire).appearance(Sex::Sire)
+    }
+
+    #[test]
+    fn colour_refinements_preserve_the_founder_markers_in_archived_families() {
+        use Strain::*;
+        for (strain, inherited) in [
+            (BlueDragon, COBRA | BOLD_RAYS),
+            (BlueGalaxy, METAL_HEAD | STREAKS),
+            (MetalBlack, METAL_HEAD),
+            (PandaDumboRibbon, DUMBO | HALF_BLACK | RIBBON),
+            (AlbinoYellowMetalLace, METAL_HEAD | COBRA | SHEER_BODY),
+            (WorkshopPurpleDragon, METAL_HEAD | FIN_SPOTS | DARK_RIM),
+            (WorkshopElTigre, WILD_PATCHES | PEARL | SHEER_FINS),
+        ] {
+            assert_eq!(profile(strain).unwrap().ornaments, inherited, "{strain:?}");
+        }
+    }
+
+    #[test]
+    fn archived_fins_and_independent_motifs_survive_an_outcross() {
+        use super::super::Pair;
+        use rand::{SeedableRng, rngs::StdRng};
+
+        let current = Genome::founder(Strain::BlueDragon, Sex::Sire);
+        let mut saved = serde_json::to_value(current).unwrap();
+        saved["selection"]["fin"] = serde_json::json!([[129, 195, 212], [129, 195, 212]]);
+        let older: Genome = serde_json::from_value(saved).unwrap();
+        assert!(older.matches_founder_loci(current));
+        assert_eq!(older.appearance(Sex::Sire).caudal_cobra_strength, 0);
+
+        let other = Genome::founder(Strain::DragonHead, Sex::Dam);
+        let son = Genome::offspring(other, older, Sex::Sire, &mut StdRng::seed_from_u64(132));
+        assert!(son.possible_child(other, older, Sex::Sire));
+        // A single Dragon copy expresses half the caudal reticulation and
+        // leaves the spotted, ray-marked pattern of the other stock visible.
+        let look = son.appearance(Sex::Sire);
+        assert_eq!(look.caudal_cobra_strength, 128);
+        assert_eq!(look.ornaments & (BOLD_RAYS | FIN_SPOTS), BOLD_RAYS | FIN_SPOTS);
+        let marks = HALF_BLACK | DUMBO | FINE_LACE;
+        let pigment = Pair(Some([197, 205, 218]), Some([57, 66, 86]));
+        assert_eq!(specimen_ornaments(pigment, Pair::same([0; 3]), Sex::Sire, marks), marks);
+    }
+
+    #[test]
+    fn the_asia_pf_dam_and_dat_koi_have_distinct_caudal_patterns() {
+        let female = |strain| Genome::founder(strain, Sex::Dam).appearance(Sex::Dam);
+        assert_eq!(female(Strain::DumboMosaic).ornaments & (MOSAIC | DUMBO), 0);
+        assert_eq!(sire(Strain::DumboMosaic).ornaments & (MOSAIC | DUMBO), MOSAIC | DUMBO);
+        for stock in [Strain::BlueKoiSnakeskin, Strain::ShortBlueKoiSnakeskin] {
+            for look in [sire(stock), female(stock)] {
+                assert_eq!(look.ornaments & (MOSAIC | SPARSE_TAIL_SPOTS), SPARSE_TAIL_SPOTS);
+                assert_eq!(look.caudal_cobra_strength, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn blue_highlights_follow_the_individual_body_and_fin_pigments() {
+        let red = sire(Strain::RedMosaic);
+        let flank = red.body_accent.expect("Zeke's red mosaic has a blue-green lateral sheen");
+        assert!(flank[1] > flank[0] && flank[2] > flank[0]);
+        let male = sire(Strain::GoldTuxedoRibbon);
+        let outer = male.fin_accent.expect("MS26 has a blue-green distal web");
+        assert!(outer[2] > outer[0] && outer[1] > outer[0]);
+        assert!(male.fin[0] > male.fin[2]);
+        assert!(Genome::founder(Strain::RedMosaic, Sex::Dam).appearance(Sex::Dam).body_accent.is_none());
+    }
+
+    #[test]
+    fn blue_sapphire_male_has_a_silver_flank_and_a_lavender_fan_inside_the_dark_rim() {
+        let male = sire(Strain::BlueSapphire);
+        assert!(male.body[0] > 170 && male.body[2].saturating_sub(male.body[0]) < 50);
+        assert!(male.fin[0] > 145 && (20..76).contains(&male.fin[2].saturating_sub(male.fin[0])));
+        assert_ne!(male.ornaments & DARK_RIM, 0);
+        let dam = Genome::founder(Strain::BlueSapphire, Sex::Dam).appearance(Sex::Dam);
+        assert!(male.fin[0] > dam.fin[0] + 30);
+    }
+
+    #[test]
+    fn dragon_and_galaxy_have_blue_fins_with_unprinted_centres() {
+        for strain in [Strain::BlueDragon, Strain::BlueGalaxy, Strain::WorkshopBlueMetalSnakeskin] {
+            let fish = sire(strain);
+            assert!(i16::from(fish.fin[2]) - i16::from(fish.fin[1]) > 48, "{strain:?}: {:?}", fish.fin);
+            assert_eq!(fish.ornaments & (BOLD_RAYS | STREAKS | MOSAIC), 0, "{strain:?}");
+            if fish.ornaments & COBRA != 0 {
+                assert_eq!(fish.caudal_cobra_strength, 0, "{strain:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn mosaic_flanks_and_fans_have_separate_pigments() {
+        let red = sire(Strain::RedMosaic);
+        assert!(red.body[1] > red.body[2] && red.body[1].abs_diff(red.body[0]) < 45);
+        assert!(red.fin[0] > red.fin[1] && red.fin[0] > red.fin[2]);
+        let purple = sire(Strain::PurpleMosaic);
+        assert!(purple.body[2].abs_diff(purple.body[1]) < 32);
+        assert!(purple.fin[2] > purple.fin[1] && purple.fin[1] < 108);
+    }
+
+    #[test]
+    fn dat_ribbon_males_have_distinct_flanks_and_pigmented_ears() {
+        let dark = sire(Strain::DarkBlueRibbon);
+        assert!(dark.body.into_iter().max().unwrap() < 90);
+        let panda = sire(Strain::PandaDumboRibbon);
+        assert_eq!(panda.ornaments & HALF_BLACK, 0);
+        let pectoral = panda.pectoral.unwrap();
+        assert!(pectoral[2] > pectoral[0] && pectoral[2] > pectoral[1]);
+        let metal = sire(Strain::AlbinoYellowMetalLace);
+        assert!(metal.body[0] > metal.body[1] && metal.body[2] > metal.body[1]);
+        assert!(metal.albino_caudal_print.is_some());
+    }
+
+    #[test]
+    fn workshop_fish_match_the_identified_parental_sex() {
+        let purple = sire(Strain::WorkshopPurpleDragon);
+        assert_eq!(purple.ornaments & (FIN_SPOTS | HALF_BLACK), HALF_BLACK);
+        let silverado = sire(Strain::WorkshopSilveradoRed);
+        assert_eq!(silverado.tail_form, TailForm::Fan);
+        assert!(silverado.fin[1] > 115 && silverado.fin[1] > silverado.fin[2]);
+        let tigre = sire(Strain::WorkshopElTigre);
+        assert!(tigre.body[1].abs_diff(tigre.body[2]) < 45);
+        assert_ne!(tigre.ornaments & WILD_PATCHES, 0);
+    }
 }

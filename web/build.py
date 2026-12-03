@@ -9,11 +9,11 @@ from hashlib import sha256
 from pathlib import Path
 
 if __package__:
-    from .media_assets import aquarium_files, media_files
+    from .media_assets import aquarium_files, atlas_comparison_files, media_files
     from .manual import render_manual
     from .presentation import PRESENTATION_NAME, render_presentation
 else:
-    from media_assets import aquarium_files, media_files
+    from media_assets import aquarium_files, atlas_comparison_files, media_files
     from manual import render_manual
     from presentation import PRESENTATION_NAME, render_presentation
 
@@ -72,7 +72,8 @@ def main():
     if not args.pages:
         shutil.copyfile(SOURCE / 'range_handler.py', dist / 'range_handler.py')
     shutil.copyfile(ROOT / 'assets' / AUDIO_NAME, dist / AUDIO_NAME)
-    for name, source in aquarium_files(ROOT).items():
+    assets = aquarium_files(ROOT) | atlas_comparison_files(ROOT)
+    for name, source in assets.items():
         destination = dist / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, destination)

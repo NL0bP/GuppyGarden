@@ -95,9 +95,12 @@ pub(super) static SWATCHES: LazyLock<Swatches> = LazyLock::new(|| {
     add(PlantedYellowMosaic, body([170, 172, 153]), fin([214, 204, 148]), Some([108, 111, 116]));
     add(WorkshopIvoryPurpleMosaic, body([205, 197, 194]), fin([179, 176, 204]), Some([171, 168, 193]));
     add(WorkshopBlueMetalSnakeskin, body([167, 174, 156]), sheer([119, 146, 162]), Some([124, 145, 151]));
-    add(WorkshopDragonImport, body([171, 170, 149]), None, Some([118, 121, 119]));
+    add(WorkshopDragonImport, body([155, 151, 124]), fin([41, 42, 40]), Some([76, 80, 72]));
     add(Zeke(ZekeLine::SilveradoKoiRibbon), body([162, 160, 122]), fin([161, 30, 34]), Some([123, 47, 47]));
     add(Zeke(ZekeLine::BalloonKoi), body([226, 220, 163]), fin([161, 65, 16]), Some([39, 41, 24]));
+    add(Zeke(ZekeLine::AlbinoRoundTigerKing), body([199, 193, 147]), sheer([152, 155, 132]), Some([165, 162, 119]));
+    add(Zeke(ZekeLine::PinkPingu), body([164, 146, 160]), fin([200, 187, 162]), Some([175, 166, 151]));
+    add(Zeke(ZekeLine::GlassBellyTigerKing), body([178, 191, 108]), fin([117, 153, 85]), Some([133, 186, 148]));
 
     // Proximal and distal caudal pigment are separately visible in side view.
     for (strain, accent) in [
@@ -110,6 +113,13 @@ pub(super) static SWATCHES: LazyLock<Swatches> = LazyLock::new(|| {
     }
 
     // Previously shipped copies whose source palettes have since been refined.
+    swatches.body.insert([57, 66, 86], ([174, 178, 185], 255));
+    swatches.body.insert([103, 120, 146], ([205, 209, 207], 255));
+    swatches.body.insert([216, 177, 178], ([229, 217, 198], 255));
+    swatches.body.insert([148, 157, 155], ([139, 144, 145], 255));
+    swatches.caudal.insert([56, 66, 169], ([139, 179, 185], false));
+    swatches.caudal.insert([233, 185, 89], ([120, 139, 154], false));
+    swatches.caudal.insert([228, 205, 144], ([145, 176, 211], true));
     swatches.caudal.insert([96, 122, 183], ([75, 79, 100], true));
     swatches.body.insert([143, 179, 170], ([193, 194, 205], 255));
     swatches.body.insert([183, 163, 131], ([184, 159, 133], 255));

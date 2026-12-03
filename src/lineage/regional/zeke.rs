@@ -279,61 +279,112 @@ lines! {
         [[153, 145, 132], [137, 110, 93], [140, 105, 83]], Fan, RIBBON | FINE_LACE, [65, 82], [28, 22, 20, 32];
 }
 
-// An earlier catalogue used different swatches for several of these same fish.
-// The caudal and dorsal copies segregate independently in a cross.
-fn measured_caudal(copy: [u8; 3]) -> Option<ZekeLine> {
-    use ZekeLine::*;
-    Some(match copy {
-        [220, 211, 48] | [174, 170, 45] => YellowMosaic,
-        [178, 187, 207] | [3, 0, 180] => PandoraBlueMosaic,
-        [200, 208, 244] | [151, 159, 198] => MetalBlueLace,
-        [129, 141, 155] => BlackLace,
-        [214, 124, 161] | [173, 103, 137] => PinkGrass,
-        [216, 168, 104] => GalaxyOrangeGrass,
-        [108, 58, 21] => AlbinoRedPhoenix,
-        [191, 175, 110] | [150, 133, 89] => AlbinoDragonMosaic,
-        [128, 32, 36] => SilveradoKoiRibbon,
-        [167, 72, 25] | [141, 100, 54] => BalloonKoi,
-        [227, 207, 22] => YellowMicariff,
-        [167, 153, 65] => GingaRubra,
-        [166, 174, 161] => RioAbre,
-        _ => return None,
-    })
+// Reach and opening are measured against the specimen's own body axis. Apply
+// the correction to each inherited caudal copy, including the earlier swatches.
+// A shape override only applies to the matching inherited form.
+fn sire_caudal(copy: [u8; 3]) -> (u16, i16, Option<(TailForm, TailForm)>) {
+    match copy {
+        [220, 211, 48] | [174, 170, 45] => (109, 28, Some((Triangle, Fan))), // YellowMosaic
+        [178, 187, 207] | [3, 0, 180] => (129, -1, None), // PandoraBlueMosaic
+        [200, 208, 244] | [151, 159, 198] => (94, 2, Some((Triangle, Fan))), // MetalBlueLace
+        [35, 38, 45] | [129, 141, 155] => (90, -4, None), // BlackLace
+        [214, 124, 161] | [173, 103, 137] => (122, 27, Some((Triangle, Fan))), // PinkGrass
+        [216, 168, 104] => (89, 28, Some((Triangle, Fan))), // GalaxyOrangeGrass
+        [108, 58, 21] => (108, 27, None), // AlbinoRedPhoenix
+        [191, 175, 110] | [150, 133, 89] => (120, -5, Some((Fan, Triangle))), // AlbinoDragonMosaic
+        [128, 32, 36] => (117, 12, None), // SilveradoKoiRibbon
+        [167, 72, 25] | [141, 100, 54] => (88, 23, None), // BalloonKoi
+        [227, 207, 22] => (88, 6, None), // YellowMicariff
+        [167, 153, 65] => (75, 0, None), // GingaRubra
+        [166, 174, 161] => (64, 9, Some((DoubleSword, Round))), // RioAbre
+        [86, 55, 114] => (100, 16, None), // MoscowPurple, 32 s
+        [109, 214, 157] => (129, 11, None), // MoscowGreen, 36 s
+        [50, 131, 174] => (100, 22, None), // AlbinoBlueMoscow, 46 s
+        [232, 249, 107] => (105, 11, None), // HalfBlackYellow, 70 s
+        [218, 72, 48] => (82, 34, None), // PlatinumRedDragon, 94 s
+        [205, 54, 56] => (100, 0, None), // PlatinumRedMosaic, 131 s
+        [141, 137, 216] => (85, 23, Some((Triangle, Fan))), // BlueMosaic, 141 s
+        [152, 48, 57] => (91, 6, None), // ChiliMosaic, 145 s
+        [128, 184, 207] => (94, 4, None), // PlatinumIvoryMosaic, 160 s
+        [180, 60, 40] => (99, 12, Some((Triangle, Fan))), // MetalRedLace, 183 s
+        [189, 181, 137] => (91, 9, None), // MetalYellowLace, 192 s
+        [40, 42, 48] => (107, 5, None), // MetalBlackLace, 202 s
+        [27, 28, 22] => (108, 12, None), // MetalBlackLaceDark, 207 s
+        [133, 205, 224] => (124, 12, Some((Triangle, Fan))), // JapanBlueGrass, 221 s
+        [229, 214, 208] => (92, 9, None), // JapanRedGrass, 225 s
+        [174, 167, 201] => (106, 13, Some((Triangle, Fan))), // PurpleGrass, 230 s
+        [148, 155, 205] => (105, 8, None), // GreyCherryPinkGrass, 244 s
+        [206, 58, 12] => (130, 9, None), // RedSnakeskin, 249 s
+        [137, 31, 18] => (118, 6, None), // MetalRedSnakeskin, 254 s
+        [138, 176, 240] => (72, 16, None), // BlueSnakeskin, 258 s
+        [151, 202, 221] => (100, 7, None), // MetalBlueSnakeskin, 263 s
+        [66, 94, 141] => (107, 10, None), // MetalBlueTailSnakeskin, 268 s
+        [45, 44, 39] => (86, 24, None), // MetalBlackTailSnakeskin, 272 s
+        [76, 83, 111] => (79, 16, None), // MetalBlackBlueTailSnakeskin, 282 s
+        [160, 170, 84] => (82, 8, None), // YellowSnakeskin, 286 s
+        [144, 181, 67] => (100, 11, None), // GreenSnakeskin, 291 s
+        [223, 210, 114] => (69, -14, None), // GoldSnakeskin, 296 s
+        [198, 192, 121] => (118, 13, None), // MetalYellowSnakeskin, 300 s
+        [201, 205, 211] => (100, 17, Some((Triangle, Fan))), // WhiteKingCobra, 310 s
+        [73, 78, 97] => (100, 0, Some((Triangle, Fan))), // MetalBlackCobra, 319 s
+        [176, 133, 208] => (122, 0, None), // MetalBlueKingCobra, 328 s
+        [50, 88, 173] => (122, 0, None), // AlbinoBlueTopaz, 341 s
+        [88, 108, 169] => (118, 0, None), // AlbinoBlueGrass, 346 s
+        [96, 129, 161] => (81, 29, None), // AlbinoBlueTuxedo, 351 s
+        [204, 77, 32] => (127, 6, None), // AlbinoRedLace, 384 s
+        [183, 108, 15] => (105, 17, None), // AlbinoRedTopaz, 388 s
+        [218, 221, 211] => (110, 7, None), // AlbinoRedGrass, 393 s
+        [214, 87, 16] => (124, 0, None), // AlbinoJapanBlueRedTail, 411 s
+        [229, 171, 48] => (113, 0, None), // AlbinoYellowKingCobra, 430 s
+        [205, 0, 4] => (113, 4, None), // AlbinoSnakeskinKoiRibbon, 443 s
+        [219, 159, 58] => (100, 27, None), // DumboRedDragon, 497 s
+        [147, 174, 194] => (100, 13, None), // DumboBlueLeopard, 501 s
+        [214, 96, 57] => (109, 15, None), // DumboPlatinumRedMosaic, 506 s
+        [122, 68, 21] => (100, 18, None), // DumboSantaClaus, 509 s
+        [201, 211, 88] => (77, 5, None), // DumboFullGold, 511 s
+        [28, 58, 120] => (100, 15, None), // DumboBlueDragon, 515 s
+        [150, 40, 25] => (86, 7, None), // RedLeopard, 527 s
+        [142, 136, 84] => (70, 11, Some((Triangle, Fan))), // YellowLeopard, 537 s
+        [105, 152, 110] => (100, 23, None), // RedGalaxyMosaic, 555 s
+        [77, 189, 130] => (106, 10, None), // GalaxyMedusa, 562 s
+        [212, 150, 103] => (100, 20, None), // GoldPhoenix, 566 s
+        [247, 202, 96] => (102, 30, None), // RedPhoenix, 569 s
+        [152, 217, 209] => (123, 0, None), // BluePhoenix, 572 s
+        [204, 47, 34] => (90, 0, None), // RedSnakeskinKoi, 614 s
+        [235, 69, 11] => (84, -5, None), // AlbinoPlatinumKoi, 620 s
+        [235, 108, 15] => (75, 0, None), // RedGalaxyKoi, 635 s
+        [177, 60, 23] => (72, -10, None), // SwallowGoldRedtail, 644 s
+        [225, 231, 215] => (87, 0, None), // SwallowPlatinum, 648 s
+        [55, 114, 172] => (78, 5, None), // BlueAlbinoSwallow, 654 s
+        [150, 64, 65] => (77, -6, None), // CrownRedSaddleback, 690 s
+        [216, 218, 171] => (63, 9, None), // AlbinoCrownPlatinum, 693 s
+        [132, 8, 10] => (100, -9, None), // CrownFullRed, 697 s
+        [244, 242, 45] => (83, 20, None), // YellowPingu, 701 s
+        [241, 217, 91] => (76, 18, None), // PandaPingu, 704 s
+        [19, 38, 71] => (70, 17, None), // BluePanda, 721 s
+        [118, 142, 178] => (85, 8, None), // BlondPanda, 724 s
+        [177, 51, 10] => (85, 38, None), // BrazilRedRose, 736 s
+        [50, 84, 182] => (66, 19, Some((Spear, Round))), // MagentaSpearSnakeskin, 742 s
+        [221, 104, 52] => (107, -5, Some((Fan, Triangle))), // RedIronTopaz, 748 s
+        [156, 148, 171] => (112, -4, None), // SteelNebula, 763 s
+        [205, 209, 154] => (56, 11, None), // LazuliMagenta, 766 s
+        _ => (100, 0, None),
+    }
 }
 
 pub(super) fn fin_form(form: TailForm, copy: [u8; 3], sex: crate::Sex) -> TailForm {
-    use ZekeLine::*;
-    // These shape corrections have no independently identified dam. Rio Abre
-    // dams already express a round membrane through wild-stock dimorphism.
-    if sex == crate::Sex::Dam {
-        return form;
+    if sex == crate::Sex::Sire
+        && let Some((inherited, observed)) = sire_caudal(copy).2
+        && inherited == form
+    {
+        return observed;
     }
-    match (form, measured_caudal(copy)) {
-        (Triangle, Some(YellowMosaic | MetalBlueLace | PinkGrass | GalaxyOrangeGrass)) => Fan,
-        (Fan, Some(AlbinoDragonMosaic)) => Triangle,
-        (DoubleSword, Some(RioAbre)) => Round,
-        _ => form,
-    }
+    form
 }
 
 pub(super) fn sire_caudal_proportions(copy: [u8; 3]) -> (u16, i16) {
-    use ZekeLine::*;
-    match measured_caudal(copy) {
-        Some(YellowMosaic) => (109, 28),
-        Some(PandoraBlueMosaic) => (129, -1),
-        Some(MetalBlueLace) => (94, 2),
-        Some(BlackLace) => (90, -4),
-        Some(PinkGrass) => (122, 27),
-        Some(GalaxyOrangeGrass) => (89, 28),
-        Some(AlbinoRedPhoenix) => (108, 27),
-        Some(AlbinoDragonMosaic) => (120, -5),
-        Some(SilveradoKoiRibbon) => (117, 12),
-        Some(BalloonKoi) => (88, 23),
-        Some(YellowMicariff) => (88, 6),
-        Some(GingaRubra) => (75, 0),
-        Some(RioAbre) => (64, 9),
-        _ => (100, 0),
-    }
+    let (reach, opening, _) = sire_caudal(copy);
+    (reach, opening)
 }
 
 pub(super) fn sire_dorsal_proportions(copy: [u8; 3]) -> (u16, u16) {
@@ -341,7 +392,7 @@ pub(super) fn sire_dorsal_proportions(copy: [u8; 3]) -> (u16, u16) {
         [229, 220, 44] | [188, 180, 45] => (162, 113), // Yellow Mosaic
         [126, 136, 161] => (37, 88),                  // Pandora Blue Mosaic
         [98, 124, 159] => (180, 219),                 // Metal Blue Lace
-        [126, 140, 153] => (230, 197),                // Black Lace
+        [40, 44, 52] | [126, 140, 153] => (230, 197),                // Black Lace
         [155, 133, 172] => (167, 172),                // Pink Grass
         [245, 238, 132] => (180, 203),                // Galaxy Orange Grass
         [170, 133, 81] => (245, 178),                 // Albino Red Phoenix
@@ -351,6 +402,71 @@ pub(super) fn sire_dorsal_proportions(copy: [u8; 3]) -> (u16, u16) {
         [225, 209, 111] => (71, 81),                  // Yellow Micariff
         [174, 126, 64] => (94, 241),                  // Ginga Rubra
         [226, 218, 199] => (78, 150),                 // Rio Abre
+        [87, 82, 114] => (71, 172), // MoscowPurple, 32 s
+        [101, 184, 128] => (143, 221), // MoscowGreen, 36 s
+        [107, 181, 192] => (129, 150), // AlbinoBlueMoscow, 46 s
+        [225, 248, 134] => (80, 154), // HalfBlackYellow, 70 s
+        [139, 162, 190] => (100, 122), // PlatinumRedDragon, 94 s
+        [195, 73, 77] => (86, 150), // PlatinumRedMosaic, 131 s
+        [232, 126, 77] => (87, 100), // BlueMosaic, 141 s
+        [174, 227, 231] => (100, 172), // PlatinumIvoryMosaic, 160 s
+        [170, 70, 45] => (133, 155), // MetalRedLace, 183 s
+        [149, 160, 162] => (100, 136), // MetalYellowLace, 192 s
+        [83, 90, 108] => (204, 152), // MetalBlackLace, 202 s
+        [46, 49, 42] => (140, 155), // MetalBlackLaceDark, 207 s
+        [182, 227, 224] => (100, 192), // JapanBlueGrass, 221 s
+        [246, 213, 178] => (83, 148), // JapanRedGrass, 225 s
+        [175, 178, 229] => (124, 193), // PurpleGrass, 230 s
+        [166, 203, 197] => (100, 142), // GreyCherryPinkGrass, 244 s
+        [238, 81, 14] => (100, 168), // RedSnakeskin, 249 s
+        [157, 20, 14] => (166, 165), // MetalRedSnakeskin, 254 s
+        [110, 145, 222] => (100, 132), // BlueSnakeskin, 258 s
+        [169, 202, 223] => (124, 157), // MetalBlueSnakeskin, 263 s
+        [86, 108, 122] => (100, 135), // MetalBlueTailSnakeskin, 268 s
+        [39, 38, 34] => (149, 100), // MetalBlackTailSnakeskin, 272 s
+        [167, 169, 104] => (100, 83), // YellowSnakeskin, 286 s
+        [172, 155, 112] => (72, 125), // GoldSnakeskin, 296 s
+        [203, 206, 161] => (69, 174), // MetalYellowSnakeskin, 300 s
+        [181, 188, 194] => (162, 136), // WhiteKingCobra, 310 s
+        [60, 62, 101] => (119, 157), // MetalBlackCobra, 319 s
+        [142, 124, 206] => (175, 100), // MetalBlueKingCobra, 328 s
+        [118, 169, 216] => (142, 189), // AlbinoBlueTopaz, 341 s
+        [101, 133, 171] => (164, 81), // AlbinoBlueGrass, 346 s
+        [110, 167, 186] => (130, 138), // AlbinoBlueTuxedo, 351 s
+        [203, 76, 35] => (124, 155), // AlbinoRedLace, 384 s
+        [186, 209, 183] => (171, 151), // AlbinoRedTopaz, 388 s
+        [191, 172, 158] => (70, 170), // AlbinoRedGrass, 393 s
+        [232, 113, 55] => (67, 144), // AlbinoJapanBlueRedTail, 411 s
+        [239, 70, 11] => (209, 221), // AlbinoSnakeskinKoiRibbon, 443 s
+        [192, 134, 164] => (183, 178), // AlbinoCherryPinkGrass, 448 s
+        [239, 186, 82] => (100, 133), // DumboRedDragon, 497 s
+        [128, 164, 188] => (117, 207), // DumboBlueLeopard, 501 s
+        [185, 69, 44] => (87, 166), // DumboPlatinumRedMosaic, 506 s
+        [198, 238, 230] => (148, 197), // DumboSantaClaus, 509 s
+        [218, 220, 181] => (137, 142), // DumboFullGold, 511 s
+        [48, 115, 220] => (126, 132), // DumboBlueDragon, 515 s
+        [179, 164, 109] => (85, 100), // YellowLeopard, 537 s
+        [150, 191, 159] => (80, 151), // RedGalaxyMosaic, 555 s
+        [186, 193, 141] => (100, 149), // GalaxyMedusa, 562 s
+        [239, 161, 139] => (199, 117), // RedPhoenix, 569 s
+        [234, 255, 240] => (145, 162), // BluePhoenix, 572 s
+        [198, 42, 33] => (100, 126), // RedSnakeskinKoi, 614 s
+        [228, 92, 26] => (83, 77), // AlbinoPlatinumKoi, 620 s
+        [240, 146, 24] => (144, 119), // RedGalaxyKoi, 635 s
+        [219, 228, 211] => (82, 149), // SwallowPlatinum, 648 s
+        [32, 98, 172] => (220, 143), // BlueAlbinoSwallow, 654 s
+        [199, 90, 87] => (100, 116), // CrownRedSaddleback, 690 s
+        [142, 15, 9] => (150, 100), // CrownFullRed, 697 s
+        [236, 250, 162] => (53, 86), // YellowPingu, 701 s
+        [215, 205, 204] => (100, 117), // PandaPingu, 704 s
+        [18, 33, 90] => (85, 100), // BluePanda, 721 s
+        [67, 63, 86] => (100, 87), // BlondPanda, 724 s
+        [209, 80, 32] => (186, 87), // AlbinoRedPanda, 727 s
+        [231, 61, 12] => (148, 79), // BrazilRedRose, 736 s
+        [196, 103, 73] => (192, 221), // RedIronTopaz, 748 s
+        [94, 95, 125] => (84, 100), // SteelNebula, 763 s
+        [157, 198, 218] => (68, 160), // LazuliMagenta, 766 s
+        [140, 105, 83] => (185, 163), // MedusaRibbon, 778 s
         _ => (100, 100),
     }
 }
@@ -405,6 +521,141 @@ impl ZekeLine {
     }
 }
 
+// Adult male pigment on the labelled atlas specimens. Read the stored copy
+// before mixing parents so old fish and crosses express the same local colour.
+pub(in crate::lineage) fn sire_pigment(copy: [u8; 3]) -> [u8; 3] {
+    match copy {
+        [218, 72, 48] => [56, 82, 153], // PlatinumRedDragon, 94 s
+        [205, 54, 56] => [50, 65, 138], // PlatinumRedMosaic, 131 s
+        [180, 60, 40] => [153, 135, 121], // MetalRedLace, 183 s
+        [98, 109, 93] => [39, 39, 39], // MetalBlackLaceDark, 207 s
+        [229, 214, 208] => [198, 142, 101], // JapanRedGrass, 225 s
+        [198, 111, 68] => [212, 148, 120], // MetalRedSnakeskin, 254 s
+        [58, 58, 50] => [37, 33, 32], // MetalBlackTailSnakeskin, 272 s
+        [81, 83, 124] => [60, 61, 94], // MetalBlackCobra, 319 s
+        [122, 68, 21] => [172, 92, 37], // DumboSantaClaus, 509 s
+        [144, 131, 125] => [134, 157, 154], // RedLeopard, 527 s
+        [105, 152, 110] => [161, 153, 130], // RedGalaxyMosaic, 555 s
+        [152, 217, 209] => [216, 228, 152], // BluePhoenix, 572 s
+        [189, 187, 198] => [133, 151, 173], // PandaPingu, 704 s
+        [121, 153, 191] => [162, 200, 219], // BluePanda, 721 s
+        [190, 200, 212] => [225, 219, 221], // BlondPanda, 724 s
+        [219, 165, 116] => [232, 208, 194], // AlbinoRedPanda, 727 s
+        [137, 110, 93] => [131, 149, 163], // MedusaRibbon, 778 s
+        [205, 209, 154] => [185, 201, 202], // LazuliMagenta sword roots, 766 s
+        [157, 198, 218] => [181, 207, 215], // LazuliMagenta dorsal membrane
+        _ => copy,
+    }
+}
+
+// Pigment through the middle of the flank, distinguishable from the head.
+pub(in crate::lineage) fn sire_body_accent(copy: [u8; 3]) -> Option<[u8; 3]> {
+    Some(match copy {
+        [81, 162, 146] => [115, 91, 143], // MoscowPurple, 32 s
+        [249, 232, 190] => [204, 144, 107], // AlbinoBlueMoscow, 46 s
+        [83, 121, 135] => [97, 129, 152], // HalfBlackRedRose, 75 s
+        [170, 176, 203] => [123, 54, 72], // PlatinumRedDragon, 94 s
+        [119, 206, 176] => [81, 22, 108], // PlatinumRedMosaic, 131 s
+        [159, 159, 226] => [41, 38, 49], // BlueMosaic, 141 s
+        [130, 62, 119] => [42, 21, 77], // ChiliMosaic, 145 s
+        [152, 127, 123] => [137, 164, 191], // MetalRedLace, 183 s
+        [98, 103, 97] => [170, 168, 120], // MetalBlackLace, 202 s
+        [98, 109, 93] => [209, 213, 196], // MetalBlackLaceDark, 207 s
+        [238, 225, 166] => [73, 44, 66], // JapanRedGrass, 225 s
+        [137, 202, 192] => [212, 84, 158], // PinkGrass, 235 s
+        [250, 239, 175] => [181, 52, 19], // GalaxyOrangeGrass, 239 s
+        [214, 200, 172] => [184, 161, 186], // GreyCherryPinkGrass, 244 s
+        [198, 111, 68] => [173, 55, 33], // MetalRedSnakeskin, 254 s
+        [58, 58, 50] => [211, 219, 159], // MetalBlackTailSnakeskin, 272 s
+        [54, 75, 128] => [78, 88, 123], // MetalBlackBlueTailSnakeskin, 282 s
+        [118, 224, 184] => [134, 218, 192], // YellowSnakeskin, 286 s
+        [81, 83, 124] => [102, 103, 122], // MetalBlackCobra, 319 s
+        [148, 109, 172] => [62, 19, 60], // MetalBlueKingCobra, 328 s
+        [218, 185, 144] => [192, 131, 66], // AlbinoBlueTuxedo, 351 s
+        [233, 194, 190] => [225, 119, 106], // AlbinoRedGrass, 393 s
+        [196, 138, 41] => [133, 109, 163], // AlbinoKohakuKoi, 434 s
+        [227, 81, 141] => [140, 176, 176], // AlbinoCherryPinkGrass, 448 s
+        [144, 131, 125] => [38, 41, 36], // RedLeopard, 527 s
+        [222, 181, 101] => [166, 64, 124], // RedSnakeskinKoi, 614 s
+        [246, 220, 183] => [179, 172, 195], // AlbinoPlatinumKoi, 620 s
+        [191, 209, 213] => [114, 223, 203], // RedGalaxyKoi, 635 s
+        [222, 204, 132] => [139, 150, 184], // YellowPingu, 701 s
+        [189, 187, 198] => [213, 185, 219], // PandaPingu, 704 s
+        [121, 153, 191] => [34, 62, 114], // BluePanda, 721 s
+        [190, 200, 212] => [44, 84, 123], // BlondPanda, 724 s
+        [219, 165, 116] => [183, 64, 34], // AlbinoRedPanda, 727 s
+        [124, 98, 188] => [106, 74, 171], // BrazilRedRose, 736 s
+        [109, 105, 184] => [92, 83, 146], // RedIronTopaz, 748 s
+        [204, 193, 104] => [225, 113, 85], // YellowMicariff, 758 s
+        [147, 204, 211] => [133, 66, 101], // LazuliMagenta, 766 s
+        [153, 145, 132] => [115, 162, 162], // MedusaRibbon, 778 s
+        _ => return None,
+    })
+}
+
+// The outer membrane has a second pigment on these cutouts.
+pub(in crate::lineage) fn sire_caudal_accent(copy: [u8; 3]) -> Option<[u8; 3]> {
+    Some(match copy {
+        [232, 249, 107] => [222, 243, 210], // HalfBlackYellow, 70 s
+        [218, 72, 48] => [189, 67, 49], // PlatinumRedDragon, 94 s
+        [205, 54, 56] => [200, 36, 35], // PlatinumRedMosaic, 131 s
+        [178, 187, 207] => [84, 91, 146], // PandoraBlueMosaic, 155 s
+        [128, 184, 207] => [119, 182, 210], // PlatinumIvoryMosaic, 160 s
+        [180, 60, 40] => [183, 103, 66], // MetalRedLace, 183 s
+        [189, 181, 137] => [87, 94, 76], // MetalYellowLace, 192 s
+        [133, 205, 224] => [60, 111, 161], // JapanBlueGrass, 221 s
+        [229, 214, 208] => [215, 188, 186], // JapanRedGrass, 225 s
+        [138, 176, 240] => [101, 92, 93], // BlueSnakeskin, 258 s
+        [50, 88, 173] => [56, 88, 188], // AlbinoBlueTopaz, 341 s
+        [183, 108, 15] => [134, 154, 126], // AlbinoRedTopaz, 388 s
+        [219, 159, 58] => [166, 65, 53], // Red rim in both Zeke 08:17 and Fish UA 02:00
+        [214, 96, 57] => [208, 182, 125], // DumboPlatinumRedMosaic, 506 s
+        [122, 68, 21] => [132, 162, 160], // DumboSantaClaus, 509 s
+        [201, 211, 88] => [201, 216, 168], // DumboFullGold, 511 s
+        [142, 136, 84] => [182, 84, 52], // YellowLeopard, 537 s
+        [105, 152, 110] => [93, 188, 131], // RedGalaxyMosaic, 555 s
+        [77, 189, 130] => [194, 103, 68], // GalaxyMedusa, 562 s
+        [152, 217, 209] => [192, 234, 236], // BluePhoenix, 572 s
+        [244, 242, 45] => [218, 242, 208], // YellowPingu, 701 s
+        [118, 142, 178] => [143, 119, 80], // BlondPanda, 724 s
+        [50, 84, 182] => [126, 135, 194], // MagentaSpearSnakeskin, 742 s
+        [156, 148, 171] => [202, 188, 149], // SteelNebula, 763 s
+        [205, 209, 154] => [212, 218, 182], // LazuliMagenta, 766 s
+        [137, 110, 93] => [137, 98, 84], // MedusaRibbon, 778 s
+        _ => return None,
+    })
+}
+
+pub(in crate::lineage) fn sire_metal_head(copy: [u8; 3]) -> Option<[u8; 3]> {
+    Some(match copy {
+        [98, 109, 93] => [30, 29, 25], // Metal Black Lace (New Version), 207 s
+        [198, 111, 68] => [167, 104, 93], // Metal Red Snakeskin, 254 s
+        [58, 58, 50] => [28, 30, 27], // Metal Black Tail Snakeskin, 272 s
+        [81, 83, 124] => [52, 47, 83], // Metal Black Cobra, 319 s
+        _ => return None,
+    })
+}
+
+pub(in crate::lineage) fn sire_caudal_print_ink(copy: [u8; 3]) -> Option<(u32, [u8; 3])> {
+    Some(match copy {
+        [27, 28, 22] => (FINE_LACE, [46, 45, 37]), // 207 s: faint lines on a near-black web
+        [229, 214, 208] => (GRASS_STIPPLE, [119, 57, 48]), // 225 s: reddish-brown grass marks
+        [219, 159, 58] => (GRASS_STIPPLE, [141, 174, 170]), // Fish UA, photo 2 at 02:00
+        _ => return None,
+    })
+}
+
+
+// The three phoenix caudals have coloured rays separate from the membrane.
+pub(in crate::lineage) fn sire_ray_ink(copy: [u8; 3]) -> Option<[u8; 3]> {
+    Some(match copy {
+        [212, 150, 103] => [175, 157, 135], // GoldPhoenix, 566 s
+        [247, 202, 96] => [234, 200, 121], // RedPhoenix, 569 s
+        [152, 217, 209] => [139, 199, 204], // BluePhoenix, 572 s
+        _ => return None,
+    })
+}
+
 // These previously shipped caudal pigment copies accompany a reticulated
 // flank and a smooth caudal membrane in the Zeke specimens. Evaluate each
 // copy before mixing it so the same placement follows a saved descendant.
@@ -437,6 +688,7 @@ pub(super) fn albino_caudal_print(copy: [u8; 3]) -> Option<(u32, [u8; 3])> {
 pub(crate) fn pectoral_colour(copy: [u8; 3]) -> Option<[u8; 3]> {
     Some(match copy {
         [125, 160, 176] => [26, 38, 38],                    // Dumbo Blue Leopard
+        [220, 202, 55] => [50, 92, 151],                     // Dumbo Red Dragon, Fish UA 02:00
         [149, 132, 138] | [220, 223, 232] => [23, 26, 33],  // Dumbo Platinum Red Mosaic
         [165, 209, 196] => [158, 215, 211],                 // Dumbo Santa Claus
         [216, 215, 109] => [210, 204, 82],                  // Dumbo Full Gold
@@ -453,6 +705,95 @@ mod tests {
     use crate::Sex;
     use crate::lineage::{Genome, Strain};
     use rand::{SeedableRng, rngs::StdRng};
+
+    #[test]
+    fn dark_lace_and_warm_grass_contribute_only_to_their_own_caudal_marks() {
+        let founder = |stock, sex| Genome::founder(Strain::Zeke(stock), sex);
+        let lace = founder(ZekeLine::MetalBlackLaceDark, Sex::Sire);
+        let grass = founder(ZekeLine::JapanRedGrass, Sex::Dam);
+        let dark = lace.appearance(Sex::Sire).line_pigments;
+        assert_eq!(dark.metal_head, Some(([30, 29, 25], 255)));
+        assert_eq!(dark.caudal_lace, Some(([46, 45, 37], 255)));
+        assert!(dark.caudal_grass.is_none());
+        assert!(grass.appearance(Sex::Dam).line_pigments.caudal_grass.is_none());
+
+        let son = Genome::offspring(grass, lace, Sex::Sire, &mut StdRng::seed_from_u64(207));
+        let loaded: Genome = serde_json::from_value(serde_json::to_value(son).unwrap()).unwrap();
+        assert!(loaded.possible_child(grass, lace, Sex::Sire));
+        let pigments = loaded.appearance(Sex::Sire).line_pigments;
+        assert_eq!(pigments.caudal_lace, Some(([46, 45, 37], 128)));
+        assert_eq!(pigments.caudal_grass, Some(([119, 57, 48], 128)));
+        assert!(pigments.caudal_rays.is_none());
+    }
+
+    #[test]
+    fn atlas_copy_corrections_do_not_capture_unrelated_catalogue_stocks() {
+        for &stock in Strain::ALL {
+            if matches!(stock, Strain::Zeke(_)) {
+                continue;
+            }
+            let founder = Genome::founder(stock, Sex::Sire);
+            let saved = serde_json::to_value(founder).unwrap();
+            let selection = &saved["selection"];
+            for field in [&selection["body"], &selection["fin"], &selection["fin_details"]["dorsal"]] {
+                // Legacy/default genomes omit the separate dorsal pair when it is empty.
+                let Some(copies) = field.as_array() else { continue };
+                for value in copies.iter().filter(|v| !v.is_null()) {
+                    let copy: [u8; 3] = serde_json::from_value(value.clone()).unwrap();
+                    assert_eq!(sire_pigment(copy), copy, "{stock:?}");
+                    assert!(sire_metal_head(copy).is_none(), "{stock:?}");
+                    assert!(sire_body_accent(copy).is_none(), "{stock:?}");
+                    assert!(sire_caudal_accent(copy).is_none(), "{stock:?}");
+                    assert!(sire_caudal_print_ink(copy).is_none(), "{stock:?}");
+                    assert!(sire_ray_ink(copy).is_none(), "{stock:?}");
+                }
+            }
+        }
+    }
+
+
+    #[test]
+    fn photographed_male_webs_and_body_accents_are_local_to_their_inherited_copies() {
+        let founder = |line, sex| Genome::founder(Strain::Zeke(line), sex);
+        for line in [
+            ZekeLine::BluePhoenix,
+            ZekeLine::YellowLeopard,
+            ZekeLine::DumboSantaClaus,
+            ZekeLine::MedusaRibbon,
+        ] {
+            let male = founder(line, Sex::Sire).appearance(Sex::Sire);
+            let edge = male.fin_accent.expect("separate colour on the outer web");
+            let dam = founder(line, Sex::Dam).appearance(Sex::Dam);
+            assert!(dam.fin_accent.is_none(), "{line:?}");
+            assert_ne!(edge, male.fin);
+        }
+        let panda = founder(ZekeLine::AlbinoRedPanda, Sex::Sire);
+        let appearance = panda.appearance(Sex::Sire);
+        let flank = appearance.body_accent.expect("red area behind the cream head");
+        assert!(appearance.body[2] > 145 && flank[0] > flank[2] + 45);
+        assert!(founder(ZekeLine::AlbinoRedPanda, Sex::Dam).appearance(Sex::Dam).body_accent.is_none());
+
+        let plain = founder(ZekeLine::AlbinoFullWhite, Sex::Dam);
+        let son = Genome::offspring(plain, panda, Sex::Sire, &mut StdRng::seed_from_u64(727));
+        let loaded: Genome = serde_json::from_value(serde_json::to_value(son).unwrap()).unwrap();
+        assert!(loaded.possible_child(plain, panda, Sex::Sire));
+        let single = loaded.appearance(Sex::Sire).body_accent.unwrap();
+        assert!(single[2] > flank[2]);
+    }
+
+    #[test]
+    fn adult_sire_caudals_retain_the_relative_sizes_of_the_labelled_side_photos() {
+        let appearance = |line, sex| Genome::founder(Strain::Zeke(line), sex).appearance(sex);
+        let leopard = appearance(ZekeLine::YellowLeopard, Sex::Sire);
+        let phoenix = appearance(ZekeLine::BluePhoenix, Sex::Sire);
+        let lazuli = appearance(ZekeLine::LazuliMagenta, Sex::Sire);
+        assert_eq!(leopard.tail_form, Fan);
+        assert!(leopard.tail_length < 48);
+        assert!(phoenix.tail_length > 68 && phoenix.tail_length > leopard.tail_length + 20);
+        assert!(lazuli.tail_length < 55 && lazuli.tail_form == DoubleSword);
+        assert_eq!(appearance(ZekeLine::YellowLeopard, Sex::Dam).tail_form, Triangle);
+    }
+
 
     #[test]
     fn measured_sire_sails_follow_the_saved_copies_without_changing_the_unpictured_dam() {

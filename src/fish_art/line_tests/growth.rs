@@ -17,6 +17,27 @@ fn frame(sex: Sex, look: Appearance, age: BroodAge, detail: bool) -> FullOutput 
 }
 
 #[test]
+fn workshop_juvenile_caudals_show_orange_before_the_rest_of_the_body_colours_up() {
+    let fan = |sex, strain, age| {
+        let look = Genome::founder(strain, sex).appearance(sex);
+        let image = skin(&frame(sex, look, age, false));
+        sample_atlas(&image, true, crate::fish_art::tail_root(sex) * 0.39, 0.51)
+            .to_srgba_unmultiplied()
+    };
+    for (stock, sex, week) in [
+        (Strain::WorkshopAlbinoRedRose, Sex::Sire, 5),
+        (Strain::WorkshopAlbinoRedRose, Sex::Dam, 5),
+        (Strain::WorkshopPurpleDragon, Sex::Sire, 8),
+    ] {
+        let [red, green, blue, alpha] = fan(sex, stock, BroodAge::at_week(week));
+        assert!(red.saturating_sub(blue) > 85 && green > blue && alpha > 105,
+                "{stock:?} {sex:?} at week {week}: {red} {green} {blue} {alpha}");
+        let [r, _, b, _] = fan(sex, stock, BroodAge::NEWBORN);
+        assert!(r.abs_diff(b) < 35);
+    }
+}
+
+#[test]
 fn the_female_pelvic_pair_is_present_at_every_growth_stage() {
     let sex = Sex::Dam;
     let look = Genome::founder(Strain::MoscowBlue, sex).appearance(sex);

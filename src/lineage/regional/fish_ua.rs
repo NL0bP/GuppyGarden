@@ -29,7 +29,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 21, 21, 34],
         ),
         YellowTigerMosaicHalfmoon => model(
-            [[156, 190, 80], [203, 206, 88], [165, 182, 116]],
+            [[170, 180, 128], [203, 206, 88], [165, 182, 116]],
             Fan,
             MOSAIC | TIGER_BANDS,
             [72, 113],

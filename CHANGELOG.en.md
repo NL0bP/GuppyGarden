@@ -2,6 +2,12 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 103
+
+- Adjusted adult body depth, caudal spread, dorsal height and reach, paired ribbons and localized pigments using the photographs and footage catalogued in the Atlas. Stock and sex affect expression in founders and descendants.
+- The Guppy Workshop comparison shows the Purple Dragon male at about eight weeks. The young Purple Dragon and Albino Red Rose stocks develop orange in the caudal fin while the trunk is still pale.
+- Added body-length-matched comparisons, source notes, and juvenile, inspection and swimming views for the full stock catalogue. [Visual report](docs/visual-review/atlas-103/README.md)
+
 ## Build 102
 
 - Calibrated line appearance against the photo/video samples: deeper scarlet caudals and dorsals on red lines, silver-olive RedLace flank, crimson DumboRedMosaic with the dam's pale spots kept, radial leopard streaks instead of round dots, dark web with light lace on black lace, red body on red albinos, larger dumbo pectoral ears.

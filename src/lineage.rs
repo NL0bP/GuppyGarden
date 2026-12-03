@@ -18,6 +18,7 @@ pub use morphology::BodyMeasure;
 use morphology::Morphology;
 
 use appearance::Selection;
+pub use appearance::LinePigments;
 pub(crate) use appearance::FinCopyChange;
 pub use appearance::{
     BirthVariation, FlankSpot, TailNotch,

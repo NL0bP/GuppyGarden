@@ -27,8 +27,8 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [23, 26, 14, 24],
         ),
         BlueGalaxy => model(
-            [[116, 147, 186], [56, 66, 169], [146, 173, 207]],
-            Triangle,
+            [[116, 147, 186], [47, 43, 115], [146, 173, 207]],
+            Fan,
             METAL_HEAD | STREAKS,
             [69, 88],
             [28, 21, 24, 36],
@@ -41,7 +41,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 22, 19, 31],
         ),
         TigerKingCobra => model(
-            [[148, 157, 155], [225, 219, 161], [208, 219, 207]],
+            [[160, 157, 132], [225, 219, 161], [208, 219, 207]],
             Triangle,
             COBRA | TIGER_BANDS,
             [70, 85],
@@ -216,7 +216,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 22, 25, 39],
         ),
         AlbinoYellowMetalLace => model(
-            [[216, 177, 178], [233, 185, 89], [231, 193, 124]],
+            [[194, 130, 193], [201, 140, 88], [231, 193, 124]],
             Triangle,
             METAL_HEAD | COBRA | SHEER_BODY,
             [69, 86],
@@ -237,7 +237,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 22, 24, 39],
         ),
         DarkBlueRibbon => model(
-            [[103, 120, 146], [57, 73, 99], [81, 88, 120]],
+            [[39, 45, 70], [57, 73, 99], [81, 88, 120]],
             Fan,
             RIBBON,
             [61, 80],
@@ -300,7 +300,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 22, 25, 40],
         ),
         AlbinoYellowKingRibbon => model(
-            [[228, 204, 201], [228, 205, 144], [221, 213, 175]],
+            [[228, 204, 201], [173, 161, 190], [221, 213, 175]],
             Fan,
             COBRA | RIBBON,
             [68, 86],

@@ -1,4 +1,4 @@
-use crate::lineage::appearance::GRASS_CAUDAL;
+use crate::lineage::appearance::{GRASS_CAUDAL, RED_COBRA_CAUDAL};
 use crate::{
     Sex,
     lineage::{GrassColour, Pair, TailForm},
@@ -17,7 +17,10 @@ pub(in crate::lineage) fn outline(
         // The archive identifies the males on Gulfstream 4 and Flamenco 017.
         // Both have a rounded trailing membrane. A different inherited fin
         // form or explicitly selected edge remains selectable in crosses.
-        (TailForm::Triangle, [199, 81, 56] | [228, 128, 52], Sex::Sire) => TailForm::Fan,
+        (TailForm::Triangle, [199, 81, 56] | [228, 128, 52] | RED_COBRA_CAUDAL, Sex::Sire) => TailForm::Fan,
+        (TailForm::Triangle, [89, 143, 232] | [160, 28, 32] | [234, 111, 35], Sex::Sire) => TailForm::Fan,
+        (TailForm::Round, [227, 67, 48], Sex::Sire)
+        | (TailForm::Triangle, [182, 198, 206], Sex::Dam) => TailForm::Fan,
         _ => super::zeke::fin_form(inherited, copy, sex),
     };
     let edge = if form != inherited && edge == inherited.reference().2 {
@@ -32,6 +35,9 @@ fn caudal(copy: [u8; 3], sex: Sex, grass: Option<GrassColour>) -> (u16, i16) {
     use Sex::{Dam, Sire};
     // Scale axial reach (%), then adjust the angle between the outer rays (°).
     match (copy, sex) {
+        // Dat MS2, Moscow 10:44 and the Guppy Lab slide at 2:29:
+        // the open male Dumbo Mosaic fan reaches 0.36–0.45 standard lengths.
+        (super::DUMBO_RED_MOSAIC_TAIL, Sire) => (64, -4),
         // Dat MS4 at 2:29 and the Moscow pair at 10:05.
         ([246, 62, 22], Sire) => (76, 12),
         ([246, 62, 22], Dam) => (86, 13),
@@ -41,6 +47,8 @@ fn caudal(copy: [u8; 3], sex: Sex, grass: Option<GrassColour>) -> (u16, i16) {
         // The named males in Gulfstream photo 4 and Flamenco photo 017.
         ([199, 81, 56], Sire) => (55, 0),
         ([228, 128, 52], Sire) => (52, 7),
+        // Ariyan plate 21 and the red group before the cut at 01:47.
+        (RED_COBRA_CAUDAL, Sire) => (76, 8),
         // BcnC5Hkjads at 2:19–2:21 and Fish Keeping Tips at 7:05.
         (GRASS_CAUDAL, Dam) if grass == Some(GrassColour::Blue) => (79, 38),
         // Dat MS45 at 23:09–23:15; Zeke's Blue Grass Ribbon at 13:02.
@@ -50,6 +58,15 @@ fn caudal(copy: [u8; 3], sex: Sex, grass: Option<GrassColour>) -> (u16, i16) {
         // 10:26 and 10:30. Earlier saves contain the original palette copies.
         ([128, 32, 36], Dam) => (80, 25),
         ([167, 72, 25] | [141, 100, 54], Dam) => (83, 14),
+        // The resolver receives the inherited pigment, before the female tint.
+        // Moscow 01:44, 02:54, 09:15 and Dat MS3/MS7, lateral adult females.
+        ([223, 160, 189], Dam) => (45, 28),
+        ([235, 35, 26] | [255, 59, 15], Dam) => (72, 22),
+        ([228, 33, 27], Dam) => (67, 25),
+        ([234, 232, 212], Dam) => (45, 11),
+        ([160, 28, 32] | [234, 111, 35], Dam) => (46, 15),
+        ([102, 192, 252], Sire) => (49, 18), // Side-on blue scissortail at 3:30.25–3:30.70.
+        ([182, 198, 206], Dam) => (56, 38), // Asia PF Austin female.
         (_, Sire) => super::zeke::sire_caudal_proportions(copy),
         _ => (100, 0),
     }
@@ -79,8 +96,56 @@ fn dorsal(copy: [u8; 3], sex: Sex, grass: Option<GrassColour>) -> (u16, u16) {
         ([133, 175, 208], Dam) => (100, 133),
         ([194, 46, 39] | [156, 109, 91], Dam) => (117, 105),
         ([179, 64, 15] | [213, 186, 83], Dam) => (115, 121),
+        ([110, 163, 184] | [89, 92, 161], Sire) => (133, 137), // Fish UA 2:12, blue dragon.
+        ([146, 18, 7], Sire) => (165, 142), // Fish UA 2:32 and Zeke 1:15, red rose.
+        ([81, 88, 120], Dam) => (280, 155), // MS43, tall and narrow even when swept back.
+        ([152, 181, 107], Dam) => (165, 233), // Zeke 12:13, pale dorsal swept over the peduncle.
+        ([184, 190, 188], Dam) => (182, 158), // Austin female, entire free rim visible.
+        ([220, 97, 65], Sire) => (158, 184), // Short koi, Fish UA 2:56.
         (_, Sire) => super::zeke::sire_dorsal_proportions(copy),
         _ => (100, 100),
+    }
+}
+
+// Length and opening of the side-view display. The fin-fold renderer and its
+// measurements must recognise the same inherited copy, including in crosses.
+pub(in crate::lineage) fn open_fan(copy: [u8; 3]) -> Option<(u16, i16)> {
+    Some(match copy {
+        [218, 66, 40] => (76, 68),
+        [97, 153, 223] => (103, 55),
+        [160, 219, 202] => (84, 60),
+        [211, 225, 212] => (74, 58),
+        [157, 51, 29] => (110, 75), // Red dragon, Zeke 1:25 and Fish UA 2:12.
+        [129, 195, 212] | [62, 65, 139] => (101, 65), // Blue dragon, Zeke 1:30 and Fish UA 2:12.
+        [97, 6, 1] => (95, 78), // Half black red rose, Zeke 1:15 and Fish UA 2:32.
+        [89, 143, 232] => (85, 65), // Blue cobra, Zeke 5:23, left fish.
+        [227, 67, 48] => (117, 78), // Fish UA 2:56, short koi.
+        _ => return None,
+    })
+}
+
+// Reach along a curved, free pelvic ray, as a percentage of standard length.
+// Single-fish plates only establish the male expression. MS34 and MS45 also
+// show the female, with the paired rays exposed as the fish turns.
+pub(in crate::lineage) fn lower_ribbon(sex: Sex, ornaments: u32, copy: [u8; 3]) -> [u8; 2] {
+    use crate::lineage::{DUMBO, RIBBON};
+    // At 8:31 the Full Gold male also carries long white lower rays. His
+    // existing saved stocks record DUMBO, without the separate ribbon locus.
+    if sex == Sex::Sire && copy == [201, 211, 88] && ornaments & DUMBO != 0 {
+        return [76, 44];
+    }
+    if ornaments & RIBBON == 0 { return [0, 0]; }
+    // Arc length and downward reach, both relative to standard length.
+    match (copy, sex) {
+        ([56, 76, 128], Sex::Sire) => [63, 24], // MS34, panda dumbo.
+        ([56, 76, 128], Sex::Dam) => [42, 18],
+        ([57, 73, 99], Sex::Dam) => [67, 45], // MS43, dark blue.
+        ([98, 146, 192], Sex::Sire) => [83, 37], // Zeke 13:02.
+        ([98, 146, 192], Sex::Dam) => [83, 27], // MS45.
+        ([206, 206, 114], Sex::Sire) => [83, 58], // Whimzoo, mosaic plate 9.
+        ([234, 85, 39], Sex::Sire) => [79, 45], // InShot plate 19.
+        ([137, 110, 93], Sex::Sire) => [69, 51], // Zeke 12:58, Medusa.
+        _ => [0, 0],
     }
 }
 
@@ -92,16 +157,11 @@ pub(in crate::lineage) fn expressed(
     dorsals: Pair<Option<[u8; 3]>>,
     [length, angle, height, extent]: [u8; 4],
 ) -> [u8; 4] {
-    // The four open fans in Arowanafishfarm's side photographs spread almost
-    // to a semicircle. Only the males with an expressed fan use that opening.
+    // Restrict the measured opening to the males with an expressed fan.
     let tail = |copy: [u8; 3]| {
         if sex == Sex::Sire && form == TailForm::Fan {
-            match copy {
-                [218, 66, 40] => return (76, 68, 178),
-                [97, 153, 223] => return (103, 55, 178),
-                [160, 219, 202] => return (84, 60, 178),
-                [211, 225, 212] => return (74, 58, 178),
-                _ => {}
+            if let Some((length, opening)) = open_fan(copy) {
+                return (length, opening, 178);
             }
         }
         let (reach, opening) = caudal(copy, sex, grass);
@@ -134,6 +194,17 @@ mod tests {
             look.dorsal_height_pct,
             look.dorsal_length_pct,
         ]
+    }
+
+    #[test]
+    fn dumbo_red_mosaic_male_has_the_compact_fan_seen_in_both_live_stocks() {
+        let red = super::super::DUMBO_RED_MOSAIC_TAIL;
+        let measure = |sex, fins| {
+            expressed(sex, None, TailForm::Fan, fins, Pair::same(None), [72, 95, 33, 49])
+        };
+        assert_eq!(measure(Sex::Sire, Pair::same(red)), [46, 91, 33, 49]);
+        assert_eq!(measure(Sex::Sire, Pair(red, [0; 3])), [59, 93, 33, 49]);
+        assert_eq!(measure(Sex::Dam, Pair::same(red)), [72, 95, 33, 49]);
     }
 
     #[test]

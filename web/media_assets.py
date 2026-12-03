@@ -13,6 +13,15 @@ def aquarium_files(root: Path) -> dict[str, Path]:
     }
 
 
+def atlas_comparison_files(root: Path) -> dict[str, Path]:
+    directory = root / "docs" / "visual-review" / "atlas-103"
+    return {
+        f"visual-review/atlas-103/{path.relative_to(directory).as_posix()}": path
+        for path in sorted(directory.rglob("*"))
+        if path.is_file()
+    }
+
+
 def media_files(root: Path, *, include_clips: bool = True) -> list[str]:
     paths = clip_files(root) if include_clips else []
     readings = root / "media" / "readings"

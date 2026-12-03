@@ -47,8 +47,9 @@ pub(super) fn show(ui: &mut Ui, controls: &mut Ui, selected: &mut usize, report1
             });
             let strain = Strain::WorkshopPurpleDragon;
             video_reference::compare(ui, Reference::shot(SERIES, 311), |ui, height| {
-                ui.weak(pick("Приближение по молодому самцу", "Approximation based on the young male"));
-                video_strains::preview_fish(ui, strain, Sex::Sire, height);
+                ui.weak(pick("Молодой самец, около восьми недель", "Young male, about eight weeks old"));
+                let look = Genome::founder(strain, Sex::Sire).appearance(Sex::Sire);
+                video_strains::portrait_at_age(ui, Sex::Sire, look, height, BroodAge::at_week(8));
             });
             take_line(ui, strain)
         }
