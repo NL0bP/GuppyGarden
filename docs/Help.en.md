@@ -217,6 +217,8 @@ With two possible fathers, each forecast assumes the named candidate is the fath
 
 In the M/G/E/X formula, ? means a copy is unknown. Storozhev's table names 16 base colors with matching copies at all four loci. Many mixed combinations have no color name in the table. The separate X/Y controls show where the sex-linked factors can occur. For the Green Variegated lines, the game also allows a rare exchange of Var between the father's X and Y, about 1.9%.
 
+An asterisk after a letter marks a copy estimated from appearance. Offspring inherit the mark with that copy. The six Atlas founder stocks with estimates have links to the specimen and Storozhev's table beside the formula.
+
 <!-- tip:genotype -->
 ### How do I check what an allele changes?
 
@@ -236,6 +238,8 @@ Choose Blond son × wild-type female and cross the pair. The sons receive their 
 Open Selection and Find and compare fish. Filter by sex, blond, visible markings, tail shape, opening, strength, measurements or show class. All chosen markings must be present. The four M/G/E/X pairs are case-sensitive. Use ? as a wildcard when searching, for example MM ?? Ee xx.
 
 The blond menu differentiates a visible blond b/b, a hidden +/b carrier and a +/+ fish with no b allele. An ordinary visible base includes both +/+ and +/b.
+
+Enter ?? ?? ee ?? in **Offspring formula M/G/E/X** to rank candidates by the chance of producing ee in one fry. A ? matches either allele. For each candidate, the game uses the opposite-sex breeder from the current pair and shows that breeder's name. If the recorded alleles are insufficient for an exact probability, the chance is shown as unknown. The result also flags any estimated copies used in the calculation.
 
 Click Compare beside two fish to see traits and genotypes side by side. Replace a candidate or clear the comparison when needed. Choose for pair selects a candidate as the parent of the matching sex. The fish's original pedigree remains available on its card.
 
@@ -268,7 +272,7 @@ On Breeding, select 24 fry and cross the pair. Open Brood table on that brood an
 
 ### Sex-linked traits and other loci
 
-Use the trait menu for X-linked raspberry, Var, Y-linked maculatus and the M/G/E/X base loci. Sex-specific breakdowns are within daughters or sons. The game uses Khoo's mean paternal recombination estimate for the studied Var lines. A b/b base can mask the Y-linked dorsal spot even though the fish inherited the factor. Unknown base-color alleles limit the forecast. With two candidate fathers, forecasts are shown separately for each candidate. A brood with an unknown father has no two-parent table.
+Use the trait menu for X-linked raspberry, Var, Y-linked maculatus and the M/G/E/X base loci. Sex-specific breakdowns are within daughters or sons. The game uses Khoo's mean paternal recombination estimate for the studied Var lines. A b/b base can mask the Y-linked dorsal spot even though the fish inherited the factor. For base color, the table can show proportions for the selected loci when their copies are specified. The full base color can remain undetermined when other loci have unknown copies or segregate. The table flags calculations that use estimates from appearance. With two candidate fathers, forecasts are shown separately for each candidate. A brood with an unknown father has no two-parent table.
 
 <!-- help:standards -->
 ## Comparing show standards
@@ -397,9 +401,11 @@ In a card for one of your broods, open **Export roe (.roe)**, save your name or 
 
 Inspect a fish from one of your broods and choose **Export fish (.fsh)** beside **Side view**. The file carries the guppy's name and genome. If a received `.fsh` includes a snapshot, the nursery saves it and shows it when you inspect that fish.
 
-Both file types carry inherited tail length, dorsal shade, tail notches, and flank spots. New exports use `GGFSH 3` and `GGROE 3`. Existing version 1 and 2 files also open in the game.
+Both file types carry inherited tail length, dorsal shade, tail notches, and flank spots. New exports without estimated copies use `GGFSH 3` and `GGROE 3`. A fish file with an estimated M/G/E/X copy uses `GGFSH 5`. A brood file uses `GGROE 4` if at least one fry carries an estimated copy. Import preserves the asterisk on each marked copy. Version 1 and 2 files still open, and their recorded alleles remain unstarred.
 
 Under **Fish and roe exchange**, choose **Open file (.fsh, .roe)**, check the preview and select **Add to nursery**. On desktop you can also drop a file onto the window while the section is open. An individual guppy opens in inspection and remains available under **Received guppies**. Open a fry from **Received roe** to inspect it or select it for breeding. The parents and generations of received fry are unknown.
+
+If the game cannot save a `.roe` import, the preview stays open. Once saving is available again, choose **Add to nursery** in the same preview. Retrying this import adds the brood once.
 
 Original El-Fish files open for preview in the same section. `.FSH` shows the saved side view, and `.ROE` shows the author and fish details. Guppy Garden files can be added to the nursery.
 

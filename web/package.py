@@ -1,4 +1,4 @@
-"""Package the browser build as the next numbered Guppy Garden archive."""
+"""Package the browser build using the Guppy Garden release number."""
 
 from hashlib import sha256
 import os
@@ -12,8 +12,10 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 if __package__:
     from .media_assets import aquarium_files, atlas_comparison_files, media_files
+    from .release_version import release_number
 else:
     from media_assets import aquarium_files, atlas_comparison_files, media_files
+    from release_version import release_number
 
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -38,33 +40,11 @@ WEB_FILES = (
 LAUNCH_FILES = ("INSTALL.txt", "README.txt", "serve_local.py", "start-local.cmd")
 
 
-def next_build_number() -> int:
-    numbered_archives = []
-    pattern = re.compile(r"guppy-garden-build-(\d+)\.zip$")
-    for archive in WORKSPACE.glob("guppy-garden-build-*.zip"):
-        match = pattern.fullmatch(archive.name)
-        if match:
-            numbered_archives.append(int(match.group(1)))
-
-    return max(numbered_archives, default=0) + 1
-
-
 def main() -> None:
-    build_number = next_build_number()
+    build_number = release_number(PROJECT)
     destination = WORKSPACE / f"{ARCHIVE_PREFIX}{build_number}.zip"
-    assert not destination.exists(), f"Archive already exists: {destination}"
-    for name in ("README.txt", "INSTALL.txt"):
-        path = PUBLISHED_FOLDER / name
-        content = path.read_text(encoding="utf-8")
-        content, replacements = re.subn(
-            r"(?m)^Guppy Garden · Build \d+$",
-            f"Guppy Garden · Build {build_number}",
-            content,
-            count=1,
-        )
-        if replacements != 1:
-            raise SystemExit(f"Expected one build label in {path}")
-        path.write_text(content, encoding="utf-8")
+    if destination.exists():
+        raise SystemExit(f"Archive already exists: {destination}")
     subprocess.run(
         [sys.executable, PROJECT / "web" / "build.py"],
         cwd=PROJECT,
@@ -84,6 +64,18 @@ def main() -> None:
     wasm = (WEB_BUILD / "guppy-garden_bg.wasm").read_bytes()
     for label in ("Возраст выводка", "Brood age", "Откуда берётся оранжевый цвет?", "Before birth"):
         assert label.encode() in wasm, label
+
+    for name in ("README.txt", "INSTALL.txt"):
+        path = PUBLISHED_FOLDER / name
+        content = path.read_text(encoding="utf-8")
+        content, replacements = re.subn(
+            r"(?m)^Guppy Garden · Build \d+$",
+            f"Guppy Garden · Build {build_number}",
+            content,
+        )
+        if replacements != 1:
+            raise SystemExit(f"Expected one build label in {path}")
+        path.write_text(content, encoding="utf-8")
 
     # cmd.exe can misread parts of LF-only lines as standalone commands.
     launcher = PUBLISHED_FOLDER / "start-local.cmd"

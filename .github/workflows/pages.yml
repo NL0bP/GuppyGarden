@@ -37,8 +37,7 @@ jobs:
           echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
       - name: Build the Pages site
         run: |
-          build=$(awk '/^## Build [0-9]+$/ { print $3; exit }' CHANGELOG.en.md)
-          test -n "$build"
+          build=$(python3 -m web.release_version)
           GUPPY_GARDEN_BUILD="$build" python3 web/build.py --pages
       - uses: actions/upload-pages-artifact@v4
         with:
