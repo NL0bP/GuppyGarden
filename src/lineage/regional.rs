@@ -22,6 +22,9 @@ pub(super) const PLATINUM_DORSAL: [u8; 3] = [221, 236, 220];
 pub(super) const RED_MOSAIC_BODY: [u8; 3] = [94, 126, 146];
 pub(super) const RED_MOSAIC_TAIL: [u8; 3] = [253, 127, 32];
 pub(super) const RED_MOSAIC_DORSAL: [u8; 3] = [235, 124, 36];
+// The filmed MS2 dam carries pale islands on a crimson web, deeper than RedMosaic.
+pub(super) const DUMBO_RED_MOSAIC_TAIL: [u8; 3] = [180, 40, 50];
+pub(super) const DUMBO_RED_MOSAIC_DORSAL: [u8; 3] = [170, 42, 52];
 pub(super) const WHITE_MOSAIC_CAUDAL: [u8; 3] = [232, 231, 220];
 pub(super) const WHITE_MOSAIC_DORSAL: [u8; 3] = [218, 220, 211];
 
@@ -397,7 +400,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [29, 22, 23, 41],
         ),
         BerlinHalfBlackRed => model(
-            [BERLIN_BODY, [222, 42, 22], [176, 45, 34]],
+            [BERLIN_BODY, [205, 30, 24], [170, 32, 28]],
             Fan,
             HALF_BLACK,
             [63, 82],
@@ -425,7 +428,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 23, 21, 37],
         ),
         RedLace => model(
-            [[207, 170, 124], [234, 111, 35], [216, 111, 52]],
+            [[172, 174, 154], [160, 28, 32], [150, 30, 34]],
             Triangle,
             FINE_LACE,
             [68, 81],
@@ -453,7 +456,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [26, 23, 15, 29],
         ),
         FullRedAlbino => model(
-            [[252, 74, 23], [255, 59, 15], [255, 63, 20]],
+            [[230, 45, 28], [235, 35, 26], [235, 40, 28]],
             Fan,
             0,
             [65, 88],
@@ -467,7 +470,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 22, 29, 45],
         ),
         DumboRedMosaic => model(
-            [RED_MOSAIC_BODY, RED_MOSAIC_TAIL, RED_MOSAIC_DORSAL],
+            [RED_MOSAIC_BODY, DUMBO_RED_MOSAIC_TAIL, DUMBO_RED_MOSAIC_DORSAL],
             Fan,
             HALF_BLACK | MOSAIC | TIGER_BANDS | DUMBO,
             [72, 95],

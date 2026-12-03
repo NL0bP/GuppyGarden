@@ -1028,6 +1028,8 @@ impl Selection {
             let pale_spots = |tail, dorsal| self.fin == Pair::same(tail)
                 && self.fin_details.dorsal == Pair::same(Some(dorsal));
             if (ornaments & DUMBO != 0 && pale_spots(regional::RED_MOSAIC_TAIL, regional::RED_MOSAIC_DORSAL))
+                || (ornaments & DUMBO != 0
+                    && pale_spots(regional::DUMBO_RED_MOSAIC_TAIL, regional::DUMBO_RED_MOSAIC_DORSAL))
                 || pale_spots(regional::WHITE_MOSAIC_CAUDAL, regional::WHITE_MOSAIC_DORSAL) {
                 ornaments |= FIN_SPOTS;
             }

@@ -83,7 +83,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [27, 21, 16, 28],
         ),
         RedTailDumbo => model(
-            [[166, 177, 198], [235, 110, 54], [161, 153, 162]],
+            [[166, 177, 198], [190, 20, 22], [161, 153, 162]],
             Fan,
             DUMBO | METAL_HEAD,
             [59, 78],
@@ -258,7 +258,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 22, 28, 40],
         ),
         AlbinoRedKingCobra => model(
-            [[238, 211, 171], [249, 92, 24], [247, 122, 43]],
+            [[238, 211, 171], [185, 30, 25], [185, 45, 35]],
             Fan,
             COBRA,
             [62, 81],

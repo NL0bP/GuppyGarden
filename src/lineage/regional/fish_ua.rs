@@ -106,7 +106,7 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [27, 23, 16, 28],
         ),
         RedTailSnakeskin => model(
-            [[142, 146, 149], [189, 88, 55], [197, 92, 63]],
+            [[142, 146, 149], [165, 50, 32], [170, 55, 38]],
             Fan,
             COBRA,
             [69, 91],
