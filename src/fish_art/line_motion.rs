@@ -618,7 +618,8 @@ fn pectoral(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Se
     let girth = (bottom - top) * insertion_depth * shape.aspect * shape.body_scale * depth;
     let joint = fish.spatial_point(u, shape.body_y(anchor, v, depth), side * girth, spine);
     let dumbo = if shape.look.ornaments & DUMBO != 0 {
-        let extra = if sex == Sex::Sire { 1.05 } else { 0.66 };
+        // Filmed dumbo ears span about the body depth; keep them broad in both sexes.
+        let extra = if sex == Sex::Sire { 1.7 } else { 1.1 };
         1. + extra * shape.age.fins()
     } else {
         1.
