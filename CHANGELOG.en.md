@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 105
+
+- Restored the black rear flank and caudal peduncle of the Canadian Half Black White male and female. The black ends at the arc where the milky or translucent blue caudal rays begin. [Atlas comparison and swimming footage](docs/visual-review/atlas-105/index.html)
+
 ## Build 104
 
 - Rebuilt the curved caudal insertion and rounded the shoulders of broad fins. The Canadian Half Black White male and female have separate outlines measured from ZK-009 and DM-03.

@@ -408,6 +408,7 @@ struct FishPose<'a> {
     maternal_week: Option<f32>,
     rotation: Option<egui::emath::Rot2>,
     elevation: Option<(f32, f32)>,
+    depth_order: bool,
     reference_tail: Option<Vec2>,
 }
 
@@ -445,7 +446,7 @@ impl FishPose<'_> {
 
     fn vertex(&self, mesh: &mut Mesh, depths: &mut Vec<f32>, point: Vec3, uv: Pos2, color: Color32) {
         mesh.vertices.push(Vertex { pos: pos2(point.x, point.y), uv, color });
-        if self.elevation.is_some() {
+        if self.depth_order {
             depths.push(point.z);
         }
     }
@@ -754,7 +755,7 @@ fn pectoral(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Se
     };
     fins::pectoral(
         mesh,
-        fish.elevation.map(|_| depths),
+        fish.depth_order.then_some(depths),
         frame,
         fish.pose,
         side,
@@ -931,6 +932,7 @@ pub(super) fn paint(
         (clip.width() * 0.48, clip.height() * 0.46)
     };
     let turning = pose.yaw.sin().powi(2);
+    let swept_white = if look.fin_folds.swept_sail > 0 { look.line_pigments.white_dorsal } else { 0 };
     let (stroke, fold) = if elevation.is_some() {
         (0., 0.)
     } else if let Some(effort) = effort {
@@ -957,6 +959,7 @@ pub(super) fn paint(
         maternal_week,
         rotation: effort.filter(|_| reference_tail.is_none()).map(|_| egui::emath::Rot2::from_angle(pose.pitch * pose.yaw.cos())),
         elevation: elevation.map(f32::sin_cos),
+        depth_order: elevation.is_some() || (swept_white > 0 && swept_white < 255),
         reference_tail,
     };
     let mut mesh = Mesh::with_texture(texture.id());
@@ -974,17 +977,21 @@ pub(super) fn paint(
     let tail_first = pose.yaw.sin() >= 0.;
     let has_sail = shape.look.fin_folds.shaped_dorsal_copies() > 0;
     let sail_near = has_sail && near > 0.;
+    // At full expression this dorsal stays behind the trunk and on one
+    // face of the caudal. These three layers have a fixed broadside order.
+    // Crosses with partial clearance use their actual per-triangle depths.
+    let tucked = swept_white == 255 && !fish.depth_order;
     if has_sail && !sail_near {
         dorsal(&mut mesh, &mut depths, &fish, sex, &shape);
     }
-    if tail_first {
+    if tail_first || tucked {
         tail(&mut mesh, &mut depths, &fish, sex, &shape);
     }
-    if !has_sail {
+    if !has_sail || (tucked && sail_near) {
         dorsal(&mut mesh, &mut depths, &fish, sex, &shape);
     }
     body(&mut mesh, &mut depths, &fish, sex, &shape);
-    if sail_near {
+    if sail_near && !tucked {
         if !tail_first { tail(&mut mesh, &mut depths, &fish, sex, &shape); }
         dorsal(&mut mesh, &mut depths, &fish, sex, &shape);
     }
@@ -993,10 +1000,10 @@ pub(super) fn paint(
     }
     ribbon::paint(&mut mesh, &mut depths, &fish, sex, &shape, near);
     pectoral(&mut mesh, &mut depths, &fish, sex, &shape, near);
-    if !tail_first && !sail_near {
+    if !tail_first && !sail_near && !tucked {
         tail(&mut mesh, &mut depths, &fish, sex, &shape);
     }
-    if elevation.is_some() {
+    if fish.depth_order {
         debug_assert_eq!(mesh.vertices.len(), depths.len());
         // The same textured fins and flanks are drawn from far to near.
         let mut triangles: Vec<_> = mesh.triangles()

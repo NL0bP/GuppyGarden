@@ -1004,12 +1004,17 @@ impl Template {
                         let vermilion = mix([162, 46, 36], [241, 97, 68], t.tone);
                         rgb = mix(rgb, vermilion, mix_channel(0, t.upper_flank, red_back));
                     }
+                    let mut white_ink_coverage = 0;
                     if dye.marks & HALF_BLACK != 0 {
-                        rgb = mix(
-                            rgb,
-                            [11 + t.tone / 9, 15 + t.tone / 7, 22 + t.tone / 5],
-                            mix_channel(0, t.half, dye.half_black_strength),
-                        );
+                        let ordinary_ink = [11 + t.tone / 9, 15 + t.tone / 7, 22 + t.tone / 5];
+                        let ordinary = mix(rgb, ordinary_ink, mix_channel(0, t.half, dye.half_black_strength));
+                        if white_body != 0 {
+                            let (ink, coverage) = t.tissue.white_stock_half(female);
+                            white_ink_coverage = mix_channel(0, coverage, dye.half_black_strength);
+                            rgb = mix(ordinary, mix(rgb, ink, white_ink_coverage), white_body);
+                        } else {
+                            rgb = ordinary;
+                        }
                     }
                     if dye.marks & PEARL != 0 {
                         let shadow = if pale_pearl || finish == Finish::Golden {
@@ -1125,7 +1130,7 @@ impl Template {
                         alpha = mix_channel(0, alpha, t.tissue.local_opacity(sparse_body, protected));
                     }
                     if white_body != 0 && growth != 0 {
-                        let density = mix_channel(t.tissue.white_body(female).1, 255, t.eye);
+                        let density = mix_channel(t.tissue.white_body(female).1, 255, t.eye.max(white_ink_coverage));
                         alpha = mix_channel(alpha, mix_channel(0, t.body_alpha, density), mix_channel(0, white_body, growth));
                     }
                     if t.lower_fin > 0 && growth != 0 {

@@ -85,6 +85,26 @@ impl Tissue {
         }
     }
 
+    /// The black field reaches the curved insertion of the free caudal.
+    /// ZK-009 places its forward edge just past half the male trunk; in
+    /// DM-03 it slopes from 43% dorsally to 37% ventrally in the female.
+    pub(super) fn white_stock_half(self, female: bool) -> ([u8; 3], u8) {
+        let [along, depth] = self.uv;
+        let edge = if female {
+            109 - depth / 16
+        } else {
+            131 + depth / 30
+        };
+        let coverage = byte(1. - smooth(f32::from(edge) - 8., f32::from(edge) + 8., f32::from(along)));
+        let highlight = 255 - depth.abs_diff(60).saturating_mul(2);
+        let ink = if female {
+            mix([12, 16, 36], [45, 54, 100], highlight)
+        } else {
+            mix([7, 8, 8], [23, 24, 27], highlight)
+        };
+        (ink, coverage)
+    }
+
     pub(super) fn red_flank(self) -> u8 {
         self.flank
     }

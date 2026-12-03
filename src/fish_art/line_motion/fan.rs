@@ -182,6 +182,7 @@ pub(super) fn dorsal(
     let root = tail_root(sex);
     let pigment = pigment_tile(shape, true);
     let facing = fish.pose.yaw.cos();
+    let white_dorsal = f32::from(shape.look.line_pigments.white_dorsal) / 255. * swept * shape.age.fins();
     for (i, uv_ray) in source_rays().iter().enumerate() {
         let q = i as f32 / (SAIL_RAYS - 1) as f32;
         let pleat = Pleat::new(q, fish.pose.fin_phase, true, facing);
@@ -219,7 +220,10 @@ pub(super) fn dorsal(
                 0.
             };
             let folds_z = body * ((0.031 + 0.019 * drape) * relief + 0.14 * sway * t);
-            let z = dose * (hanging * (contact + curl) + folds_z);
+            // In ZK-009 the rays lie along the back of the black peduncle
+            // before spreading onto the near face of the free caudal web.
+            let on_stem = smooth(-0.13, -0.035, (u - shape.base) / body);
+            let z = dose * (hanging * (contact + curl) + folds_z) * (1. - white_dorsal * on_stem);
             let uv = uv_ray.start + (uv_ray.end - uv_ray.start) * t;
             let atlas_uv = pigment.map_or_else(
                 || pos2(uv.x / ATLAS_WIDTH, (1. + uv.y) / ATLAS_HEIGHT),
@@ -257,6 +261,10 @@ mod tests {
 
     fn isolated_dorsal(strain: Strain, sex: Sex, phase: f32) -> (Caudal, Mesh, Vec<f32>) {
         let look = Genome::founder(strain, sex).appearance(sex);
+        posed_dorsal(look, sex, phase)
+    }
+
+    fn posed_dorsal(look: Appearance, sex: Sex, phase: f32) -> (Caudal, Mesh, Vec<f32>) {
         let photo = skin::reference(sex, false);
         let shape = Caudal::new(sex, look, photo.height() as f32 / photo.width() as f32);
         let mut pose = Pose::portrait(Pos2::ZERO, 1., 1., 0.);
@@ -276,12 +284,32 @@ mod tests {
             maternal_week: None,
             rotation: None,
             elevation: Some((0., 1.)),
+            depth_order: true,
             reference_tail: None,
         };
         let mut mesh = Mesh::default();
         let mut z = Vec::new();
         super::super::dorsal(&mut mesh, &mut z, &fish, sex, &shape);
         (shape, mesh, z)
+    }
+
+    #[test]
+    fn peduncle_clearance_follows_canadian_dosage_without_changing_the_broadside_outline() {
+        let male = Genome::founder(Strain::HalfBlackWhite, Sex::Sire).appearance(Sex::Sire);
+        let layers = [0, 128, 255].map(|copies| {
+            let mut look = male;
+            look.line_pigments.white_dorsal = copies;
+            posed_dorsal(look, Sex::Sire, 1.4)
+        });
+        let mut cleared = 0;
+        for (i, vertex) in layers[0].1.vertices.iter().enumerate() {
+            assert_eq!(vertex.pos, layers[1].1.vertices[i].pos);
+            assert_eq!(vertex.pos, layers[2].1.vertices[i].pos);
+            let [untucked, half, full] = layers.each_ref().map(|layer| layer.2[i]);
+            assert!((half - egui::lerp(untucked..=full, 128./255.)).abs() < 1e-5);
+            if untucked - full > 0.015 { cleared += 1; }
+        }
+        assert!(cleared > SAIL_RAYS);
     }
 
     #[test]

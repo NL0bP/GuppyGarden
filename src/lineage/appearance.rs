@@ -1034,7 +1034,7 @@ impl Selection {
         let female = (sex == Sex::Dam).then(|| &*dam_palette::SWATCHES);
         let body_copy = |copy: Option<[u8; 3]>| {
             if copy == Some(atlas::WHITE_BODY) {
-                return (atlas::white_pigment(sex), 0);
+                return (atlas::white_pigment(sex), 255);
             }
             if sex == Sex::Sire {
                 let half = match copy {

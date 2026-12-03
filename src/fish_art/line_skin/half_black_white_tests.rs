@@ -10,13 +10,29 @@ fn half_black_white_sire_and_dam_show_their_material_on_body_and_both_fin_webs()
         let img = skin.color(pigments(sex, fish, false, BroodAge::ADULT));
         let mut totals = [(0, 0); 3];
         let mut eye = 0;
+        let mut posterior = (0, 0);
         let mut ray_opacity = [(0u32, 0u32); 2];
         for (i, t) in skin.samples.iter().enumerate() {
             let (x, y) = (i % skin.width, i / skin.width);
+            let u = (x as f32 + 0.5) / skin.width as f32;
+            let v = (y as f32 + 0.5) / skin.height as f32;
+            let body_u = (u - tail_root(sex)) / (1. - tail_root(sex));
+            let (top, bottom) = body_section(sex, u);
+            let across = (v - top) / (bottom - top).max(0.01);
+            if (0.03..0.30).contains(&body_u)
+                && (0.15..0.85).contains(&across)
+                && t.body_alpha >= 235
+                && t.lower_fin == 0
+            {
+                let [r, g, b, a] = img[(x, y)].to_srgba_unmultiplied();
+                let cool = sex == Sex::Sire || b.saturating_sub(r) >= 12;
+                posterior.0 += u32::from(r.max(g) <= 57 && b <= 103 && a > 202 && cool);
+                posterior.1 += 1;
+            }
             for (part, yes, pos) in [
                 (
                     0,
-                    t.body_alpha >= 235 && t.eye < 2 && t.lower_fin == 0,
+                    t.body_alpha >= 235 && t.eye < 2 && t.lower_fin == 0 && body_u > 0.68,
                     (x, y),
                 ),
                 (
@@ -60,6 +76,10 @@ fn half_black_white_sire_and_dam_show_their_material_on_body_and_both_fin_webs()
                 "{ray_opacity:?}"
             );
         }
+        assert!(
+            posterior.1 > 100 && posterior.0 * 100 >= posterior.1 * 96,
+            "{sex:?} posterior {posterior:?}"
+        );
         assert!(eye > 2, "{sex:?} eye");
         for (part, (good, all)) in totals.into_iter().enumerate() {
             assert!(
@@ -83,7 +103,9 @@ fn half_black_white_single_copy_keeps_outcross_darkening_and_fry_matures() {
         let mut sum = 0u32;
         let mut n = 0;
         for (i, t) in skin.samples.iter().enumerate() {
-            if t.half < 180 || t.eye > 5 || t.body_alpha < 230 || t.lower_fin > 0 {
+            let u = (i % skin.width) as f32 / skin.width as f32;
+            let along = (u - tail_root(sex)) / (1. - tail_root(sex));
+            if along < 0.68 || t.eye > 5 || t.body_alpha < 230 || t.lower_fin > 0 {
                 continue;
             }
             sum += u32::from(image[(i % skin.width, i / skin.width)].to_srgba_unmultiplied()[1]);
@@ -189,4 +211,42 @@ fn half_black_white_material_segregates_by_region_and_is_absent_in_other_founder
         encountered.insert((paint.white_body, paint.white_caudal));
     }
     assert_eq!(encountered, [(0, 0), (0, 128), (128, 0), (128, 128)].into());
+}
+
+#[test]
+fn half_black_white_posterior_depends_on_the_inherited_marking_in_a_backcross() {
+    let white = Genome::founder(Strain::HalfBlackWhite, Sex::Dam);
+    let blue = Genome::founder(Strain::BluePlatinum, Sex::Sire);
+    let mut rng = StdRng::seed_from_u64(105);
+    let daughter = Genome::offspring(white, blue, Sex::Dam, &mut rng);
+    let skin = template(Sex::Sire, false);
+    let mut samples = [None; 2];
+    for _ in 0..96 {
+        let son = Genome::offspring(daughter, blue, Sex::Sire, &mut rng);
+        let look = son.appearance(Sex::Sire);
+        let marked = usize::from(look.ornaments & HALF_BLACK != 0);
+        if look.line_pigments.white_body != 128 || samples[marked].is_some() {
+            continue;
+        }
+        assert!(son.possible_child(daughter, blue, Sex::Sire));
+        let loaded: Genome = serde_json::from_str(&serde_json::to_string(&son).unwrap()).unwrap();
+        assert_eq!(loaded.appearance(Sex::Sire), look);
+        let image = skin.color(pigments(Sex::Sire, look, false, BroodAge::ADULT));
+        let mut sum = 0u32;
+        let mut count = 0;
+        for (i, t) in skin.samples.iter().enumerate() {
+            if t.half < 235 || t.body_alpha < 245 || t.lower_fin != 0 {
+                continue;
+            }
+            sum += u32::from(image[(i % skin.width, i / skin.width)].to_srgba_unmultiplied()[1]);
+            count += 1;
+        }
+        assert!(count > 200);
+        samples[marked] = Some(sum / count);
+        if samples.iter().all(Option::is_some) {
+            break;
+        }
+    }
+    let [plain, marked] = samples.map(|mean| mean.expect("both backcross classes"));
+    assert!(marked < 55 && plain > marked + 65, "{marked} vs {plain}");
 }
