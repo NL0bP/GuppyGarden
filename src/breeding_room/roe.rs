@@ -1,7 +1,7 @@
 use super::{Birth, BreedingRoom, FishId, MAX_LITTER, Specimen};
 use crate::{lineage::Genome, localization::pick};
 use serde::{Deserialize, Serialize};
-use std::ops::Range;
+use std::{io, ops::Range};
 
 const ESTIMATED_BACKGROUND_VERSION: u8 = 4;
 const HEADERS: &[(u8, &[u8])] = &[
@@ -240,20 +240,42 @@ impl BreedingRoom {
     }
 
     pub fn import_roe(&mut self, file: RoeExchange) -> Result<Range<FishId>, RoeError> {
+        self.append_roe(&file)
+    }
+
+    pub fn import_roe_and_save(
+        &mut self,
+        file: &RoeExchange,
+        save: impl FnOnce(&Self) -> io::Result<()>,
+    ) -> io::Result<Range<FishId>> {
+        let stock_len = self.stock.len();
+        let imports_len = self.roe_imports.len();
+        let ids = self
+            .append_roe(file)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.message()))?;
+        if let Err(error) = save(self) {
+            self.stock.truncate(stock_len);
+            self.roe_imports.truncate(imports_len);
+            return Err(error);
+        }
+        Ok(ids)
+    }
+
+    fn append_roe(&mut self, file: &RoeExchange) -> Result<Range<FishId>, RoeError> {
         file.validate()?;
         if self.stock.len() >= FishId::MAX as usize - file.count() {
             return Err(RoeError::NoIds);
         }
         let source = RoeSource {
-            owner: file.owner,
-            family: file.family,
+            owner: file.owner.clone(),
+            family: file.family.clone(),
             first: self.stock.len() as FishId + 1,
             count: file.fry.len() as u8,
         };
         let ids = source.ids();
         let index = self.roe_imports.len();
         self.stock
-            .extend(file.fry.into_iter().map(|genome| Specimen {
+            .extend(file.fry.iter().copied().map(|genome| Specimen {
                 sex: genome.sex(),
                 genome,
                 birth: Birth::Exchange(index),

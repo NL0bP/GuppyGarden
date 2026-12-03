@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 107
+
+- If saving a `.roe` import fails, the nursery rolls back the import and keeps the preview open. Once saving is available again, confirming the same preview adds the brood once.
+
 ## Build 106
 
 - The `M/G/E/X` background genes affect the intensity of coat colour on the body and fins as guppies mature. [The same coat on two backgrounds](docs/guppy-coat-example.webp)

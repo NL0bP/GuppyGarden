@@ -197,6 +197,50 @@ fn fish_files_revert_a_native_import_when_the_nursery_cannot_be_saved() {
 }
 
 #[test]
+fn roe_import_can_be_retried_after_a_save_failure() {
+    let directory = tempfile::tempdir().unwrap();
+    let slot = directory.path().join("lines.json");
+    let mut session = LineSession::load(Some(slot.clone()), true);
+    std::fs::create_dir(&slot).unwrap();
+    let mut source = BreedingRoom::default();
+    source.set_nursery_owner("Marina").unwrap();
+    let brood = source
+        .cross_with_count(2, &mut StdRng::seed_from_u64(42))
+        .unwrap();
+    let bytes = source.export_roe(brood, false).unwrap().encode().unwrap();
+    let original_stock = session.book.stock.len();
+
+    with_language(Language::English, || {
+        session.preview_roe(&bytes);
+        session.confirm_roe();
+        assert_eq!(
+            session.book.stock.len(),
+            original_stock,
+            "a failed save must roll back the imported fry"
+        );
+        assert!(session.book.roe_imports().is_empty());
+        assert!(session.feedback.contains("Load or save error"));
+        let text = labels(|ui| session.roe_controls(ui));
+        assert!(text.iter().any(|label| label.contains("Marina")));
+        assert!(text.iter().any(|label| label == "Add to nursery"));
+
+        std::fs::remove_dir(&slot).unwrap();
+        session.confirm_roe();
+        assert!(session.feedback.contains("Fry added: 2"));
+        session.confirm_roe();
+
+        let (reopened, _) = storage::load_lines(&slot).unwrap();
+        assert_eq!(session.book.stock.len(), original_stock + 2);
+        assert_eq!(reopened.stock.len(), original_stock + 2);
+        assert_eq!(reopened.roe_imports().len(), 1);
+        let received = &reopened.roe_imports()[0];
+        let first = original_stock as FishId + 1;
+        assert_eq!(received.ids(), first..first + 2);
+        assert_eq!(received.owner(), "Marina");
+    });
+}
+
+#[test]
 #[ignore = "requires original El-Fish files next to Guppy Garden"]
 fn fish_files_open_real_legacy_and_native_files_through_the_same_control() {
     let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ElFish/FISH");

@@ -194,15 +194,14 @@ impl LineSession {
     }
 
     pub(super) fn confirm_roe(&mut self) {
+        let slot = self.file.as_ref();
+        let screensaver = self.screensaver;
+        let save = |book: &BreedingRoom| match slot {
+            Some(slot) => crate::storage::save_lines(slot, book, screensaver),
+            None => Ok(()),
+        };
         if let Some(FishFile::Fsh(file)) = &self.roe.preview {
-            let slot = self.file.as_ref();
-            let screensaver = self.screensaver;
-            match self.book.import_fsh_and_save(file, |book| {
-                if let Some(slot) = slot {
-                    crate::storage::save_lines(slot, book, screensaver)?;
-                }
-                Ok(())
-            }) {
+            match self.book.import_fsh_and_save(file, save) {
                 Ok(id) => {
                     self.clear_file_preview();
                     self.focus = Some(id);
@@ -216,22 +215,22 @@ impl LineSession {
             }
             return;
         }
-        if !matches!(self.roe.preview, Some(FishFile::Roe(_))) {
-            return;
-        }
-        let Some(FishFile::Roe(file)) = self.roe.preview.take() else {
+        let Some(FishFile::Roe(file)) = &self.roe.preview else {
             return;
         };
-        match self.book.import_roe(file) {
+        match self.book.import_roe_and_save(file, save) {
             Ok(ids) => {
+                self.clear_file_preview();
+                if self.file.is_some() {
+                    self.notice.clear();
+                }
                 self.feedback = guppy_garden::localized_format!(
                     "Добавлено мальков: {}.",
                     "Fry added: {}.",
                     ids.len()
                 );
-                self.store();
             }
-            Err(error) => self.feedback = error.message().into(),
+            Err(error) => self.roe_file_error(error),
         }
     }
 
