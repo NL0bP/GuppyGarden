@@ -130,6 +130,50 @@ fn two_comparison_slots_survive_filtering_and_allow_an_explicit_replacement() {
 }
 
 #[test]
+fn comparison_shows_the_tail_colours_expressed_by_each_background() {
+    use guppy_garden::{
+        lineage::GenotypeSpec,
+        localization::{Language, with_language},
+    };
+
+    let mut room = BreedingRoom::default();
+    let mut model = GenotypeSpec::from_strain(Strain::Marlboro, Sex::Sire);
+    model.background = [[Some(false); 2]; 4];
+    let red = room.create_founder("Red tail", model.build().unwrap()).unwrap();
+    model.background = [
+        [Some(true); 2],
+        [Some(true); 2],
+        [Some(false); 2],
+        [Some(true); 2],
+    ];
+    let pink = room.create_founder("Pink tail", model.build().unwrap()).unwrap();
+
+    let mut table = SelectionTable::default();
+    table.compare(red);
+    table.compare(pink);
+    with_language(Language::Russian, || {
+        let frame = egui::Context::default().run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                table.comparison(ui, &room, 0.);
+            });
+        });
+        for expected in ["Хвост · красный", "Хвост · розовый"] {
+            assert!(frame.shapes.iter().any(|item| matches!(
+                &item.shape, egui::Shape::Text(text) if text.galley.text() == expected
+            )), "{expected}");
+        }
+        for id in [red, pink] {
+            let look = room.fish(id).unwrap().look();
+            let [r, g, b] = look.cover_pigments.shade(look.fin);
+            let expected = egui::Color32::from_rgb(r, g, b);
+            assert!(frame.shapes.iter().any(|item| matches!(
+                &item.shape, egui::Shape::Rect(rect) if rect.fill == expected
+            )), "{expected:?}");
+        }
+    });
+}
+
+#[test]
 fn adult_body_and_dorsal_ranges_include_the_endpoints_and_combine_with_other_filters() {
     let room = BreedingRoom::default();
     let fish = room.fish(room.family().pair[0]).unwrap();

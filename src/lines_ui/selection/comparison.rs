@@ -78,6 +78,36 @@ impl SelectionTable {
             tr("Видимые признаки"),
             subjects,
             |ui, _, _, look| {
+                for (caption, [r, g, b]) in [
+                    (
+                        guppy_garden::localized_format!(
+                            "Корпус · {}",
+                            "Body · {}",
+                            look.body_colour_label()
+                        ),
+                        look.visible_body_colour(),
+                    ),
+                    (
+                        guppy_garden::localized_format!(
+                            "Хвост · {}",
+                            "Tail · {}",
+                            look.tail_colour_label()
+                        ),
+                        look.visible_tail_colour(),
+                    ),
+                ] {
+                    ui.horizontal_wrapped(|ui| {
+                        let (rect, _) = ui.allocate_exact_size(vec2(16., 11.), egui::Sense::hover());
+                        let painter = ui.painter();
+                        painter.rect_filled(
+                            rect.expand(1.),
+                            3.,
+                            ui.visuals().widgets.noninteractive.bg_stroke.color,
+                        );
+                        painter.rect_filled(rect, 2., egui::Color32::from_rgb(r, g, b));
+                        ui.label(caption);
+                    });
+                }
                 let marks: Vec<_> = MARKS
                     .iter()
                     .filter(|(bit, _)| look.ornaments & bit != 0)

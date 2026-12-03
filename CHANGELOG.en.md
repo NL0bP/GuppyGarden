@@ -5,6 +5,7 @@
 ## Build 107
 
 - If saving a `.roe` import fails, the nursery rolls back the import and keeps the preview open. Once saving is available again, confirming the same preview adds the brood once.
+- Fish descriptions reflect how the background affects the expressed coat. The comparison view shows body and tail colour swatches alongside their names.
 
 ## Build 106
 

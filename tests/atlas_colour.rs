@@ -1,8 +1,80 @@
 use guppy_garden::{
     Sex::{Dam, Sire},
     lineage::{Genome, Strain},
+    localization::{Language, with_language},
 };
 use rand::{SeedableRng, rngs::StdRng};
+
+#[test]
+fn marlboro_colour_description_follows_pigment_coverage() {
+    let mut fish = Genome::founder(Strain::Marlboro, Sire).genotype();
+    fish.background = [[Some(false); 2]; 4];
+    let saturated = fish.build().unwrap().appearance(Sire);
+    fish.background = [
+        [Some(true); 2],
+        [Some(true); 2],
+        [Some(false); 2],
+        [Some(true); 2],
+    ];
+    let faded = fish.build().unwrap().appearance(Sire);
+
+    assert_eq!(saturated.body, faded.body);
+    assert_eq!(saturated.fin, faded.fin);
+    assert_eq!(saturated.tail_colour_label(), "красный");
+    assert_eq!(faded.tail_colour_label(), "розовый");
+    assert!(saturated
+        .description()
+        .contains("серебристый корпус, красный хвост"));
+    assert!(faded
+        .description()
+        .contains("жемчужно-белый корпус, розовый хвост"));
+    with_language(Language::English, || {
+        assert_eq!(faded.tail_colour_label(), "pink");
+    });
+}
+
+#[test]
+fn colour_description_applies_pigment_coverage_to_accents_and_the_dorsal_fin() {
+    let mut fish = Genome::founder(Strain::Marlboro, Sire).genotype();
+    fish.background = [
+        [Some(true); 2],
+        [Some(true); 2],
+        [Some(false); 2],
+        [Some(true); 2],
+    ];
+    let mut look = fish.build().unwrap().appearance(Sire);
+    look.body_accent = Some(look.fin);
+    look.fin_accent = Some(look.fin);
+    look.dorsal = Some(look.fin);
+
+    let description = look.description();
+    assert!(description.contains("Дополнительный цвет хвоста — розовый"));
+    assert!(description.contains("Отлив на боку — розовый"));
+    assert!(description.contains("Спинной плавник — розовый"));
+    assert_eq!(look.dorsal_pigment(), Some(look.fin));
+}
+
+#[test]
+fn neutral_background_and_blue_grass_keep_their_colour_labels() {
+    let grey = Genome::founder(Strain::BackgroundGrey, Sire).appearance(Sire);
+    assert_eq!(grey.body_colour_label(), "серый");
+
+    let grass = Genome::founder(Strain::BlueGrass, Sire).appearance(Sire);
+    assert_eq!(grass.tail_colour_label(), "серебристо-голубой");
+    assert!(grass.description().contains("серебристо-голубой хвост"));
+}
+
+#[test]
+fn grass_fin_labels_follow_an_active_pigment_profile() {
+    let founder = Genome::founder(Strain::RedGrass, Sire);
+    assert_eq!(founder.appearance(Sire).tail_colour_label(), "медно-красный");
+
+    let mut fish = founder.genotype();
+    fish.background = [[Some(true); 2]; 4];
+    let faded = fish.build().unwrap().appearance(Sire);
+    assert_eq!(faded.tail_colour_label(), "жемчужно-белый");
+    assert!(faded.description().contains("Спинной плавник — жемчужно-белый"));
+}
 
 #[test]
 fn photographed_males_keep_distinct_flank_and_fin_colours_in_the_archive_cross() {

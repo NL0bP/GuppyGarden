@@ -253,11 +253,29 @@ impl Appearance {
         labels
     }
 
-    pub fn body_colour_label(self) -> &'static str { colour_word(self.body) }
+    /// Representative swatch for the adult body.
+    pub fn visible_body_colour(self) -> [u8; 3] {
+        self.cover_pigments.shade(self.body)
+    }
+
+    /// Representative swatch for the adult tail.
+    pub fn visible_tail_colour(self) -> [u8; 3] {
+        self.cover_pigments.shade(self.fin)
+    }
+
+    pub fn body_colour_label(self) -> &'static str {
+        colour_word(self.visible_body_colour())
+    }
+
+    fn grass_fin_label(self) -> Option<&'static str> {
+        self.grass
+            .filter(|_| self.ornaments & ALBINO == 0 && self.cover_pigments == CoverPigments::default())
+            .map(GrassColour::fin_label)
+    }
 
     pub fn tail_colour_label(self) -> &'static str {
-        self.grass.filter(|_| self.ornaments & ALBINO == 0)
-            .map_or_else(|| colour_word(self.fin), GrassColour::fin_label)
+        self.grass_fin_label()
+            .unwrap_or_else(|| colour_word(self.visible_tail_colour()))
     }
 
     pub fn description(self) -> String {
@@ -303,7 +321,6 @@ impl Appearance {
             1 => tr("выпуклая"),
             _ => tr("прямая"),
         };
-        let grass = self.grass.filter(|_| self.ornaments & ALBINO == 0);
         let mut description = guppy_garden::localized_format!(
             "{} корпус, {} хвост. {} · {}% длины корпуса · {}° · {} кромка · прочность {}/100",
             "{} body, {} tail. {} · {}% of body length · {}° · {} edge · strength {}/100",
@@ -322,28 +339,28 @@ impl Appearance {
         if self.silverado_red {
             description.push_str(crate::localization::pick(". Серебристый отлив Сильверадо", ". Silverado sheen"));
         }
+        let visible_colour_word = |rgb| colour_word(self.cover_pigments.shade(rgb));
         if let Some(accent) = self.fin_accent {
             description.push_str(tr(". Дополнительный цвет хвоста — "));
-            description.push_str(colour_word(accent));
+            description.push_str(visible_colour_word(accent));
         }
         if let Some(accent) = self.body_accent {
             description.push_str(tr(". Отлив на боку — "));
-            description.push_str(colour_word(accent));
+            description.push_str(visible_colour_word(accent));
         }
         if let Some(dorsal) = self.dorsal_pigment() {
             description.push_str(tr(". Спинной плавник — "));
-            description.push_str(if self.dorsal_tint == 0 {
-                grass.map_or_else(|| colour_word(dorsal), GrassColour::fin_label)
-            } else {
-                colour_word(dorsal)
-            });
+            let label = self.grass_fin_label()
+                .filter(|_| self.dorsal_tint == 0)
+                .unwrap_or_else(|| visible_colour_word(dorsal));
+            description.push_str(label);
         }
         description
     }
 }
 
 fn colour_word(rgb: [u8; 3]) -> &'static str {
-    const SWATCHES: [([u8; 3], &str); 18] = [
+    const SWATCHES: [([u8; 3], &str); 19] = [
         ([29, 32, 41], "чёрный"),
         ([72, 76, 81], "графитовый"),
         ([116, 132, 125], "серый"),
@@ -353,6 +370,7 @@ fn colour_word(rgb: [u8; 3]) -> &'static str {
         ([194, 198, 104], "лимонный"),
         ([199, 154, 72], "золотистый"),
         ([208, 139, 108], "коралловый"),
+        ([238, 174, 172], "розовый"),
         ([191, 83, 66], "красный"),
         ([239, 119, 43], "оранжевый"),
         ([136, 151, 84], "оливковый"),
