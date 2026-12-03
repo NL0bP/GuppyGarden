@@ -2,6 +2,11 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 102
+
+- Calibrated line appearance against the photo/video samples: deeper scarlet caudals and dorsals on red lines, silver-olive RedLace flank, crimson DumboRedMosaic with the dam's pale spots kept, radial leopard streaks instead of round dots, dark web with light lace on black lace, red body on red albinos, larger dumbo pectoral ears.
+- Reproducible catalogue visual audit: an export test rendering every line's portraits (`GUPPY_VISUAL_AUDIT_DIR`), the contact-sheet script `docs/visual-review/audit-sheets.py`, and the audit report.
+
 ## Build 101
 
 - Remove marked fry from a brood in the Journal. Birth records, the original Punnett counts, and fish kept for breeding are retained.
