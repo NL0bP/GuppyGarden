@@ -10,6 +10,7 @@ use guppy_garden::{
     },
 };
 use std::sync::Arc;
+mod audit;
 mod growth;
 mod translucency;
 mod variation;
