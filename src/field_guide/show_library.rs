@@ -130,6 +130,15 @@ pub(super) fn title() -> &'static str {
     pick("Журналы и выставки", "Magazines and shows")
 }
 
+pub(super) fn aquarium_models(page: &GuidePage) -> (String, Option<Strain>, Option<TailForm>) {
+    let (list, index) = if page.show_reports {
+        (SHOWS, page.readings[1])
+    } else {
+        (MAGAZINES, page.readings[0])
+    };
+    (read(list[index].title).to_owned(), list[index].stock, list[index].form)
+}
+
 pub(super) fn show(ui: &mut egui::Ui, controls: &mut egui::Ui, page: &mut GuidePage) -> Option<super::BreederChoice> {
     controls.vertical(|ui| {
         ui.selectable_value(&mut page.show_reports, false, pick("Журналы", "Magazines"));

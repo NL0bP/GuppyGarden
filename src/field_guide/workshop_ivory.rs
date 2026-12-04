@@ -4,7 +4,7 @@ use super::{
 use crate::egui::Ui;
 use guppy_garden::{
     Sex,
-    lineage::{Genome, Strain},
+    lineage::{Appearance, Genome, Strain},
     localization::pick,
 };
 use rand::{SeedableRng, rngs::SmallRng};
@@ -21,14 +21,7 @@ pub(super) fn show(ui: &mut Ui) -> Option<super::BreederChoice> {
     cross_notes(ui);
     video_reference::compare(ui, Reference::shot(SOURCE, 546), |ui, height| {
         ui.strong(pick("Пример самца F1", "Example F1 male"));
-        let mut rng = SmallRng::seed_from_u64(546);
-        let son = Genome::offspring(
-            Genome::founder(DAM, Sex::Dam),
-            Genome::founder(SIRE, Sex::Sire),
-            Sex::Sire,
-            &mut rng,
-        );
-        video_strains::portrait(ui, Sex::Sire, son.appearance(Sex::Sire), height);
+        video_strains::portrait(ui, Sex::Sire, aquarium_example(), height);
     });
     ui.separator();
     ui.strong(pick("Исходная пара", "Starting pair"));
@@ -41,6 +34,17 @@ pub(super) fn show(ui: &mut Ui) -> Option<super::BreederChoice> {
         }
     });
     offer
+}
+
+pub(super) fn aquarium_example() -> Appearance {
+    let mut rng = SmallRng::seed_from_u64(546);
+    Genome::offspring(
+        Genome::founder(DAM, Sex::Dam),
+        Genome::founder(SIRE, Sex::Sire),
+        Sex::Sire,
+        &mut rng,
+    )
+    .appearance(Sex::Sire)
 }
 
 pub(crate) fn cross_notes(ui: &mut Ui) {

@@ -38,6 +38,15 @@ pub(super) struct Page {
 }
 
 impl Page {
+    pub(super) fn aquarium_stock(&self) -> Option<Strain> {
+        let fish = &FISH[self.selected];
+        match (fish.code, self.alternate) {
+            (13, true) => Some(Strain::YellowPlatinumAlbino),
+            (47, true) => Some(Strain::ShortHalfBlackBlueRibbon),
+            _ => fish.stock,
+        }
+    }
+
     pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<super::BreederChoice> {
         let selected = &mut self.selected;
         let previous = *selected;

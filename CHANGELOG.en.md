@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 110
+
+- Atlas pages now show a live aquarium linked to the selected strain or reference. Articles and pedigrees show their associated models with the recorded sex and age. When the selection changes, the school fades out and back in; click the water to feed brine shrimp. Moscow Collection and Aqua Paradise keep their own aquariums.
+
 ## Build 109
 
 - The prepared background fades to black before changing scenes in both fullscreen aquariums. The transition works for manual selection and the timed cycle.

@@ -21,9 +21,7 @@ pub(super) fn show(ui: &mut Ui, study: Study) -> Option<super::BreederChoice> {
         &[(TIGER, Sex::Dam), (SADDLEBACK, Sex::Sire)]
     } else {
         video_reference::compare(ui, Reference::shot(SOURCE, 1332), |ui, height| {
-            static EXAMPLES: LazyLock<(Option<Appearance>, Option<Appearance>)> =
-                LazyLock::new(c10_examples);
-            let (blue, patterned) = *EXAMPLES;
+            let (blue, patterned) = c10_examples();
             for (look, title) in [
                 (blue, pick("Самец с синим отливом", "Male with a blue sheen")),
                 (patterned, pick("Самец с рисунком", "Patterned male")),
@@ -49,7 +47,13 @@ pub(super) fn show(ui: &mut Ui, study: Study) -> Option<super::BreederChoice> {
     offer
 }
 
-fn c10_examples() -> (Option<Appearance>, Option<Appearance>) {
+pub(super) fn c10_examples() -> (Option<Appearance>, Option<Appearance>) {
+    static EXAMPLES: LazyLock<(Option<Appearance>, Option<Appearance>)> =
+        LazyLock::new(calculate_c10_examples);
+    *EXAMPLES
+}
+
+fn calculate_c10_examples() -> (Option<Appearance>, Option<Appearance>) {
     let mut rng = SmallRng::seed_from_u64(1332);
     let c7 = Genome::offspring(
         Genome::founder(TIGER, Sex::Dam),

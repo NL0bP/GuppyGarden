@@ -110,6 +110,17 @@ pub(super) struct Page {
 }
 
 impl Page {
+    pub(super) fn aquarium_model(&self) -> (Strain, Sex) {
+        if self.tank {
+            let scene = &SCENES[self.scene];
+            (scene.stock, self.portrait_sex.unwrap_or(scene.sex))
+        } else {
+            let slide = &SLIDES[self.slide];
+            let stock = slide.fish[self.specimen].1;
+            (stock, self.portrait_sex.unwrap_or(Sex::Sire))
+        }
+    }
+
     pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<super::BreederChoice> {
         let previous = (self.tank, self.slide, self.specimen, self.scene);
         controls.vertical(|ui| {

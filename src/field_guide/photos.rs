@@ -77,6 +77,10 @@ impl Gallery {
         }
     }
 
+    pub(super) fn aquarium_stock(&self) -> Option<Strain> {
+        ALBUMS[self.album].photos[self.photo].strain
+    }
+
     fn step(&mut self, forward: bool) {
         if forward {
             if self.photo + 1 < ALBUMS[self.album].photos.len() {

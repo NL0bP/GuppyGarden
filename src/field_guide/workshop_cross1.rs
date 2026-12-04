@@ -49,7 +49,7 @@ pub(super) fn show(ui: &mut Ui) -> Option<super::BreederChoice> {
     offer
 }
 
-fn f2_examples() -> &'static [Option<Appearance>; 2] {
+pub(super) fn f2_examples() -> &'static [Option<Appearance>; 2] {
     static EXAMPLES: OnceLock<[Option<Appearance>; 2]> = OnceLock::new();
     EXAMPLES.get_or_init(|| {
         let mut rng = SmallRng::seed_from_u64(185);

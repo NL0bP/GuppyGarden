@@ -20,6 +20,8 @@ mod photos;
 mod panels;
 mod regional_names;
 mod standards;
+mod selected_aquarium;
+mod selected_models;
 #[cfg(test)]
 mod tests;
 mod video_strains;
@@ -319,6 +321,7 @@ pub(super) struct GuidePage {
     regional_names: regional_names::Page,
     standard: usize,
     archive: usize,
+    selected_aquarium: selected_aquarium::SelectedAquarium,
 }
 
 fn topics(ui: &mut egui::Ui, selection: &mut Topic) -> bool {
@@ -372,6 +375,11 @@ pub(super) fn show(
         page,
         |ui, page| topics(ui, &mut page.topic),
         |ui, controls, page| {
+            if !matches!(page.topic, Topic::AquaParadise | Topic::MoscowCollection) {
+                let selection = selected_models::for_page(page);
+                let time = ui.input(|input| input.time) as f32;
+                page.selected_aquarium.show(ui, selection, time);
+            }
             let result = show_topic(ui, controls, page);
             if result.is_none() {
                 page.show_exhibit_pair(ui, book);

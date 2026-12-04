@@ -3,7 +3,7 @@ use crate::{egui::Ui, fish_art::BroodAge};
 use guppy_garden::{
     Sex,
     breeding_room::Study,
-    lineage::{Genome, Strain, ZekeLine},
+    lineage::{Appearance, Genome, Strain, ZekeLine},
     localization::pick,
 };
 use rand::{SeedableRng, rngs::SmallRng};
@@ -77,6 +77,39 @@ pub(super) fn c15_example() -> Genome {
         Sex::Sire,
         &mut rng,
     )
+}
+
+pub(super) fn aquarium_example(study: Study) -> Option<(Appearance, BroodAge)> {
+    let (second, age, founders, second_sire) = match study {
+        Study::WorkshopCross11 => (409, BroodAge::ADULT, [DRAGON, VIENNA], Some(VIENNA)),
+        Study::WorkshopCross16 => (
+            906,
+            BroodAge::ADULT,
+            [TIGER, SADDLEBACK],
+            Some(VIENNA),
+        ),
+        Study::WorkshopCross15 => {
+            return Some((
+                c15_example().appearance(Sex::Sire),
+                BroodAge::at_week(11),
+            ));
+        }
+        _ => return None,
+    };
+    let mut rng = SmallRng::seed_from_u64(second);
+    let daughter = Genome::offspring(
+        Genome::founder(founders[0], Sex::Dam),
+        Genome::founder(founders[1], Sex::Sire),
+        Sex::Dam,
+        &mut rng,
+    );
+    let offspring = Genome::offspring(
+        daughter,
+        Genome::founder(second_sire?, Sex::Sire),
+        Sex::Sire,
+        &mut rng,
+    );
+    Some((offspring.appearance(Sex::Sire), age))
 }
 
 pub(super) fn c15_comparison_clip(ui: &mut Ui) {

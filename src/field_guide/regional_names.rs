@@ -193,6 +193,15 @@ pub(super) struct Page {
 }
 
 impl Page {
+    pub(super) fn aquarium_stock(&self) -> Strain {
+        EXAMPLES[self.selected].strain
+    }
+
+    pub(super) fn aquarium_selection_is_visible(&self) -> bool {
+        let query = search_text(self.search.trim());
+        EXAMPLES[self.selected].matches(&query)
+    }
+
     pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<super::BreederChoice> {
         ui.label(tr("Названия сопоставлены по ролику «Лаборатории ГУППИ». Прочерк означает, что отдельное название для региона в ролике не приведено."));
         controls.add(

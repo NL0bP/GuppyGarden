@@ -270,6 +270,20 @@ pub(super) fn title() -> &'static str {
 }
 
 impl Page {
+    pub(super) fn aquarium_stock(&self) -> Strain {
+        if self.chart == 2 {
+            TOP_FIVE[self.selected[2]].0.stock
+        } else {
+            let entries = match self.chart {
+                0 => MOSAICS,
+                1 => CHART,
+                3 => ariyan::STRAINS,
+                _ => unreachable!(),
+            };
+            entries[self.selected[self.chart]].stock
+        }
+    }
+
     pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<super::BreederChoice> {
         controls.vertical(|ui| {
             ui.selectable_value(

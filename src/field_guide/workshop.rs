@@ -3,8 +3,8 @@ use super::{take_line, video_strains};
 use crate::{egui::Ui, fish_art::BroodAge};
 use guppy_garden::{
     Sex,
-    breeding_room::Study,
-    lineage::{Genome, Strain},
+    breeding_room::{Origin, Study},
+    lineage::{Appearance, Genome, Strain},
     localization::{pick, text as tr},
 };
 
@@ -13,6 +13,126 @@ const PUBLISHER: &str = "Guppy Workshop";
 
 pub(super) fn title() -> &'static str {
     "Guppy Workshop"
+}
+
+pub(super) fn aquarium_examples(
+    selected: usize,
+    report10: usize,
+) -> Vec<(Sex, Appearance, BroodAge)> {
+    fn add_origin(
+        examples: &mut Vec<(Sex, Appearance, BroodAge)>,
+        origin: Origin,
+        sex: Sex,
+        age: BroodAge,
+    ) {
+        examples.push((sex, origin.appearance(sex), age));
+    }
+    fn add_study(examples: &mut Vec<(Sex, Appearance, BroodAge)>, study: Study) {
+        if let Some([dam, sire]) = study.starting_pair() {
+            add_origin(examples, dam, Sex::Dam, BroodAge::ADULT);
+            add_origin(examples, sire, Sex::Sire, BroodAge::ADULT);
+        }
+    }
+    let mut examples = Vec::new();
+
+    match selected {
+        0 => add_origin(
+            &mut examples,
+            Origin::Stock(Strain::WorkshopPurpleDragon),
+            Sex::Sire,
+            BroodAge::at_week(8),
+        ),
+        1 => add_study(&mut examples, Study::WorkshopCross12),
+        2 => add_origin(
+            &mut examples,
+            Origin::Stock(Strain::WorkshopAlbinoRedRose),
+            Sex::Sire,
+            BroodAge::at_week(5),
+        ),
+        3 => {
+            examples.push((
+                Sex::Sire,
+                super::workshop_ivory::aquarium_example(),
+                BroodAge::ADULT,
+            ));
+            add_study(&mut examples, Study::WorkshopIvoryCross);
+        }
+        4 => add_study(&mut examples, Study::WorkshopCross7),
+        5 => {
+            add_origin(
+                &mut examples,
+                Origin::Stock(Strain::YellowTigerMosaicHalfmoon),
+                Sex::Dam,
+                BroodAge::ADULT,
+            );
+            add_origin(
+                &mut examples,
+                Origin::Stock(Strain::WorkshopYellowSaddleback),
+                Sex::Sire,
+                BroodAge::ADULT,
+            );
+            add_origin(
+                &mut examples,
+                Origin::Stock(Strain::WorkshopSilveradoBlue),
+                Sex::Dam,
+                BroodAge::ADULT,
+            );
+            let (blue, patterned) = super::workshop_update13::c10_examples();
+            for look in [blue, patterned].into_iter().flatten() {
+                examples.push((Sex::Sire, look, BroodAge::ADULT));
+            }
+        }
+        6..=8 => {
+            let study = match selected {
+                6 => Study::WorkshopCross11,
+                7 => Study::WorkshopCross16,
+                _ => Study::WorkshopCross15,
+            };
+            add_study(&mut examples, study);
+            if study == Study::WorkshopCross16 {
+                add_origin(
+                    &mut examples,
+                    Origin::Stock(Strain::WorkshopViennaRoundtail),
+                    Sex::Sire,
+                    BroodAge::ADULT,
+                );
+            }
+            if let Some((look, age)) = super::workshop_update14::aquarium_example(study) {
+                examples.push((Sex::Sire, look, age));
+            }
+        }
+        9 => {
+            add_origin(
+                &mut examples,
+                Origin::Stock(Strain::WorkshopDragonImport),
+                Sex::Dam,
+                BroodAge::ADULT,
+            );
+            add_origin(
+                &mut examples,
+                Origin::Stock(Strain::WorkshopDragonTrioBlue),
+                Sex::Sire,
+                BroodAge::ADULT,
+            );
+        }
+        12 => match report10 {
+            1 => {
+                let look = super::workshop_update14::c15_example().appearance(Sex::Sire);
+                for week in [7, 11] {
+                    examples.push((Sex::Sire, look, BroodAge::at_week(week)));
+                }
+            }
+            _ => {}
+        },
+        13 => {
+            add_study(&mut examples, Study::WorkshopCross1);
+            for look in super::workshop_cross1::f2_examples().iter().flatten() {
+                examples.push((Sex::Sire, *look, BroodAge::ADULT));
+            }
+        }
+        _ => {}
+    }
+    examples
 }
 
 pub(super) fn show(ui: &mut Ui, controls: &mut Ui, selected: &mut usize, report10: &mut usize) -> Option<super::BreederChoice> {

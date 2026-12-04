@@ -47,6 +47,13 @@ pub(super) struct Page {
 }
 
 impl Page {
+    pub(super) fn aquarium_stock(&self) -> Option<Strain> {
+        let query = self.query.trim().to_lowercase();
+        FISH.get(self.selected)
+            .filter(|fish| fish.matches(self.group, &query))
+            .map(|fish| fish.stock)
+    }
+
     pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<super::BreederChoice> {
         let all = pick("Все группы", "All groups");
         controls.vertical(|ui| {

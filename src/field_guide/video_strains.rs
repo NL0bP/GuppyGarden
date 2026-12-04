@@ -105,6 +105,14 @@ const POPULAR: [VideoStrain; 7] = [
     ),
 ];
 
+pub(super) fn aquarium_stock(selected: usize, popular: bool) -> Strain {
+    if popular {
+        POPULAR[selected].0
+    } else {
+        STRAINS[selected].0
+    }
+}
+
 pub(super) fn show(ui: &mut egui::Ui, controls: &mut egui::Ui, selected: &mut usize) -> Option<super::BreederChoice> {
     gallery(ui, controls, selected, &STRAINS, SOURCE)
 }

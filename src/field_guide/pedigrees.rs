@@ -142,3 +142,7 @@ pub(super) const CASES: &[Case] = &[
         album: Some("breeding"),
     },
 ];
+
+pub(super) fn aquarium_stocks(case: usize) -> &'static [Strain] {
+    CASES[case].stocks
+}
