@@ -56,8 +56,9 @@ impl SelectedAquarium {
     pub(super) fn show(&mut self, ui: &mut Ui, selection: Option<Selection>, time: f32) {
         ui.add_space(6.);
         let width = ui.available_width();
+        let height = (ui.clip_rect().height() - 12.).max(220.);
         let (rect, response) = ui.allocate_exact_size(
-            vec2(width, (width * 0.29).clamp(220., 320.)),
+            vec2(width, height),
             Sense::click(),
         );
         let visible = ui.is_rect_visible(rect);

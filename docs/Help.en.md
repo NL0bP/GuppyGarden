@@ -417,7 +417,7 @@ Original El-Fish files open for preview in the same section. `.FSH` shows the sa
 
 Use **Fullscreen aquarium** from any Atlas section. Press Esc or choose **Return to atlas** to go back to that section.
 
-The central area of Atlas sections shows a live aquarium above the reference material, linked to the selected strain or specimen. Articles and pedigrees can show several models, preserving the sex and age given by the source. When the selection changes, the school fades out and back in; click the water to feed brine shrimp. Moscow Guppies · 2023 and Aqua Paradise keep their own scenes. If a reference has no game model, the aquarium keeps the last available specimen and labels it.
+The central area of Atlas sections shows a live aquarium above the reference material, linked to the selected strain or specimen. It fills the available height; scroll down to reach the reference material below. Articles and pedigrees can show several models, preserving the sex and age given by the source. When the selection changes, the school fades out and back in; click the water to feed brine shrimp. Moscow Guppies · 2023 and Aqua Paradise keep their own scenes. If a reference has no game model, the aquarium keeps the last available specimen and labels it.
 
 In **Atlas → Guppy Workshop**, compare video stills and game models for Purple Dragon, Albino Red Rose fry at five weeks and the founder lines of Cross 12. **Ivory Mosaic × Metal Snakeskin** compares an F1 male with a video still and offers both parent stocks for breeding. The clips are available offline.
 

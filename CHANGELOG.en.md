@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 111
+
+- The live aquarium on Atlas pages now fills the available height in the central area. The rest of the page remains accessible by scrolling.
+
 ## Build 110
 
 - Atlas pages now show a live aquarium linked to the selected strain or reference. Articles and pedigrees show their associated models with the recorded sex and age. When the selection changes, the school fades out and back in; click the water to feed brine shrimp. Moscow Collection and Aqua Paradise keep their own aquariums.
