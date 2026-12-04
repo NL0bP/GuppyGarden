@@ -23,8 +23,8 @@ fn frame(ctx: &Context, manual: &mut Manual, width: f32, events: Vec<Event>) -> 
     )
 }
 
-fn text_at(frame: &FullOutput, value: &str) -> Option<Pos2> {
-    frame.shapes.iter().find_map(|s| match &s.shape {
+fn text_positions<'a>(frame: &'a FullOutput, value: &'a str) -> impl Iterator<Item = Pos2> + 'a {
+    frame.shapes.iter().filter_map(move |s| match &s.shape {
         egui::Shape::Text(t) if t.galley.text() == value => {
             let center = t.pos + t.galley.size() * 0.5;
             s.clip_rect.contains(center).then_some(center)
@@ -33,9 +33,19 @@ fn text_at(frame: &FullOutput, value: &str) -> Option<Pos2> {
     })
 }
 
+fn text_at(frame: &FullOutput, value: &str) -> Option<Pos2> {
+    text_positions(frame, value).next()
+}
+
 fn click(ctx: &Context, manual: &mut Manual, width: f32, value: &str) {
-    let at = text_at(&frame(ctx, manual, width, Vec::new()), value)
-        .unwrap_or_else(|| panic!("нет кнопки {value}"));
+    let output = frame(ctx, manual, width, Vec::new());
+    let at = if matches!(value, "←" | "→") {
+        // The chapter pager is below the screen history arrows.
+        text_positions(&output, value).max_by(|a, b| a.y.total_cmp(&b.y))
+    } else {
+        text_at(&output, value)
+    }
+    .unwrap_or_else(|| panic!("нет кнопки {value}"));
     for pressed in [true, false] {
         frame(
             ctx,

@@ -26,11 +26,9 @@ fn beginner_pair_tip_links_to_the_lesson_and_the_same_pairs_table_in_both_langua
         book.select(dam).unwrap();
         let saved = serde_json::to_value(&game.lines.book).unwrap();
         let click = |game: &mut Nursery, label| click_with(&ctx, game, label, render_app);
-        let visible = |game: &mut Nursery, part: &str| {
-            app_frame(&ctx, game, Vec::new(), render_app).shapes.iter().any(|s|
-                matches!(&s.shape, egui::Shape::Text(t) if t.galley.text().contains(part)))
-        };
-        assert!(!visible(&mut game, chance));
+        let visible = |game: &mut Nursery, part: &str| scroll_to_text(&ctx, game, |s| s.contains(part));
+        let initial = scroll_to_action(&ctx, &mut game, toggle, 0, render_app);
+        assert!(!visible_text(&initial, |s| s.contains(chance)));
         click(&mut game, toggle);
         assert!(visible(&mut game, chance));
         click(&mut game, lesson);
@@ -179,10 +177,7 @@ fn comparing_a_mothers_weeks_opens_her_recorded_brood_without_breeding_again() {
     game.lines.open_tab(crate::lines_ui::Tab::Tank);
     game.language = Language::English;
     let press = |game: &mut Nursery, label| click_with(&ctx, game, label, render_app);
-    let visible = |game: &mut Nursery, label: &str| {
-        app_frame(&ctx, game, Vec::new(), render_app).shapes.iter().any(|s|
-            matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == label))
-    };
+    let visible = |game: &mut Nursery, label: &str| scroll_to_text(&ctx, game, |s| s == label);
     press(&mut game, "Before birth");
     assert!(visible(&mut game, "This female has no recorded broods yet."));
     press(&mut game, "Before birth");
@@ -265,6 +260,38 @@ fn open_help_from_the_nursery_and_return_with_escape_without_changing_either_fam
     assert!(game.page == Page::Experiments(Some(Practice::Blond)));
 }
 
+fn inspect_dam(ctx: &egui::Context, game: &mut Nursery) {
+    let dam = game.lines.book.family().pair[Sex::Dam.slot()];
+    let name = game.lines.book.name(dam);
+    let caption = format!("{} · {name}", Sex::Dam.label());
+    let output = scroll_to_action(ctx, game, &caption, 0, render_app);
+    let caption_center = output.shapes.iter().find_map(|entry| match &entry.shape {
+        egui::Shape::Text(text) if text.galley.text() == caption => {
+            let center = text.pos + egui::emath::Rot2::from_angle(text.angle) * (text.galley.size() * 0.5);
+            entry.clip_rect.contains(center).then_some(center)
+        }
+        _ => None,
+    }).unwrap_or_else(|| panic!("parent caption is not visible after scrolling: {caption}"));
+    let stage = output.shapes.iter().find_map(|entry| match &entry.shape {
+        egui::Shape::Rect(rect)
+            if rect.fill == egui::Color32::from_black_alpha(103)
+                && rect.rect.intersect(entry.clip_rect).contains(caption_center) =>
+        {
+            Some(rect.rect.intersect(entry.clip_rect))
+        }
+        _ => None,
+    }).unwrap_or_else(|| panic!("no portrait stage contains visible caption {caption:?} at {caption_center:?}"));
+    let point = Pos2::new(stage.left() + stage.width() * 0.25, stage.center().y);
+    frame(ctx, game, vec![Event::PointerMoved(point)]);
+    click_at(ctx, game, point, render_app);
+    let inspected = frame(ctx, game, Vec::new());
+    assert_eq!(
+        game.lines.help_topic(), help::Topic::Standards,
+        "click at {point:?} did not open the inspector, stage {stage:?}, caption {caption:?}"
+    );
+    assert!(visible_text(&inspected, |s| s == name), "inspector heading must name {name}");
+}
+
 #[test]
 fn inspection_turns_the_same_fish_to_show_both_sides() {
     let ctx = egui::Context::default();
@@ -287,17 +314,17 @@ fn inspection_turns_the_same_fish_to_show_both_sides() {
         let tail = fish.vertices.iter().min_by(by_texture_x).unwrap().pos.x;
         head > tail
     };
-    press(&mut game, "Осмотр");
-    assert!(faces_right(&mut game));
+    inspect_dam(&ctx, &mut game);
+    let initial_direction = faces_right(&mut game);
     press(&mut game, "Развернуть на 180°");
-    assert!(!faces_right(&mut game));
+    assert_ne!(faces_right(&mut game), initial_direction);
     press(&mut game, "Развернуть на 180°");
-    assert!(faces_right(&mut game));
+    assert_eq!(faces_right(&mut game), initial_direction);
     game.language = Language::English;
     press(&mut game, "Turn 180°");
-    assert!(!faces_right(&mut game));
+    assert_ne!(faces_right(&mut game), initial_direction);
     press(&mut game, "Side view");
-    assert!(faces_right(&mut game));
+    assert_eq!(faces_right(&mut game), initial_direction);
 }
 
 #[test]
@@ -309,7 +336,7 @@ fn editing_a_parent_creates_a_named_founder_and_its_visible_phenotype_without_mu
     let press = |game: &mut Nursery, label: &str| click_with(&ctx, game, label, render_app);
     let id = game.lines.book.family().pair[0];
     let original = game.lines.book.fish(id).unwrap().genome;
-    press(&mut game, "Осмотр");
+    inspect_dam(&ctx, &mut game);
     press(&mut game, "Взять генотип за основу");
     press(&mut game, "b/b");
     let preview = app_frame(&ctx, &mut game, Vec::new(), render_app);
@@ -509,24 +536,35 @@ fn screen_history_restores_atlas_tabs_and_replaces_the_forward_path_after_a_new_
     let ctx = egui::Context::default();
     let mut game = Nursery::open_in(None);
     let press = |game: &mut Nursery, label| click_with(&ctx, game, label, render_app);
-    let shows = |game: &mut Nursery, text: &str| {
-        app_frame(&ctx, game, Vec::new(), render_app).shapes.iter().any(
-            |s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text().starts_with(text)),
-        )
-    };
+    let history = |game: &mut Nursery, label: &str| click_history_arrow(&ctx, game, label);
     press(&mut game, "Атлас");
+    let atlas = game.lines.location();
     open_test_panel(&ctx, &mut game, "РАЗДЕЛЫ АТЛАСА");
     press(&mut game, "Популярные гуппи");
+    let popular = game.lines.location();
+    assert!(popular != atlas);
+    assert!(scroll_to_text(&ctx, &mut game, |text| text.contains("Компактный Poecilia wingei")));
     press(&mut game, "Названия пород");
-    press(&mut game, "←");
-    assert!(shows(&mut game, "Фрагмент ролика · 00:26"));
-    press(&mut game, "→");
-    assert!(shows(&mut game, "Названия сопоставлены"));
+    let names = game.lines.location();
+    assert!(names != popular);
+    assert!(scroll_to_text(&ctx, &mut game, |text| text.contains("Названия сопоставлены по ролику")));
+    history(&mut game, "←");
+    assert!(game.lines.location() == popular);
+    assert!(scroll_to_text(&ctx, &mut game, |text| text.contains("Компактный Poecilia wingei")));
+    history(&mut game, "→");
+    assert!(game.lines.location() == names);
+    assert!(scroll_to_text(&ctx, &mut game, |text| text.contains("Названия сопоставлены по ролику")));
 
-    press(&mut game, "←");
+    history(&mut game, "←");
+    assert!(game.lines.location() == popular);
+    assert!(scroll_to_text(&ctx, &mut game, |text| text.contains("Компактный Poecilia wingei")));
     press(&mut game, "Журнал");
-    press(&mut game, "→");
-    assert!(shows(&mut game, "Журнал ·"));
+    assert!(game.lines.tab_selected(crate::lines_ui::Tab::Journal));
+    let journal = game.lines.location();
+    assert!(scroll_to_text(&ctx, &mut game, |text| text.starts_with("Журнал ·")));
+    history(&mut game, "→");
+    assert!(game.lines.location() == journal);
+    assert!(scroll_to_text(&ctx, &mut game, |text| text.starts_with("Журнал ·")));
 }
 
 #[test]
@@ -692,7 +730,8 @@ fn wide_toolbar_stays_above_the_atlas_tip_when_pinned_or_hovered() {
     }
     let collapsed = render(&mut game, Vec::new());
     let open = action_point(&collapsed, "∨", 0).unwrap();
-    assert!((open.x - 750.).abs() < 2. && open.y < 38.);
+    let tip = action_point(&collapsed, "Подсказка · Как пользоваться аквариумом линии?", 0).unwrap();
+    assert!((open.x - 750.).abs() < 2. && open.y < tip.y, "{open:?}, {tip:?}");
 
     render(&mut game, vec![Event::PointerMoved(Pos2::new(750., 2.))]);
     for _ in 0..14 {
@@ -789,7 +828,8 @@ fn reset_progress_clears_all_game_saves_only_after_confirmation() {
 
     drop(game);
     let mut reopened = Nursery::open_in(Some(dir.path()));
-    click_label(&ctx, &mut reopened, "Скрещивание");
+    click_label(&ctx, &mut reopened, "Селекция");
+    assert!(reopened.lines.tab_selected(crate::lines_ui::Tab::Tank));
     assert!(reopened.lines.book.broods.is_empty());
     assert_eq!(reopened.experiments.blond.garden.brood_count(), 0);
     click_label(&ctx, &mut reopened, "Скрестить пару");

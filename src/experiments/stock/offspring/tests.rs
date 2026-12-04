@@ -8,6 +8,9 @@ fn open_blond(path: &std::path::Path) -> Nursery {
 }
 
 fn frame(ctx: &egui::Context, nursery: &mut Nursery, width: f32, events: Vec<Event>) -> FullOutput {
+    if ctx.cumulative_pass_nr() == 0 {
+        ctx.set_fonts(crate::game_fonts());
+    }
     ctx.run(
         RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 1050.))),

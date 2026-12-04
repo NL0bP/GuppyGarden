@@ -31,7 +31,8 @@ fn startup_opens_the_moscow_atlas_with_or_without_an_existing_nursery() {
     assert_eq!(std::fs::read(&path).unwrap(), saved);
     assert_eq!(reopened.experiments.blond.garden.stock, before);
     assert_eq!(reopened.lines.book.broods.len(), 1);
-    click_label(&ctx, &mut reopened, "Скрещивание");
+    click_label(&ctx, &mut reopened, "Селекция");
+    assert!(reopened.lines.tab_selected(crate::lines_ui::Tab::Tank));
     assert!(labels(&ctx, &mut reopened).iter().any(|s| s == "Скрестить пару"));
 }
 
@@ -130,34 +131,18 @@ fn photo_can_supply_either_parent_and_delta_branches_keep_the_same_chosen_son() 
         .find(|&id| nursery.lines.book.fish(id).unwrap().sex == Sex::Sire)
         .unwrap();
     nursery.lines.book.select(son).unwrap();
-    let choose_branch = |game: &mut Nursery, label| {
-        if action_point(&frame(&ctx, game, vec![]), label, 0).is_none() {
-            frame(&ctx, game, vec![
-                Event::PointerMoved(Pos2::new(540., 570.)),
-                Event::MouseWheel {
-                    unit: egui::MouseWheelUnit::Page,
-                    delta: egui::vec2(0., -1.),
-                    modifiers: Default::default(),
-                },
-            ]);
-            for _ in 0..12 {
-                frame(&ctx, game, vec![]);
-            }
-        }
-        action(game, label);
-    };
-    choose_branch(&mut nursery, "Ветвь с Зелёной Дельтой");
+    action(&mut nursery, "Ветвь с Зелёной Дельтой");
     let green = nursery.lines.book.active;
     let first_dam = nursery.lines.book.family().pair[0];
     action(&mut nursery, "Скрестить пару");
     action(&mut nursery, "Пропустить показ");
-    choose_branch(&mut nursery, "Ветвь с Синей Платиной");
+    action(&mut nursery, "Ветвь с Синей Платиной");
     let blue = nursery.lines.book.active;
     assert_ne!(blue, green);
     assert_ne!(nursery.lines.book.family().pair[0], first_dam);
     assert_eq!(nursery.lines.book.family().pair[1], son);
     assert_eq!(nursery.lines.book.family().branch_of, Some(original));
-    choose_branch(&mut nursery, "Ветвь с Зелёной Дельтой");
+    action(&mut nursery, "Ветвь с Зелёной Дельтой");
     assert_eq!(nursery.lines.book.active, green);
     assert_eq!(nursery.lines.book.family().pair, [first_dam, son]);
     assert!(nursery.lines.book.valid());
@@ -186,17 +171,28 @@ fn arowana_photo_album_compares_the_selected_sire_and_supplies_either_breeder() 
         open_test_panel(&ctx, &mut game, variants);
         click_label(&ctx, &mut game, current);
         click_label(&ctx, &mut game, album);
-        let first = frame(&ctx, &mut game, vec![]);
+        let first = scroll_to_action(&ctx, &mut game, credit, 0, render_app);
         let photo_heading = action_point(&first, credit, 0).unwrap();
         let model_heading = action_point(&first, male, 0).unwrap();
         assert!(photo_heading.x < model_heading.x && (photo_heading.y - model_heading.y).abs() < 4.);
-        assert!(labels(&ctx, &mut game).contains(&with_language(language, || ScarletFan.label()).to_owned()));
+        let first_strain = with_language(language, || ScarletFan.label());
+        assert!(action_point(&scroll_to_action(&ctx, &mut game, first_strain, 0, render_app), first_strain, 0).is_some());
         let stock = if sex == Sex::Dam {
             for strain in [CobaltSail, SpottedTurquoise, AmberDorsalZebra, ShortfinTangerine] {
                 click_pager(&ctx, &mut game, "→");
-                assert!(labels(&ctx, &mut game).contains(&with_language(language, || strain.label()).to_owned()));
+                let expected = with_language(language, || strain.label());
+                assert!(action_point(&scroll_to_action(&ctx, &mut game, expected, 0, render_app), expected, 0).is_some());
             }
-            assert!(labels(&ctx, &mut game).iter().any(|label| label.contains("does not identify its sex")));
+            let caption = "does not identify its sex";
+            let caption_visible = |output: &FullOutput| {
+                output.shapes.iter().any(|entry| {
+                    matches!(&entry.shape, egui::Shape::Text(text)
+                        if text.galley.text().contains(caption)
+                            && visible_text_point(text, entry.clip_rect).is_some())
+                })
+            };
+            let output = scroll_content_until(&ctx, &mut game, render_app, caption_visible);
+            assert!(caption_visible(&output));
             ShortfinTangerine
         } else {
             ScarletFan
@@ -334,14 +330,14 @@ fn click_occurrence(
     occurrence: usize,
     render: fn(&mut egui::Ui, &mut Nursery, f32),
 ) {
-    let mut output = app_frame(ctx, nursery, Vec::new(), render);
-    let toolbar_action = matches!(label,
+    let in_settings = matches!(label, "Помощь" | "Help" | "Начать заново" | "Start a new nursery");
+    let toolbar_action = in_settings || matches!(label,
         "Атлас" | "Atlas" | "Селекция" | "Breeding" | "Опыты" | "Experiments" |
         "Семьи" | "Families" | "Журнал" | "Journal" | "RU" | "EN" |
-        "←" | "→" | "Помощь" | "Help" | "Начать заново" | "Start over"
+        "←" | "→"
     );
+    let mut output;
     if toolbar_action {
-        let in_settings = matches!(label, "Помощь" | "Help" | "Начать заново" | "Start over");
         output = open_test_toolbar(ctx, nursery, render);
         if in_settings && action_point(&output, label, occurrence).is_none()
             && let Some(point) = action_point(&output, "···", 0)
@@ -349,13 +345,37 @@ fn click_occurrence(
             click_at(ctx, nursery, point, render);
             output = app_frame(ctx, nursery, Vec::new(), render);
         }
+    } else {
+        output = scroll_to_action(ctx, nursery, label, occurrence, render);
     }
     let point = action_point(&output, label, occurrence)
-        .unwrap_or_else(|| panic!("action label is drawn: {label}"));
+        .unwrap_or_else(|| panic!("no visible action labeled {label:?} (occurrence {occurrence})"));
     click_at(ctx, nursery, point, render);
     if toolbar_action {
         finish_toolbar_animation(ctx, nursery, render);
     }
+}
+
+fn click_history_arrow(
+    ctx: &egui::Context,
+    nursery: &mut Nursery,
+    arrow: &str,
+) {
+    assert!(matches!(arrow, "←" | "→"));
+    let output = open_test_toolbar(ctx, nursery, render_app);
+    let point = output.shapes.iter().find_map(|entry| match &entry.shape {
+        egui::Shape::LineSegment { points: [start, end], stroke }
+            if stroke.width == 1.75 && start.y == end.y
+                && ((arrow == "←" && end.x - start.x == -28.)
+                    || (arrow == "→" && end.x - start.x == 28.)) =>
+        {
+            let center = *start + (*end - *start) * 0.5;
+            entry.clip_rect.contains(center).then_some(center)
+        }
+        _ => None,
+    }).unwrap_or_else(|| panic!("toolbar history arrow {arrow} is not visible"));
+    click_at(ctx, nursery, point, render_app);
+    finish_toolbar_animation(ctx, nursery, render_app);
 }
 
 fn open_test_toolbar(
@@ -381,20 +401,83 @@ fn finish_toolbar_animation(
     }
 }
 
+fn scroll_to_action(
+    ctx: &egui::Context,
+    nursery: &mut Nursery,
+    label: &str,
+    occurrence: usize,
+    render: fn(&mut egui::Ui, &mut Nursery, f32),
+) -> FullOutput {
+    scroll_content_until(ctx, nursery, render, |output| {
+        action_point(output, label, occurrence).is_some()
+    })
+}
+
+fn scroll_content_until(
+    ctx: &egui::Context,
+    nursery: &mut Nursery,
+    render: fn(&mut egui::Ui, &mut Nursery, f32),
+    visible: impl Fn(&FullOutput) -> bool,
+) -> FullOutput {
+    let mut output = app_frame(ctx, nursery, Vec::new(), render);
+    if visible(&output) {
+        return output;
+    }
+    let pointer = ctx.content_rect().center();
+    for delta in [-320., 320.] {
+        for _ in 0..10 {
+            app_frame(ctx, nursery, vec![
+                Event::PointerMoved(pointer),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0., delta),
+                    modifiers: Default::default(),
+                },
+            ], render);
+            for _ in 0..5 {
+                output = app_frame(ctx, nursery, Vec::new(), render);
+            }
+            if visible(&output) {
+                return output;
+            }
+        }
+    }
+    output
+}
+
+fn visible_text_point(text: &egui::epaint::TextShape, clip_rect: Rect) -> Option<Pos2> {
+    let center = text.pos + egui::emath::Rot2::from_angle(text.angle) * (text.galley.size() * 0.5);
+    clip_rect.contains(center).then_some(center)
+}
+
+fn visible_text(output: &FullOutput, matches: impl Fn(&str) -> bool) -> bool {
+    output.shapes.iter().any(|entry| {
+        matches!(&entry.shape, egui::Shape::Text(text)
+            if matches(text.galley.text()) && visible_text_point(text, entry.clip_rect).is_some())
+    })
+}
+
+fn scroll_to_text(ctx: &egui::Context, nursery: &mut Nursery, matches: impl Fn(&str) -> bool) -> bool {
+    let visible = |output: &FullOutput| visible_text(output, &matches);
+    let output = scroll_content_until(ctx, nursery, render_app, visible);
+    visible(&output)
+}
+
 fn action_point(output: &FullOutput, label: &str, occurrence: usize) -> Option<Pos2> {
     let find = |arrow_only: bool| output
         .shapes
         .iter()
         .filter_map(|entry| match &entry.shape {
             egui::Shape::Text(t) if !arrow_only && t.galley.text() == label => {
-                Some(t.pos + egui::emath::Rot2::from_angle(t.angle) * (t.galley.size() * 0.5))
+                visible_text_point(t, entry.clip_rect)
             }
             egui::Shape::LineSegment { points: [start, end], stroke }
                 if arrow_only && stroke.width == 1.75 && start.y == end.y
                     && ((label == "←" && end.x - start.x == -28.)
                         || (label == "→" && end.x - start.x == 28.)) =>
             {
-                Some(*start + (*end - *start) * 0.5)
+                let center = *start + (*end - *start) * 0.5;
+                entry.clip_rect.contains(center).then_some(center)
             }
             _ => None,
         })
@@ -406,11 +489,16 @@ fn action_point(output: &FullOutput, label: &str, occurrence: usize) -> Option<P
 }
 
 fn click_pager(ctx: &egui::Context, nursery: &mut Nursery, arrow: &str) {
-    let output = frame(ctx, nursery, Vec::new());
-    let point = output.shapes.iter().find_map(|item| match &item.shape {
-        egui::Shape::Text(text) if text.galley.text() == arrow => Some(text.pos + text.galley.size() * 0.5),
-        _ => None,
-    }).expect("page arrow is visible");
+    let pager_point = |output: &FullOutput| {
+        output.shapes.iter().find_map(|item| match &item.shape {
+            egui::Shape::Text(text) if text.galley.text() == arrow => {
+                visible_text_point(text, item.clip_rect)
+            }
+            _ => None,
+        })
+    };
+    let output = scroll_content_until(ctx, nursery, render_app, |output| pager_point(output).is_some());
+    let point = pager_point(&output).expect("page arrow is visible");
     click_at(ctx, nursery, point, render_app);
 }
 
@@ -663,21 +751,41 @@ fn selecting_two_light_fry_in_the_ui_records_a_true_breeding_pair_after_restart(
             .any(|s| s == "Носительство подтверждено")
     );
     click_label(&ctx, &mut nursery, &daughter.name());
+    assert_eq!(nursery.experiments.blond.garden.pair[Sex::Dam.slot()], daughter.id);
     click_label(&ctx, &mut nursery, &son.name());
     assert_eq!(nursery.experiments.blond.garden.pair, [daughter.id, son.id]);
     assert_eq!(nursery.experiments.blond.journal.fixed_at, None);
     click_label(&ctx, &mut nursery, "Скрестить пару");
+    let expected_broods = garden.brood_count() + 1;
+    let session = &nursery.experiments.blond;
+    assert_eq!(session.garden.brood_count(), expected_broods, "the cross must add a brood");
+    assert_eq!(session.journal.fixed_at, Some(expected_broods), "the cross must establish the blond line");
+    assert_eq!(session.garden.brood[0].parents, Some([daughter.id, son.id]));
+    assert!(session.garden.brood.iter().all(|fish| {
+        session.garden.model.color(fish.genes) == BodyColor::Blond
+    }));
     drop(nursery);
     let mut restored = Nursery::open_in(Some(dir.path()));
     choose_experiment(&ctx, &mut restored, "Опыт blond");
-    let text = labels(&ctx, &mut restored);
-    assert!(text.iter().any(|s| s == "Линия со светлым фоном"));
-    assert!(text.iter().any(|s| s.contains("Светлый фон закреплён")));
-    assert!(text.iter().any(|s| s == "Серых 0  ·  Светлых 6"));
-    assert_eq!(
-        restored.experiments.blond.journal.fixed_at,
-        Some(garden.brood_count() + 1)
-    );
+    assert!(restored.page == Page::Experiments(Some(crate::experiments::Practice::Blond)));
+    assert_eq!(restored.language, Language::Russian);
+    let session = &restored.experiments.blond;
+    assert_eq!(session.garden.brood_count(), expected_broods);
+    assert_eq!(session.journal.fixed_at, Some(expected_broods));
+    assert_eq!(session.garden.pair, [daughter.id, son.id]);
+    assert_eq!(session.garden.brood[0].parents, Some([daughter.id, son.id]));
+    let initial_frame = frame(&ctx, &mut restored, Vec::new());
+    let visible_labels: Vec<_> = initial_frame.shapes.iter().filter_map(|entry| {
+        if let egui::Shape::Text(text) = &entry.shape {
+            visible_text_point(text, entry.clip_rect).map(|_| text.galley.text())
+        } else {
+            None
+        }
+    }).collect();
+    assert!(scroll_to_text(&ctx, &mut restored, |s| s == "Линия со светлым фоном"),
+        "established line heading missing after reopening, first visible labels: {visible_labels:?}");
+    assert!(scroll_to_text(&ctx, &mut restored, |s| s.contains("Светлый фон закреплён")));
+    assert!(scroll_to_text(&ctx, &mut restored, |s| s == "Серых 0  ·  Светлых 6"));
 }
 
 #[test]
@@ -745,7 +853,7 @@ fn journal_reopens_an_earlier_litter_and_uses_its_fry_for_a_new_cross() {
     assert!(
         !initial
             .iter()
-            .any(|s| s.contains('%') || s.contains("Носительство подтверждено"))
+            .any(|s| s == "Прогноз потомства" || s == "Носительство подтверждено")
     );
     click_label(&ctx, &mut nursery, "Скрестить пару");
     let first = nursery.experiments.blond.garden.brood.clone();

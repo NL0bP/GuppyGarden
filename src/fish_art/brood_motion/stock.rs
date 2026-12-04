@@ -87,6 +87,24 @@ mod tests {
         })
     }
 
+    fn click(
+        frame: &mut impl FnMut(Vec<Event>) -> FullOutput,
+        at: Pos2,
+        button: PointerButton,
+    ) -> [FullOutput; 2] {
+        [true, false].map(|pressed| {
+            frame(vec![
+                Event::PointerMoved(at),
+                Event::PointerButton {
+                    pos: at,
+                    button,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ])
+        })
+    }
+
     #[test]
     fn the_classic_photograph_lowers_the_free_fins_at_rest_in_both_sexes() {
         let garden = Garden::new();
@@ -203,13 +221,15 @@ mod tests {
             View::MoscowBlack,
         ] {
             let ctx = Context::default();
+            ctx.set_fonts(crate::game_fonts());
             let mut game = Nursery::open_in(None);
             game.page = Page::Experiments(Some(Practice::Blond));
             game.experiments.blond.location.view = view;
+            let viewport = Rect::from_min_size(Pos2::ZERO, vec2(1080., 820.));
             let mut frame = |events| {
                 ctx.run(
                     egui::RawInput {
-                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1080., 820.))),
+                        screen_rect: Some(viewport),
                         events,
                         ..Default::default()
                     },
@@ -227,29 +247,50 @@ mod tests {
                     _ => false,
                 })
             };
-            let mut click = |at, button| {
-                [true, false].map(|pressed| {
-                    frame(vec![
-                        Event::PointerMoved(at),
-                        Event::PointerButton {
-                            pos: at,
-                            button,
-                            pressed,
-                            modifiers: Default::default(),
-                        },
-                    ])
-                })
-            };
             assert!(!visible_prey(&initial));
             assert!(!visible_prey(
-                &click(glass.center(), PointerButton::Secondary)[1]
+                &click(&mut frame, glass.center(), PointerButton::Secondary)[1]
             ));
             if view == View::Breeding {
-                assert!(!visible_prey(
-                    &click(glass.min + vec2(16., 16.), PointerButton::Primary)[1]
-                ));
+                let plaque_rect = |out: &FullOutput| {
+                    let text = out.shapes.iter().find_map(|entry| match &entry.shape {
+                        Shape::Text(text) if text.galley.text() == "Родительская пара" => {
+                            Some(text.pos + text.galley.size() * 0.5)
+                        }
+                        _ => None,
+                    }).expect("parent-pair plaque is painted in the breeding tank");
+                    out.shapes.iter().find_map(|entry| match &entry.shape {
+                        Shape::Rect(rect)
+                            if rect.fill == egui::Color32::from_black_alpha(120)
+                                && rect.rect.contains(text) => Some(rect.rect),
+                        _ => None,
+                    }).expect("parent-pair text is inside the painted plaque")
+                };
+                // Hovering the left navigation handle can change the panel layout.
+                // Refresh the plaque bounds before clicking so the test hits its current location.
+                let mut plaque = plaque_rect(&initial).center();
+                let mut plaque_area = plaque_rect(&initial);
+                for _ in 0..3 {
+                    let hovered = frame(vec![Event::PointerMoved(plaque)]);
+                    plaque_area = plaque_rect(&hovered);
+                    if plaque_area.contains(plaque) {
+                        break;
+                    }
+                    plaque = plaque_area.center();
+                }
+                assert!(plaque_area.contains(plaque), "plaque hover did not settle: {plaque:?} in {plaque_area:?}");
+                assert!(glass.contains(plaque), "plaque click {plaque:?} must be inside the tank clip {glass:?}");
+                let [_, plaque_click] = click(&mut frame, plaque, PointerButton::Primary);
+                assert!(
+                    !visible_prey(&plaque_click),
+                    "plaque click {plaque:?} in {plaque_area:?} produced line segments: {:?}",
+                    plaque_click.shapes.iter().filter_map(|entry| match &entry.shape {
+                        Shape::LineSegment { points, .. } if points.iter().all(|p| glass.contains(*p)) => Some(*points),
+                        _ => None,
+                    }).collect::<Vec<_>>()
+                );
             }
-            let [down, released] = click(glass.center(), PointerButton::Primary);
+            let [down, released] = click(&mut frame, glass.center(), PointerButton::Primary);
             assert!(!visible_prey(&down));
             assert_eq!(
                 visible_prey(&released),

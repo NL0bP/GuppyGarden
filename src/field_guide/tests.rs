@@ -25,18 +25,26 @@ fn frame(
     )
 }
 
-fn click(ctx: &egui::Context, text: &str, mut draw: impl FnMut(&mut egui::Ui)) -> FullOutput {
-    let mut output = frame(ctx, Vec::new(), &mut draw);
-    let point = output
-        .shapes
-        .iter()
-        .find_map(|entry| match &entry.shape {
-            egui::Shape::Text(t) if t.galley.text() == text => Some(t.pos + t.galley.size() * 0.5),
-            _ => None,
-        })
-        .unwrap_or_else(|| panic!("action not drawn: {text}"));
-    for pressed in [true, false] {
-        output = frame(
+fn visible_text_point(output: &FullOutput, matches: impl Fn(&str) -> bool) -> Option<Pos2> {
+    output.shapes.iter().find_map(|entry| {
+        let egui::Shape::Text(text) = &entry.shape else {
+            return None;
+        };
+        let point = text.pos + text.galley.size() * 0.5;
+        (matches(text.galley.text()) && entry.clip_rect.contains(point)).then_some(point)
+    })
+}
+
+fn click_frames(
+    ctx: &egui::Context,
+    text: &str,
+    mut draw: impl FnMut(&mut egui::Ui),
+) -> [FullOutput; 2] {
+    let output = frame(ctx, Vec::new(), &mut draw);
+    let point = visible_text_point(&output, |label| label == text)
+        .unwrap_or_else(|| panic!("action not visible: {text}"));
+    [true, false].map(|pressed| {
+        frame(
             ctx,
             vec![
                 Event::PointerMoved(point),
@@ -48,9 +56,56 @@ fn click(ctx: &egui::Context, text: &str, mut draw: impl FnMut(&mut egui::Ui)) -
                 },
             ],
             &mut draw,
+        )
+    })
+}
+
+fn click(ctx: &egui::Context, text: &str, draw: impl FnMut(&mut egui::Ui)) -> FullOutput {
+    let [_, released] = click_frames(ctx, text, draw);
+    released
+}
+
+fn scroll_to_text(
+    ctx: &egui::Context,
+    text: &str,
+    mut draw: impl FnMut(&mut egui::Ui),
+) -> FullOutput {
+    let mut output = frame(ctx, Vec::new(), &mut draw);
+    for _ in 0..4 {
+        if visible_text_point(&output, |label| label.contains(text)).is_some() {
+            return output;
+        }
+        frame(
+            ctx,
+            vec![
+                Event::PointerMoved(Pos2::new(540., 440.)),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Page,
+                    delta: vec2(0., -0.75),
+                    modifiers: Default::default(),
+                },
+            ],
+            &mut draw,
         );
+        // Egui applies the wheel delta over several frames.
+        for _ in 0..18 {
+            output = frame(ctx, Vec::new(), &mut draw);
+        }
     }
+    assert!(visible_text_point(&output, |label| label.contains(text)).is_some(), "text not visible after scrolling: {text}");
     output
+}
+
+fn finish_school_change(
+    ctx: &egui::Context,
+    time: &std::cell::Cell<f32>,
+    mut draw: impl FnMut(&mut egui::Ui),
+) -> FullOutput {
+    let phase = crate::fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS + 0.01;
+    time.set(time.get() + phase);
+    frame(ctx, vec![Event::PointerMoved(Pos2::new(540., 16.))], &mut draw);
+    time.set(time.get() + phase);
+    frame(ctx, Vec::new(), &mut draw)
 }
 
 fn has_text(output: &FullOutput, part: &str) -> bool {
@@ -58,6 +113,14 @@ fn has_text(output: &FullOutput, part: &str) -> bool {
         .shapes
         .iter()
         .any(|entry| matches!(&entry.shape, egui::Shape::Text(t) if t.galley.text().contains(part)))
+}
+
+fn has_visible_text(output: &FullOutput, part: &str) -> bool {
+    output.shapes.iter().any(|entry| {
+        matches!(&entry.shape, egui::Shape::Text(text)
+            if text.galley.text().contains(part)
+                && entry.clip_rect.contains(text.pos + text.galley.size() * 0.5))
+    })
 }
 
 fn aquarium_textures(ctx: &egui::Context, output: &FullOutput) -> std::collections::BTreeSet<egui::TextureId> {
@@ -199,8 +262,9 @@ fn fullscreen_atlas_browses_one_strain_at_a_time_and_can_mix_filtered_fish() {
     let mut settings = crate::storage::ScreensaverSettings::default();
     page.open_moscow_aquarium(index, &book, 0.);
     let mut history = crate::navigation::History::default();
+    let time = std::cell::Cell::new(0.);
     let mut draw = |ui: &mut egui::Ui| {
-        page.show_moscow_aquarium(ui, &book, &mut settings, 0., &mut history);
+        page.show_moscow_aquarium(ui, &book, &mut settings, time.get(), &mut history);
     };
 
     let initial = frame(&ctx, Vec::new(), &mut draw);
@@ -216,7 +280,7 @@ fn fullscreen_atlas_browses_one_strain_at_a_time_and_can_mix_filtered_fish() {
 
     click(&ctx, Strain::MoscowBlue.label(), &mut draw);
     click(&ctx, Strain::YellowPearl.label(), &mut draw);
-    let second_group = frame(&ctx, Vec::new(), &mut draw);
+    let second_group = finish_school_change(&ctx, &time, &mut draw);
     assert!(has_text(&second_group, Strain::YellowPearl.label()));
     let second_strain = aquarium_textures(&ctx, &second_group);
     assert_eq!(second_strain.len(), 2);
@@ -224,25 +288,25 @@ fn fullscreen_atlas_browses_one_strain_at_a_time_and_can_mix_filtered_fish() {
 
     click(&ctx, "Весь каталог", &mut draw);
     click(&ctx, "Красная черноголовка", &mut draw);
-    let single_line = frame(&ctx, Vec::new(), &mut draw);
+    let single_line = finish_school_change(&ctx, &time, &mut draw);
     assert_eq!(aquarium_textures(&ctx, &single_line).len(), 2);
 
     click(&ctx, "Красная черноголовка", &mut draw);
     click(&ctx, "Весь каталог", &mut draw);
-    assert!(has_text(&frame(&ctx, Vec::new(), &mut draw), Strain::YellowPearl.label()));
+    assert!(has_text(&finish_school_change(&ctx, &time, &mut draw), Strain::YellowPearl.label()));
 
     click(&ctx, "Только самцы", &mut draw);
-    let males = aquarium_textures(&ctx, &frame(&ctx, Vec::new(), &mut draw));
+    let males = aquarium_textures(&ctx, &finish_school_change(&ctx, &time, &mut draw));
     assert_eq!(males.len(), 1);
     assert!(males.is_subset(&second_strain));
 
     click(&ctx, "Только самки", &mut draw);
-    let females = aquarium_textures(&ctx, &frame(&ctx, Vec::new(), &mut draw));
+    let females = aquarium_textures(&ctx, &finish_school_change(&ctx, &time, &mut draw));
     assert_eq!(females.len(), 1);
     assert!(females.is_subset(&second_strain) && females.is_disjoint(&males));
 
     click(&ctx, "Случайный набор", &mut draw);
-    let mixed = frame(&ctx, Vec::new(), &mut draw);
+    let mixed = finish_school_change(&ctx, &time, &mut draw);
     assert!(aquarium_textures(&ctx, &mixed).len() > 2);
     assert!(has_text(&mixed, "Другой набор"));
     click(&ctx, "Запустить заставку", &mut draw);
@@ -413,8 +477,10 @@ fn fullscreen_atlas_can_set_the_fish_count_to_120() {
     let mut settings = crate::storage::ScreensaverSettings::default();
     let mut history = crate::navigation::History::default();
     let time = std::cell::Cell::new(0.);
+    let selected_count = std::cell::Cell::new(settings.atlas_fish_count);
     let mut draw = |ui: &mut egui::Ui| {
         page.show_moscow_aquarium(ui, &book, &mut settings, time.get(), &mut history);
+        selected_count.set(settings.atlas_fish_count);
     };
     let count = |output: &FullOutput| aquarium_mesh_textures::<Vec<_>>(&ctx, output).len();
     let initial = frame(&ctx, Vec::new(), &mut draw);
@@ -434,7 +500,9 @@ fn fullscreen_atlas_can_set_the_fish_count_to_120() {
         repeat: false,
         modifiers: Default::default(),
     }], &mut draw);
-    assert_eq!(count(&frame(&ctx, Vec::new(), &mut draw)), 120);
+    frame(&ctx, Vec::new(), &mut draw);
+    assert_eq!(selected_count.get(), 120, "Enter commits the selected fish count");
+    assert_eq!(count(&finish_school_change(&ctx, &time, &mut draw)), 120);
 }
 
 #[test]
@@ -509,8 +577,7 @@ fn atlas_tip_follows_the_active_tab_in_both_languages() {
             assert!(has_text(&opened, aquarium_answer));
 
             click(&ctx, atlas_tab, &mut draw);
-            let photos = frame(&ctx, Vec::new(), &mut draw);
-            assert!(has_text(&photos, photo_tip));
+            let photos = scroll_to_text(&ctx, photo_tip, &mut draw);
             assert!(!has_text(&photos, aquarium_tip));
             assert!(!has_text(&photos, aquarium_answer));
             assert!(!has_text(&photos, photo_answer));
@@ -582,28 +649,26 @@ fn gulfstream_photo_actions_select_the_correct_founders_and_skip_the_daughter() 
             received = Some(stock);
         }
     };
+    scroll_to_text(&ctx, "Взять самку", &mut draw);
     click(&ctx, "Взять самку", &mut draw);
     assert_eq!(received.take(), Some((Strain::MoscowBlue, Sex::Dam)));
     click(&ctx, "→", |ui| {
         show(ui, &mut page, &book);
     });
-    click(
-        &ctx,
-        "Взять самца",
-        |ui| {
-            if let Some(stock) = show(ui, &mut page, &book) {
-                received = Some(stock);
-            }
-        },
-    );
+    let mut draw = |ui: &mut egui::Ui| {
+        if let Some(stock) = show(ui, &mut page, &book) {
+            received = Some(stock);
+        }
+    };
+    scroll_to_text(&ctx, "Взять самца", &mut draw);
+    click(&ctx, "Взять самца", &mut draw);
     assert_eq!(received.take(), Some((Strain::YellowPearl, Sex::Sire)));
     click(&ctx, "→", |ui| {
         show(ui, &mut page, &book);
     });
-    let daughter = frame(&ctx, Vec::new(), |ui| {
+    let daughter = scroll_to_text(&ctx, "Самка первого поколения", |ui| {
         show(ui, &mut page, &book);
     });
-    assert!(has_text(&daughter, "Самка первого поколения"));
     assert!(!has_text(&daughter, "Взять самку"));
     assert!(!has_text(&daughter, "Взять самца"));
 }
@@ -617,24 +682,26 @@ fn fish_keeping_tips_opens_stock_cards_and_keeps_growth_as_a_reference() {
         panels: crate::panels::Panels::expanded_for_tests(),
         ..Default::default()
     };
-    let catalogue = frame(&ctx, Vec::new(), |ui| {
+    let catalogue = scroll_to_text(&ctx, "Fish Keeping Tips · Blue Grass · 6:45", |ui| {
         assert!(show(ui, &mut page, &book).is_none());
     });
-    assert!(has_text(&catalogue, "Fish Keeping Tips · Blue Grass · 6:45"));
-    assert!(has_text(&catalogue, "Взять самку") && has_text(&catalogue, "Взять самца"));
+    assert!(has_visible_text(&catalogue, "Взять самку") && has_visible_text(&catalogue, "Взять самца"));
 
     page.fish_keeping_tips = crate::media::fish_keeping_tips::ATLAS.len();
-    let growth = frame(&ctx, Vec::new(), |ui| {
+    let growth = scroll_to_text(&ctx, "Мальки · 1:02", |ui| {
         assert!(show(ui, &mut page, &book).is_none());
     });
-    assert!(has_text(&growth, "Мальки · 1:02") && has_text(&growth, "Взрослые · 5:26"));
+    assert!(has_visible_text(&growth, "Мальки · 1:02"));
+    let adults = scroll_to_text(&ctx, "Взрослые · 5:26", |ui| {
+        assert!(show(ui, &mut page, &book).is_none());
+    });
+    assert!(has_visible_text(&adults, "Взрослые · 5:26"));
     assert!(!has_text(&growth, "Взять самку") && !has_text(&growth, "Взять самца"));
 }
 
 #[test]
 fn each_pedigree_import_button_returns_the_identified_stock() {
     use Strain::*;
-    let ctx = egui::Context::default();
     let book = guppy_garden::breeding_room::BreedingRoom::default();
     let mut page = GuidePage {
         topic: Topic::Pedigrees,
@@ -656,21 +723,21 @@ fn each_pedigree_import_button_returns_the_identified_stock() {
         ),
     ];
     for &(study, stocks) in expected {
+        let ctx = egui::Context::default();
         page.case = pedigrees::CASES
             .iter()
             .position(|case| case.study == study)
             .unwrap();
         for &strain in stocks {
             let mut received = None;
-            click(
-                &ctx,
-                &format!("Взять самца · {}", strain.label()),
-                |ui| {
-                    if let Some(stock) = show(ui, &mut page, &book) {
-                        received = Some(stock);
-                    }
-                },
-            );
+            let mut draw = |ui: &mut egui::Ui| {
+                if let Some(stock) = show(ui, &mut page, &book) {
+                    received = Some(stock);
+                }
+            };
+            let action = format!("Взять самца · {}", strain.label());
+            scroll_to_text(&ctx, &action, &mut draw);
+            click(&ctx, &action, &mut draw);
             assert_eq!(received, Some((strain, Sex::Sire)));
         }
     }
@@ -877,24 +944,21 @@ fn an_archive_photo_identifies_the_book_and_the_page_without_opening_an_external
         topic: Topic::Sources,
         ..Default::default()
     };
-    click(
-        &ctx,
-        "Посмотреть вилочную гуппи и гвоздику",
-        |ui| {
-            show(ui, &mut page, &book);
-        },
-    );
-    let photo = frame(&ctx, Vec::new(), |ui| {
+    let mut draw = |ui: &mut egui::Ui| {
         show(ui, &mut page, &book);
-    });
+    };
+    let action = "Посмотреть вилочную гуппи и гвоздику";
+    scroll_to_text(&ctx, action, &mut draw);
+    let [pressed, released] = click_frames(&ctx, action, &mut draw);
+    let photo = scroll_to_text(&ctx, "с. 7, верхний кадр", &mut draw);
     assert!(has_text(&photo, "Вилочная гуппи"));
     assert!(has_text(&photo, "с. 7, верхний кадр"));
     assert!(has_text(&photo, "guppi_i_drugie_zhivorodyashie.rar"));
     assert!(
-        photo
-            .platform_output
-            .commands
-            .iter()
-            .all(|cmd| !matches!(cmd, egui::OutputCommand::OpenUrl(_)))
+        [&pressed, &released, &photo].into_iter().all(|output| {
+            output.platform_output.commands.iter().all(|cmd| {
+                !matches!(cmd, egui::OutputCommand::OpenUrl(_))
+            })
+        })
     );
 }

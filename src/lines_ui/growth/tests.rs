@@ -40,7 +40,7 @@ fn brood_growth_screensaver_reads_the_current_broods_own_age_after_every_switch(
     }
     session.tab = Tab::Brood;
     session.shown_brood = Some(2);
-    session.screensaver.brood_seconds = 1;
+    session.screensaver.brood_seconds = 4;
     session.growth_views.view_mut(2).age = BroodAge::NEWBORN;
     session.growth_views.view_mut(0).age = BroodAge::JUVENILE;
     let ctx = egui::Context::default();
@@ -50,9 +50,14 @@ fn brood_growth_screensaver_reads_the_current_broods_own_age_after_every_switch(
         click(&ctx, &mut session, "Screensaver");
         click(&ctx, &mut session, "Start screensaver");
         for (time, expected) in [
-            (0., "Juveniles · week 6"),
-            (1.1, "Adults"),
-            (2.2, "Newborns"),
+            (0.6, "Newborns"),
+            (1.3, "Juveniles · week 6"),
+            (4., "Juveniles · week 6"),
+            (4.6, "Juveniles · week 6"),
+            (5.3, "Adults"),
+            (8., "Adults"),
+            (8.6, "Adults"),
+            (9.3, "Newborns"),
         ] {
             let out = frame_at(
                 &ctx,
