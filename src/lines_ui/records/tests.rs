@@ -532,6 +532,25 @@ fn inspection_fish(output: &egui::FullOutput) -> &egui::Mesh {
 }
 
 #[test]
+fn yellow_pearl_inspection_shows_the_rendered_exhibition_proportions() {
+    let mut session = LineSession::load(None, false);
+    let id = session.book.introduce(Origin::Stock(Strain::YellowPearl), Sex::Sire);
+    let text = expanded_text(Language::Russian, |ui| session.inspector(ui, id, 0.));
+
+    for label in [
+        "Выставочный облик",
+        "серебристый корпус, лимонный хвост",
+        "80% длины корпуса · 90°",
+        "Корпус 28 мм",
+        "Идеальные размеры · 2 из 2",
+        "7,6 мм за основанием хвоста (27% корпуса)",
+        "Кончик на уровне конца первой трети хвоста.",
+    ] {
+        assert!(text.contains(label), "missing {label:?}\n{text}");
+    }
+}
+
+#[test]
 fn inspection_aligns_the_hint_and_rotation_buttons() {
     with_language(Language::Russian, || {
         for scale in [1., 1.5] {

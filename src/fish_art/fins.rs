@@ -177,6 +177,12 @@ pub(super) fn pectoral(
     }
 }
 
+pub(super) fn unsupported_web(water_flow: f32, display: f32) -> f32 {
+    let current = smooth(0.10, 0.67, water_flow);
+    // A courting fish can deliberately hold the rays open while hovering.
+    1. - current.max(smooth(0.05, 0.70, display))
+}
+
 /// Flex relative to the insertion. x is longitudinal displacement, y is
 /// extension, z is lateral deflection, all in units of local ray height.
 pub(super) fn dorsal_flex(pose: &Pose, rear: f32, free: f32, effort: f32) -> (f32, f32, f32) {

@@ -4,7 +4,8 @@ use crate::fish_art::{BroodAge, line_portrait_at_age, line_portrait_limit};
 use bevy_egui::egui::{self, ColorImage, Context, Rect, vec2};
 use guppy_garden::{
     Sex,
-    lineage::{Genome, Strain},
+    breeding_room::Origin,
+    lineage::{Appearance, Genome, Strain},
 };
 
 #[test]
@@ -287,6 +288,54 @@ fn wild_double_sword_male_shows_a_yellow_upper_ray_blue_lower_blade_and_clear_we
 }
 
 #[test]
+fn yellow_pearl_show_dorsal_is_visible_over_the_yellow_caudal() {
+    use crate::fish_art::{InspectionAngle, inspect_line};
+    use egui::{Pos2, pos2};
+
+    let sex = Sex::Sire;
+    let colours = |look| {
+        let out = Context::default().run(Default::default(), |ctx| {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            inspect_line(&painter, sex, look, pos2(210., 110.), 95.,
+                BroodAge::ADULT, InspectionAngle::default(), 0.);
+        });
+        let image = super::rasterized(&out, [420, 220]);
+        let [mouth, joint] = body_landmarks(&out, sex, look, BroodAge::ADULT)
+            .map(|[x, y]| pos2(x, y));
+        let axis = mouth - joint;
+        let unit = axis.length_sq();
+        let (mut dorsal, mut tail, mut flank) = (0, 0, 0);
+        for (index, colour) in image.pixels.iter().enumerate() {
+            let [r, g, b, alpha] = colour.to_srgba_unmultiplied();
+            if alpha < 110 { continue; }
+            let pixel = Pos2::new((index % 420) as f32 + 0.5, (index / 420) as f32 + 0.5);
+            let relative = pixel - joint;
+            let along = relative.dot(axis) / unit;
+            let across = relative.dot(vec2(-axis.y, axis.x)) / unit;
+            let light = r.min(g).min(b) > 110 && r.max(g).max(b) - r.min(g).min(b) < 54;
+            if light && (-0.30..-0.13).contains(&along) && (-0.34..-0.035).contains(&across) {
+                dorsal += 1;
+            }
+            if r.min(g) > 138 && r.min(g).saturating_sub(b) > 55
+                && (-0.60..-0.18).contains(&along) && (0.02..0.31).contains(&across)
+            {
+                tail += 1;
+            }
+            if light && (0.51..0.76).contains(&along) && (-0.064..0.065).contains(&across) {
+                flank += 1;
+            }
+        }
+        (dorsal, tail, flank)
+    };
+
+    let documented = Genome::founder(Strain::YellowPearl, sex).appearance(sex);
+    let shown = Origin::Stock(Strain::YellowPearl).appearance(sex);
+    assert_eq!(colours(documented).0, 0, "short archival dorsal over the caudal");
+    let (dorsal, tail, flank) = colours(shown);
+    assert!(dorsal > 50 && tail > 120 && flank > 60, "dorsal={dorsal}, tail={tail}, flank={flank}");
+}
+
+#[test]
 fn visual_audit_exports_every_catalogue_portrait() {
     let Ok(dir) = std::env::var("GUPPY_VISUAL_AUDIT_DIR") else {
         return;
@@ -296,6 +345,7 @@ fn visual_audit_exports_every_catalogue_portrait() {
     let view = vec2(420., 220.);
     let rect = Rect::from_min_size(egui::Pos2::ZERO, view);
     let overhead = std::env::var("GUPPY_VISUAL_AUDIT_PROJECTION").as_deref() == Ok("top");
+    let show_reference = std::env::var_os("GUPPY_VISUAL_AUDIT_SHOW_REFERENCE").is_some();
     let age = std::env::var("GUPPY_VISUAL_AUDIT_WEEK").map_or(BroodAge::ADULT, |week| {
         BroodAge::at_week(week.parse().expect("game week"))
     });
@@ -305,7 +355,7 @@ fn visual_audit_exports_every_catalogue_portrait() {
         let key = format!("{strain:?}");
         if stocks.as_ref().is_some_and(|list| !list.split(',').any(|s| s == key)) { continue; }
         for sex in [Sex::Sire, Sex::Dam] {
-            let look = Genome::founder(strain, sex).appearance(sex);
+            let look = audited_appearance(strain, sex, show_reference);
             let size = (view.x * 0.31)
                 .min(view.y * 0.74)
                 .min(line_portrait_limit(sex, look, view) * 0.90);
@@ -314,9 +364,10 @@ fn visual_audit_exports_every_catalogue_portrait() {
                 let painter = ctx
                     .layer_painter(egui::LayerId::background())
                     .with_clip_rect(rect);
-                if overhead {
+                if overhead || show_reference {
                     use crate::fish_art::{InspectionAngle, inspect_line};
-                    let angle = InspectionAngle { yaw: 0., elevation: std::f32::consts::FRAC_PI_2 };
+                    let elevation = if overhead { std::f32::consts::FRAC_PI_2 } else { 0. };
+                    let angle = InspectionAngle { yaw: 0., elevation };
                     inspect_line(&painter, sex, look, rect.center(), size, age, angle, 0.);
                 } else {
                     line_portrait_at_age(&painter, sex, look, rect.center(), size, 0., age);
@@ -354,18 +405,27 @@ fn catalogue_inspection_and_swimming_use_the_expressed_fish_at_each_age() {
     let dir = std::path::PathBuf::from(dir);
     std::fs::create_dir_all(&dir).unwrap();
     let rect = Rect::from_min_size(egui::Pos2::ZERO, vec2(240., 144.));
+    let show_reference = std::env::var_os("GUPPY_VISUAL_AUDIT_SHOW_REFERENCE").is_some();
+    let stocks = std::env::var("GUPPY_VISUAL_AUDIT_STRAINS").ok();
     for (index, &strain) in Strain::ALL.iter().enumerate() {
+        let key = format!("{strain:?}");
+        if stocks.as_ref().is_some_and(|list| !list.split(',').any(|s| s == key)) {
+            continue;
+        }
         for sex in [Sex::Sire, Sex::Dam] {
-            let look = Genome::founder(strain, sex).appearance(sex);
+            let look = audited_appearance(strain, sex, show_reference);
             let mut rng = StdRng::seed_from_u64(937);
             let mut route = brood_routes(1, 0., &mut rng).pop().unwrap();
             let mut strip = ColorImage::filled([960, 144], egui::Color32::TRANSPARENT);
             for frame in 0..4 {
-                let age = if frame == 0 { BroodAge::at_week(5) } else { BroodAge::ADULT };
+                let age = if frame == 0 && !show_reference { BroodAge::at_week(5) } else { BroodAge::ADULT };
                 let out = Context::default().run(Default::default(), |ctx| {
                     let p = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
                     if frame < 2 {
-                        inspect_line(&p, sex, look, rect.center(), 70., age, InspectionAngle::default(), 0.);
+                        let angle = if show_reference && frame == 1 {
+                            InspectionAngle { yaw: 0.53, elevation: 0.22 }
+                        } else { InspectionAngle::default() };
+                        inspect_line(&p, sex, look, rect.center(), 70., age, angle, 0.);
                     } else {
                         let time = if frame == 2 { 0.3 } else { 1.1 };
                         let (mut pose, depth, effort) = brood_pose(rect, 70., &mut route, time);
@@ -385,7 +445,45 @@ fn catalogue_inspection_and_swimming_use_the_expressed_fish_at_each_age() {
             }
             let side = if sex == Sex::Sire { "sire" } else { "dam" };
             save(&dir.join(format!("{index:03}-{strain:?}-{side}.png")), &strip);
+            if show_reference && strain == Strain::YellowPearl && sex == Sex::Sire {
+                export_yellow_pearl_fin_states(&dir, look);
+            }
         }
+    }
+}
+
+fn export_yellow_pearl_fin_states(dir: &std::path::Path, look: Appearance) {
+    use crate::fish_art::{LineView, Pose, draw_line_at_age};
+
+    const WIDTH: usize = 360;
+    const HEIGHT: usize = 200;
+    let rect = Rect::from_min_size(egui::Pos2::ZERO, vec2(WIDTH as f32, HEIGHT as f32));
+    let flows = [1., 0.42, 0.];
+    let strip_width = WIDTH * flows.len();
+    let mut strip = ColorImage::filled([strip_width, HEIGHT], egui::Color32::TRANSPARENT);
+
+    // Keep the side view, scale, and stroke phase fixed so only the water flow changes.
+    for (column, flow) in flows.into_iter().enumerate() {
+        let out = Context::default().run(Default::default(), |ctx| {
+            let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
+            let mut pose = Pose::portrait(rect.center(), 145., 1., 0.);
+            pose.water_flow = flow;
+            draw_line_at_age(&painter, Sex::Sire, look, pose, LineView::Inspection(0.), BroodAge::ADULT);
+        });
+        let image = super::rasterized(&out, [WIDTH, HEIGHT]);
+        for (y, row) in image.pixels.chunks_exact(WIDTH).enumerate() {
+            let start = y * strip_width + column * WIDTH;
+            strip.pixels[start..start + WIDTH].copy_from_slice(row);
+        }
+    }
+    save(&dir.join("001-YellowPearl-sire-fin-states.png"), &strip);
+}
+
+fn audited_appearance(strain: Strain, sex: Sex, show_reference: bool) -> Appearance {
+    if show_reference {
+        Origin::Stock(strain).appearance(sex)
+    } else {
+        Genome::founder(strain, sex).appearance(sex)
     }
 }
 

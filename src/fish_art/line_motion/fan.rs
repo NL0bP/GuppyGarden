@@ -118,7 +118,7 @@ pub(super) fn pigment_tile(shape: &Caudal, dorsal: bool) -> Option<egui::Rect> {
 }
 
 const SAIL_RAYS: usize = 97;
-const SAIL_NODES: [f32; 14] = [
+pub(super) const SAIL_NODES: [f32; 14] = [
     0., 0.055, 0.11, 0.18, 0.26, 0.36, 0.46, 0.56, 0.67, 0.77, 0.86, 0.94, 0.986, 1.,
 ];
 
@@ -182,6 +182,7 @@ pub(super) fn dorsal(
     let root = tail_root(sex);
     let pigment = pigment_tile(shape, true);
     let facing = fish.pose.yaw.cos();
+    let slack = super::fin_rest::slack(fish, &shape.look);
     let white_dorsal = f32::from(shape.look.line_pigments.white_dorsal) / 255. * swept * shape.age.fins();
     for (i, uv_ray) in source_rays().iter().enumerate() {
         let q = i as f32 / (SAIL_RAYS - 1) as f32;
@@ -202,9 +203,9 @@ pub(super) fn dorsal(
         let depth = if rim.y < 0. { egui::lerp(height..=0.44 * width, swept) } else { height };
         let edge_y = -depth * egui::lerp((1. - q) * 0.74..=rim.y, dose);
         for &t in &SAIL_NODES {
-            let (sweep, extension, sway) = fins::dorsal_flex(fish.pose, q, t, fish.effort);
+            let (sweep, extension, sway) = fish.dorsal_flex(q, t);
             let (relief, fold_light) = pleat.at(t);
-            let relief = relief * relief_scale;
+            let relief = relief * relief_scale * fish.fin_motion(false);
             let free = t * t;
             let hem = 1. + (0.019 + 0.020 * drape) * relief * free * dose;
             let u = joint + (edge_u - joint) * t * hem + width * 0.31 * sweep * free;
@@ -231,10 +232,11 @@ pub(super) fn dorsal(
             );
             let light = fins::lit(fish.light, 0.97 + 0.23 * fold_light * relief_scale * dose + 0.12 * sway);
             let alpha = if t >= 1. { 142 } else { 255 };
+            let point = super::fin_rest::dorsal_point(shape, sex, vec2(joint, attached_y), Vec3::new(u, y, z), t, slack);
             fish.vertex(
                 mesh,
                 depths,
-                fish.spatial_point(u, y, z, fish.spine.sample(u)),
+                fish.spatial_point(point.x, point.y, point.z, fish.spine.sample(point.x)),
                 atlas_uv,
                 Color32::from_rgba_unmultiplied(light.r(), light.g(), light.b(), alpha),
             );
@@ -286,6 +288,7 @@ mod tests {
             elevation: Some((0., 1.)),
             depth_order: true,
             reference_tail: None,
+            neutral: false,
         };
         let mut mesh = Mesh::default();
         let mut z = Vec::new();

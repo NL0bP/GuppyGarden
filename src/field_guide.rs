@@ -1,5 +1,5 @@
 use bevy_egui::egui::{self, TextureHandle, Vec2, pos2, vec2};
-use guppy_garden::localization::text as tr;
+use guppy_garden::localization::{pick, text as tr};
 use guppy_garden::{
     Sex,
     breeding_room::Study,
@@ -49,7 +49,7 @@ fn standard_row(form: TailForm) -> usize {
 }
 
 /// Numeric ideals concern caudal length and opening. A specified rear edge is a limit.
-/// The body length printed on each drawing has no eligibility threshold in this edition.
+/// The body length in the standard's description has no eligibility threshold in this edition.
 pub(super) fn standard_match(target: TailForm, look: Appearance) -> StandardMatch {
     use standards::Reading::{Above, Below, Different, Ideal};
     let standard = &STANDARDS[standard_row(target)];
@@ -69,9 +69,9 @@ pub(super) fn standard_match(target: TailForm, look: Appearance) -> StandardMatc
 pub(super) fn standard_hint(target: TailForm) -> String {
     let row = &STANDARDS[standard_row(target)];
     let mut hint = guppy_garden::localized_format!(
-        "На рисунке корпус {} мм. Хвост в процентах корпуса · {}.",
-        "Body length in the figure: {} mm. Tail as a share of body length · {}.",
-        row.body_mm,
+        "Длина корпуса в описании стандарта · {} мм. Хвост в процентах корпуса · {}.",
+        "Body length in the standard's description · {} mm. Tail as a share of body length · {}.",
+        target.show_body_mm(),
         row.length.description("%")
     );
     if let Some(rule) = row.opening {
@@ -97,6 +97,16 @@ pub(super) fn standard_comparison(
     look: Appearance,
     body_mm: f32,
 ) {
+    standard_comparison_with_tip(ui, target, look, body_mm, None);
+}
+
+fn standard_comparison_with_tip(
+    ui: &mut egui::Ui,
+    target: TailForm,
+    look: Appearance,
+    body_mm: f32,
+    dorsal_tip_pct: Option<i16>,
+) {
     crate::help::Tip::Standards.show(ui);
     let form = &STANDARDS[standard_row(target)];
     let result = standard_match(target, look);
@@ -119,9 +129,15 @@ pub(super) fn standard_comparison(
         ));
     }
     ui.label(if result.meets_known_limits {
-        tr("Все применимые границы и требования к кромке соблюдены.")
+        pick(
+            "Проверяемые границы хвоста и требования к кромке соблюдены.",
+            "The checked tail limits and rear edge requirements are met.",
+        )
     } else {
-        tr("Есть отклонение от опубликованной границы или заданной кромки.")
+        pick(
+            "Есть отклонение от границы хвоста или заданной кромки.",
+            "A tail measurement or the rear edge differs from the standard.",
+        )
     });
     if result.specified_ideals > 0 {
         ui.label(guppy_garden::localized_format!(
@@ -152,13 +168,85 @@ pub(super) fn standard_comparison(
         dimension(look.dorsal_length_pct),
         dimension(look.dorsal_height_pct)
     ));
-    let tip = if target == TailForm::Round {
-        tr("до начала хвоста")
-    } else {
-        tr("до первой трети хвоста")
-    };
-    ui.weak(guppy_garden::localized_format!("У эталона кончик спинного плавника доходит {tip}. Для сравнения его положения нужна также координата основания плавника.", "The reference dorsal fin tip reaches {tip}. Comparing its position also requires the fin's base position."));
+    dorsal_tip_comparison(ui, target, look.tail_length, body_mm, dorsal_tip_pct);
     ui.weak(tr("Предварительный осмотр применим к обоим полам. Длины сравниваются в боковой проекции взрослой игровой рыбы."));
+}
+
+fn dorsal_tip_comparison(
+    ui: &mut egui::Ui,
+    target: TailForm,
+    tail_length: u8,
+    body_mm: f32,
+    dorsal_tip_pct: Option<i16>,
+) {
+    use std::cmp::Ordering::{Equal, Greater, Less};
+
+    let tail_base_reference = target == TailForm::Round;
+    let goal = if tail_base_reference {
+        pick("начала хвоста", "the tail base")
+    } else {
+        pick(
+            "конца первой трети хвоста",
+            "the end of the first third of the tail",
+        )
+    };
+    let Some(tip_pct) = dorsal_tip_pct else {
+        ui.weak(guppy_garden::localized_format!(
+            "У эталона кончик спинного плавника доходит до {goal}.",
+            "The reference dorsal tip reaches {goal}."
+        ));
+        return;
+    };
+    let has_body_length = body_mm.is_finite() && body_mm > 0.;
+    let pct = tip_pct.unsigned_abs();
+    let side = match tip_pct.cmp(&0) {
+        Less => pick("перед основанием хвоста", "before the tail base"),
+        Equal => pick("на уровне основания хвоста", "level with the tail base"),
+        Greater => pick("за основанием хвоста", "beyond the tail base"),
+    };
+    let position = if pct == 0 {
+        side.into()
+    } else if has_body_length {
+        guppy_garden::localized_format!(
+            "{} {side} ({pct}% корпуса)",
+            "{} {side} ({pct}% of body length)",
+            mm(body_mm * f32::from(pct) / 100.)
+        )
+    } else {
+        guppy_garden::localized_format!("{pct}% корпуса {side}", "{pct}% of body length {side}")
+    };
+    ui.label(guppy_garden::localized_format!(
+        "Кончик спинного плавника · {position}.",
+        "Dorsal tip · {position}."
+    ));
+
+    // Both positions use the same whole-percent resolution as the side-view measurement.
+    let goal_pct = if tail_base_reference {
+        0
+    } else {
+        (i32::from(tail_length) + 1) / 3
+    };
+    let difference = i32::from(tip_pct) - goal_pct;
+    let delta_pct = difference.unsigned_abs() as f32;
+    let distance = if has_body_length {
+        mm(body_mm * delta_pct / 100.)
+    } else {
+        guppy_garden::localized_format!("{delta_pct:.1}% корпуса", "{delta_pct:.1}% of body length")
+    };
+    ui.weak(match difference.cmp(&0) {
+        Less => guppy_garden::localized_format!(
+            "До {goal} не хватает {distance}.",
+            "The tip falls {distance} short of {goal}."
+        ),
+        Equal => guppy_garden::localized_format!(
+            "Кончик на уровне {goal}.",
+            "The tip is level with {goal}."
+        ),
+        Greater => guppy_garden::localized_format!(
+            "Кончик доходит дальше {goal} на {distance}.",
+            "The tip extends {distance} beyond {goal}."
+        ),
+    });
 }
 
 #[derive(Default, PartialEq, Eq, Clone, Copy)]
@@ -319,6 +407,13 @@ fn show_topic(ui: &mut egui::Ui, controls: &mut egui::Ui, page: &mut GuidePage) 
             panels::picker(controls, "catalogue-standard", &mut page.standard, STANDARDS.len(), |i| format!("{}. {}", i + 1, tr(STANDARDS[i].name)));
             ui.add_space(6.);
             outline_and_reference(ui, page.standard);
+            ui.strong(pick(
+                "Игровой эталон формы · самец",
+                "In-game reference · male",
+            ));
+            let form = STANDARDS[page.standard].form;
+            let look = guppy_garden::breeding_room::Origin::Form(form).appearance(Sex::Sire);
+            video_strains::portrait(ui, Sex::Sire, look, 185.);
         }
         Topic::Sources => {
             if let Some(album) = archive::show(ui, controls, &mut page.archive) {
@@ -538,9 +633,9 @@ fn outline_and_reference(ui: &mut egui::Ui, index: usize) {
     let describe = |ui: &mut egui::Ui| {
         ui.strong(tr(form.name));
         ui.label(guppy_garden::localized_format!(
-            "Длина корпуса на рисунке · {} мм",
-            "Body length in the figure · {} mm",
-            form.body_mm
+            "Длина корпуса в описании стандарта · {} мм",
+            "Body length in the standard's description · {} mm",
+            form.form.show_body_mm()
         ));
         ui.label(guppy_garden::localized_format!(
             "Хвост в долях корпуса · {}",
@@ -597,10 +692,10 @@ fn mm(value: f32) -> String {
 fn measured_traits(ui: &mut egui::Ui, form: &Standard, look: Appearance, body_mm: f32) {
     if let Some(length_mm) = standards::tail_mm(body_mm, look.tail_length) {
         ui.label(guppy_garden::localized_format!(
-            "Корпус рыбы · {}. На рисунке эталона {} мм.",
-            "Fish body length · {}. The reference figure shows {} mm.",
+            "Корпус рыбы · {}. В описании стандарта {} мм.",
+            "Fish body length · {}. The standard's description lists {} mm.",
             mm(body_mm),
-            form.body_mm
+            form.form.show_body_mm()
         ));
         ui.label(guppy_garden::localized_format!(
             "Длина хвоста · {} ({}% корпуса) · {}",
@@ -656,7 +751,12 @@ fn measured_traits(ui: &mut egui::Ui, form: &Standard, look: Appearance, body_mm
     }
 }
 
-pub(super) fn standard_inspector(ui: &mut egui::Ui, look: Appearance, body_mm: f32) {
+pub(super) fn standard_inspector(
+    ui: &mut egui::Ui,
+    look: Appearance,
+    body_mm: f32,
+    dorsal_tip_pct: i16,
+) {
     let observed = standard_row(look.tail_form);
     let key = ui.id().with("specimen-standard");
     let mut selected = ui.data(|d| d.get_temp::<usize>(key)).unwrap_or(observed);
@@ -665,8 +765,11 @@ pub(super) fn standard_inspector(ui: &mut egui::Ui, look: Appearance, body_mm: f
     if previous != selected {
         ui.data_mut(|d| d.insert_temp(key, selected));
     }
-    standard_comparison(ui, STANDARDS[selected].form, look, body_mm);
+    standard_comparison_with_tip(ui, STANDARDS[selected].form, look, body_mm, Some(dorsal_tip_pct));
     ui.add_space(5.);
     outline_and_reference(ui, selected);
-    ui.weak(tr("Для проверки отдельных лучей и формы кончика спинного плавника нужны дополнительные измерения. В этой редакции балльная шкала вынесена в отдельный документ."));
+    ui.weak(pick(
+        "Форма спинного плавника описана словами и показана на схеме. В этой редакции балльная шкала вынесена в отдельный документ.",
+        "The standard describes and illustrates the dorsal-fin shape. This edition lists the scoring scale in a separate document.",
+    ));
 }

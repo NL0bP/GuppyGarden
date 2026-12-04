@@ -159,6 +159,7 @@ impl CoverPigments {
     }
 }
 
+/// Adult colour and geometry used by the renderer and specimen comparisons.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct Appearance {
     pub fin_folds: FinFolds,
@@ -182,6 +183,8 @@ pub struct Appearance {
     /// Reduction of the broad dumbo ear on the observed gold stock (0, 1 or 2 copies).
     pub narrow_dumbo_copies: u8,
     pub ornaments: u32,
+    /// The geometry represents an exhibit prepared to the selected show standard.
+    pub show_reference: bool,
     pub tail_form: TailForm,
     pub tail_length: u8,
     /// Change to the adult tail length in percentage points of body length.
@@ -198,6 +201,46 @@ pub struct Appearance {
 }
 
 impl Appearance {
+    pub(crate) fn as_show_reference(
+        mut self,
+        form: TailForm,
+        sex: Sex,
+        keep_larger_measures: bool,
+    ) -> Self {
+        use TailForm::*;
+        let (length, opening, edge) = form.reference();
+        self.show_reference = true;
+        self.tail_form = form;
+        self.tail_length = if keep_larger_measures && matches!(form, Fan | Skirt) {
+            length.max(self.tail_length)
+        } else {
+            length
+        };
+        self.tail_angle = if keep_larger_measures && matches!(form, Fan | Triangle) {
+            opening.max(self.tail_angle)
+        } else {
+            opening
+        };
+        self.tail_edge = edge;
+        self.tail_quality = 100;
+        let reach = if form == Round { 0 } else { (self.tail_length + 1) / 3 };
+        self.dorsal_length_pct = 56 + reach;
+        // The text describes the fin contours. Height uses the game's model scale.
+        self.dorsal_height_pct = match form {
+            Round | Spade | Skirt => 12,
+            Needle | LowerSword | UpperSword | DoubleSword => 10,
+            Spear | AcuteFan => 13,
+            Lyre => 14,
+            Flag => 11,
+            Triangle => 18,
+            Fan => 20,
+        };
+        if sex == Sex::Sire {
+            self.body_length_mm = form.show_body_mm();
+        }
+        self
+    }
+
     pub fn dorsal_pigment(self) -> Option<[u8; 3]> {
         if self.dorsal_tint == 0 {
             return self.dorsal;
@@ -356,13 +399,12 @@ impl Appearance {
             description.push_str(tr(". Отлив на боку — "));
             description.push_str(visible_colour_word(accent));
         }
-        if let Some(dorsal) = self.dorsal_pigment() {
-            description.push_str(tr(". Спинной плавник — "));
-            let label = self.grass_fin_label()
-                .filter(|_| self.dorsal_tint == 0)
-                .unwrap_or_else(|| visible_colour_word(dorsal));
-            description.push_str(label);
-        }
+        let dorsal = self.dorsal_pigment().unwrap_or(self.fin);
+        let label = self.grass_fin_label()
+            .filter(|_| self.dorsal_tint == 0)
+            .unwrap_or_else(|| visible_colour_word(dorsal));
+        description.push_str(tr(". Спинной плавник — "));
+        description.push_str(label);
         description
     }
 }
@@ -1449,6 +1491,7 @@ impl Selection {
                 u8::from(self.fin.0 == [201, 211, 88]) + u8::from(self.fin.1 == [201, 211, 88])
             } else { 0 },
             ornaments,
+            show_reference: false,
             tail_form,
             tail_length,
             tail_length_delta,

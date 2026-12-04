@@ -277,9 +277,13 @@ Use the trait menu for X-linked raspberry, Var, Y-linked maculatus and the M/G/E
 <!-- help:standards -->
 ## Comparing show standards
 
-Open Atlas and Show standards for the 13 tail outlines from the 2007 Russian edition. In a fish card, expand Compare with show standard to choose a class and see the measured tail length, opening and rear edge. Length is relative to the body, excluding the tail. The actual body length in millimeters can also be used to convert the class requirement.
+Open Atlas and Show standards for the 13 outlines from the 2007 Russian edition and their game models. In Inspection, expand Compare with show standard to choose a class and compare the outline, tail length, opening and rear edge. Measurements use a side view with the fins spread. The dorsal tip is measured relative to the caudal base, and lengths are expressed relative to the body excluding the tail.
 
-Use the show-class filter when looking for breeders, or add a male or female of a reference form under Families. Some details of the original drawings call for measurements beyond those made in the game.
+The Show reference label identifies a founder displaying its class's ideal game shape. Breeding and pedigree records use the stored parental gene copies. Fish born in a brood show their own dimensions and fin edges, including any changes at birth.
+
+In the aquarium, the fins open as the fish swims. When it comes to a stop, the dorsal settles along the back and the tail narrows and droops. Stiff rays bend less. The measurements in Inspection use the spread pose throughout.
+
+Use the show-class filter to find breeders with the same measurements used in Inspection. Under Families, you can add a male or female of a reference form. Some details of the original drawings call for measurements beyond those made in the game.
 
 <!-- tip:standards -->
 ### How do I compare tails on fish of different sizes?

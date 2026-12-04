@@ -218,7 +218,7 @@ impl SelectionTable {
                     (tr("Длина корпуса"), tr(" мм"), 44),
                     (tr("Высота корпуса"), "%", 37),
                     (tr("Высота спинного плавника"), "%", *BodyMeasure::DorsalHeight.range().end()),
-                    (tr("Длина спинного плавника"), "%", *BodyMeasure::DorsalLength.range().end()),
+                    (tr("Длина спинного плавника"), "%", 100),
                 ];
                 for (range, (label, unit, normal_max)) in self.filter.measurements.iter_mut().zip(dimensions) {
                     crate::appearance::control_row(ui, |ui| {
@@ -278,11 +278,17 @@ impl SelectionTable {
         let target = OffspringTarget::from_query(&Formula::parse(&self.filter.offspring_formula));
         let pair = book.family().pair;
         let columns = if ui.available_width() >= 700. { 2 } else { 1 };
-        for row in ids.chunks(columns) {
+        for (row_index, row) in ids.chunks(columns).enumerate() {
             ui.columns(columns, |cols| {
-                for (ui, &id) in cols.iter_mut().zip(row) {
+                for (column, (ui, &id)) in cols.iter_mut().zip(row).enumerate() {
                     let fish = book.fish(id).expect("registered specimen");
                     let look = fish.look();
+                    let measured = cached_adult_measurements(
+                        ui,
+                        ("selection-result-measurements", row_index * columns + column),
+                        fish.sex,
+                        look,
+                    );
                     ui.push_id(id, |ui| {
                         egui::Frame::new()
                             .fill(ui.visuals().window_fill())
@@ -330,8 +336,8 @@ impl SelectionTable {
                                             &guppy_garden::localized_format!(
                                                 "{}° · длина {}% · прочность {}/100",
                                                 "{}° · length {}% · strength {}/100",
-                                                look.tail_angle,
-                                                look.tail_length,
+                                                measured.tail_angle,
+                                                measured.tail_length,
                                                 look.tail_quality
                                             ),
                                         );
@@ -361,6 +367,25 @@ impl SelectionTable {
         }
         action
     }
+}
+
+fn cached_adult_measurements(
+    ui: &Ui,
+    slot: (&'static str, usize),
+    sex: Sex,
+    look: Appearance,
+) -> Appearance {
+    let key = egui::Id::new(slot);
+    let subject = (sex, look);
+    ui.data_mut(|storage| {
+        let cached: Option<((Sex, Appearance), Appearance)> = storage.get_temp(key);
+        if let Some((previous, measured)) = cached && previous == subject {
+            return measured;
+        }
+        let measured = fish_art::inspection_measurements(sex, look, fish_art::BroodAge::ADULT).look;
+        storage.insert_temp(key, (subject, measured));
+        measured
+    })
 }
 
 #[derive(Clone, Copy)]

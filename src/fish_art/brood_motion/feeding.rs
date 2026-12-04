@@ -90,6 +90,7 @@ impl BroodRoute {
             yaw,
             pitch,
             speed: old.position.distance(position) / STEP,
+            water_flow: old.flow_at(position, self.pace),
             beat: old.beat + (4.6 + 6.2 * effort) * STEP,
             fin_phase: old.fin_phase + (21. + 2. * self.stroke_rate) * STEP,
             turn_speed: angle_delta(old.yaw, yaw) / STEP,

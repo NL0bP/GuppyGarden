@@ -503,6 +503,9 @@ impl LineSession {
                 ),
                 None => small(ui, tr("Поколение неизвестно")),
             }
+            if look.show_reference {
+                small(ui, pick("Выставочный облик", "Show reference"));
+            }
         });
         self.fsh_picture(ui, id);
         if let Some(brood) = self.book.birth(id).cloned() {
@@ -612,12 +615,24 @@ impl LineSession {
                 ui.ctx().request_repaint();
             }
         }
-        let measured = age.appearance(look);
+        let measurements_id = ui.id().with("inspection-measurements");
+        let subject = (fish.sex, look, age);
+        let measurements = ui.data_mut(|storage| {
+            let cached: Option<((Sex, Appearance, fish_art::BroodAge), _)> =
+                storage.get_temp(measurements_id);
+            if let Some((previous, measurements)) = cached && previous == subject {
+                return measurements;
+            }
+            let measurements = fish_art::inspection_measurements(fish.sex, look, age);
+            storage.insert_temp(measurements_id, (subject, measurements));
+            measurements
+        });
+        let measured = measurements.look;
         if age.is_adult() {
             if let Some(colour) = fish.genome.grass_colour() {
                 ui.strong(format!("{} · {}", colour.label(), colour.genotype()));
             }
-            ui.label(look.description());
+            ui.label(measured.description());
             let variations = look.inherited_variation_labels();
             if !variations.is_empty() {
                 ui.strong(pick("Наследуемые особенности", "Inherited variations"));
@@ -677,12 +692,12 @@ impl LineSession {
         );
         if age.is_adult() {
             ui.collapsing(tr("Сравнить с выставочным стандартом"), |ui| {
-                let body_mm = f32::from(look.body_length_mm);
+                let body_mm = f32::from(measured.body_length_mm);
                 small(ui, &guppy_garden::localized_format!(
                     "Расчётная длина корпуса взрослой рыбы · {body_mm} мм. Это игровой масштаб.",
                     "Estimated adult body length · {body_mm} mm at game scale."
                 ));
-                field_guide::standard_inspector(ui, look, body_mm);
+                field_guide::standard_inspector(ui, measured, body_mm, measurements.dorsal_tip_pct);
             });
         }
         if let Some(index) = scoped_brood && self.focus == Some(id) {

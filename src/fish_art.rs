@@ -56,6 +56,8 @@ struct Pose {
     fin_phase: f32,
     turn_speed: f32,
     thrust: f32,
+    /// Smoothed swimming speed relative to the route's cruise pace.
+    water_flow: f32,
 }
 
 impl Pose {
@@ -69,6 +71,7 @@ impl Pose {
             fin_phase: time * 21. + 0.42 * (time * 2.6).sin(),
             turn_speed: 0.,
             thrust: 0.32,
+            water_flow: 1.,
         }
     }
 }
@@ -221,6 +224,19 @@ pub(super) fn inspect_line(
     let mut pose = Pose::portrait(center, size, 1., time * 0.6);
     pose.yaw = angle.yaw;
     draw_line_at_age(p, sex, look, pose, LineView::Inspection(angle.elevation), age);
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct InspectionMeasurements {
+    pub(super) look: guppy_garden::lineage::Appearance,
+    /// Percent of standard body length. Positive values extend behind the peduncle.
+    pub(super) dorsal_tip_pct: i16,
+}
+
+pub(super) fn inspection_measurements(
+    sex: Sex, look: guppy_garden::lineage::Appearance, age: BroodAge,
+) -> InspectionMeasurements {
+    line_motion::measure_side(age.source_sex(sex), age.appearance(look), age)
 }
 
 pub fn underbelly(

@@ -119,7 +119,6 @@ impl Rule {
 pub(super) struct Standard {
     pub(super) form: TailForm,
     pub(super) name: &'static str,
-    pub(super) body_mm: u8,
     pub(super) length: Rule,
     pub(super) opening: Option<Rule>,
     pub(super) edge: Option<i8>,
@@ -131,7 +130,6 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
     Standard {
         form: TailForm::Round,
         name: "Круглохвостые",
-        body_mm: 24,
         length: Rule::exact(50, Some(30)),
         opening: None,
         edge: None,
@@ -140,7 +138,6 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
     Standard {
         form: TailForm::Needle,
         name: "Иглохвостые",
-        body_mm: 24,
         length: Rule::exact(100, Some(60)),
         opening: None,
         edge: None,
@@ -149,7 +146,6 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
     Standard {
         form: TailForm::Spade,
         name: "Лопатохвостые",
-        body_mm: 24,
         length: Rule::exact(50, Some(30)),
         opening: None,
         edge: None,
@@ -158,7 +154,6 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
     Standard {
         form: TailForm::Spear,
         name: "Копьехвостые",
-        body_mm: 24,
         length: Rule::exact(80, Some(50)),
         opening: None,
         edge: None,
@@ -167,7 +162,6 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
     Standard {
         form: TailForm::LowerSword,
         name: "Нижний меч",
-        body_mm: 25,
         length: Rule::exact(100, Some(60)),
         opening: None,
         edge: None,
@@ -176,7 +170,6 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
     Standard {
         form: TailForm::UpperSword,
         name: "Верхний меч",
-        body_mm: 25,
         length: Rule::exact(100, Some(60)),
         opening: None,
         edge: None,
@@ -185,7 +178,6 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
     Standard {
         form: TailForm::DoubleSword,
         name: "Двойной меч",
-        body_mm: 25,
         length: Rule::exact(100, Some(60)),
         opening: None,
         edge: None,
@@ -194,7 +186,6 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
     Standard {
         form: TailForm::Lyre,
         name: "Лирохвостые",
-        body_mm: 25,
         length: Rule::exact(80, Some(50)),
         opening: None,
         edge: None,
@@ -203,7 +194,6 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
     Standard {
         form: TailForm::Flag,
         name: "Флагохвостые",
-        body_mm: 28,
         length: Rule::range(60, 80, None),
         opening: None,
         edge: Some(0),
@@ -212,7 +202,6 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
     Standard {
         form: TailForm::Skirt,
         name: "Юбочные",
-        body_mm: 28,
         length: Rule::from(80, 50),
         opening: None,
         edge: Some(-1),
@@ -221,7 +210,6 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
     Standard {
         form: TailForm::AcuteFan,
         name: "Веерохвостые остроугольные",
-        body_mm: 28,
         length: Rule::exact(100, None),
         opening: Some(Rule::range(30, 55, Some(45))),
         edge: Some(0),
@@ -230,7 +218,6 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
     Standard {
         form: TailForm::Triangle,
         name: "Триангель",
-        body_mm: 28,
         length: Rule::exact(80, Some(50)),
         opening: Some(Rule::from(70, 50)),
         edge: Some(0),
@@ -239,7 +226,6 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
     Standard {
         form: TailForm::Fan,
         name: "Веерохвостые",
-        body_mm: 28,
         length: Rule::from(80, 50),
         opening: Some(Rule::from(90, 75)),
         edge: Some(1),

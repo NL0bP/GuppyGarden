@@ -123,6 +123,7 @@ pub(super) fn paint(
         pose,
         vent.map(Anchor::Vent),
         stock_fins,
+        0.,
     );
 }
 
@@ -133,9 +134,12 @@ pub(super) fn paint_stock(
     fan: f32,
     pose: Pose,
     mouth_target: Option<(Pos2, f32)>,
+    display: f32,
 ) -> Placement {
     let anchor = mouth_target.map(|(target, amount)| Anchor::Mouth(target, amount));
-    paint_anchored(p, texture, sex, fan, pose, anchor, true)
+    // The photographed stock shape has no inherited ray stiffness setting.
+    let slack = 0.56 * fins::unsupported_web(pose.water_flow, display);
+    paint_anchored(p, texture, sex, fan, pose, anchor, true, slack)
 }
 
 enum Anchor {
@@ -151,6 +155,7 @@ fn paint_anchored(
     pose: Pose,
     anchor: Option<Anchor>,
     stock_fins: bool,
+    slack: f32,
 ) -> Placement {
     if pose.size <= 0. {
         return Placement {
@@ -191,11 +196,13 @@ fn paint_anchored(
         let middle = (top + bottom) * 0.5;
         let half = (bottom - top) * 0.5;
         let fin = 1. - smooth(root - 0.13, root + 0.015, u);
+        let hanging = slack * (1. - smooth(root - 0.18, root, u));
         let tail_wave = (pose.beat + u * 4.8).sin();
-        let spread = 1. + fin * (fan * (1. - 0.10 * tail_wave * tail_wave - 0.045 * turning) - 1.);
+        let spread = (1. + fin * (fan * (1. - 0.10 * tail_wave * tail_wave - 0.045 * turning) - 1.))
+            * (1. - 0.39 * hanging);
         let girth = 0.69 * half * aspect * smooth(root - 0.06, root + 0.025, u);
         let behind = 1. - u;
-        let centerline_y = -spines[col].y * 0.068 + 0.016 * behind * behind * tail_wave;
+        let centerline_y = -spines[col].y * 0.068 + 0.016 * behind * behind * tail_wave + 0.033 * hanging;
         let top_row = if has_pelvic_fins && u >= 0.55 {
             // Skip the pelvic swatch in the clear water above this part of the female photo.
             0.15
@@ -224,6 +231,7 @@ fn paint_anchored(
         let fin_motion = rows.map(|v| {
             let rays = fin * (v - middle).abs() * (pose.beat + u * 5.7 + v * 2.8).sin();
             let dorsal_tip = dorsal * (top - v).max(0.) * aspect;
+            let dorsal_rest = slack * dorsal_tip * (1. - v / top).clamp(0., 1.);
             let anal_tip = (v - bottom).max(0.) * aspect;
             let (aft, drop, sway_anal) = if anal_tip > 0. {
                 fins::anal_flex(&pose, sex, u)
@@ -240,8 +248,9 @@ fn paint_anchored(
             };
             vec2(
                 0.018 * rays * broadside + dorsal_tip * (sweep * broadside - sway * depth)
-                    + anal_tip * (aft * broadside - sway_anal * depth),
-                0.015 * rays - dorsal_tip * (extend - 1.) + anal_tip * drop,
+                    + anal_tip * (aft * broadside - sway_anal * depth)
+                    - dorsal_rest * (0.82 * broadside + 0.17 * depth),
+                0.015 * rays - dorsal_tip * (extend - 1.) + anal_tip * drop + 0.89 * dorsal_rest,
             )
         });
         for &flank in flanks {
@@ -390,7 +399,7 @@ mod tests {
                     for target in [None, Some((food, 0.4)), Some((food, 1.))] {
                         let mut pose = Pose::portrait(center, 85., direction, 0.63);
                         pose.pitch = 0.53;
-                        placements.push(paint_stock(&painter, &texture, sex, 1., pose, target));
+                        placements.push(paint_stock(&painter, &texture, sex, 1., pose, target, 0.));
                     }
                 });
                 let meshes: Vec<_> = frame

@@ -368,6 +368,7 @@ impl BroodRoute {
             yaw: (old.yaw + turn_speed * STEP).rem_euclid(TAU),
             pitch: old.pitch + (pitch - old.pitch) * (8. * STEP),
             speed,
+            water_flow: old.flow_at(position, self.pace),
             beat: old.beat + (9. + 15. * effort / self.fin_load) * STEP,
             fin_phase: old.fin_phase + (22. + 2. * self.stroke_rate) * STEP,
             effort,

@@ -53,6 +53,7 @@ pub(crate) fn reference_swim(
             fin_phase: time * (22. + i as f32 * 1.31) + i as f32,
             thrust: effort,
             turn_speed: turn,
+            water_flow: 1.,
         };
         let small = pose.size * 2. * p.ctx().pixels_per_point() <= 300.;
         let texture = line_skin::texture_at_age(p.ctx(), sex, look, small, BroodAge::ADULT);

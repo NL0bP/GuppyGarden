@@ -88,6 +88,37 @@ mod tests {
     }
 
     #[test]
+    fn the_classic_photograph_lowers_the_free_fins_at_rest_in_both_sexes() {
+        let garden = Garden::new();
+        let tank = Rect::from_min_size(Pos2::ZERO, vec2(430., 250.));
+        for (sex, dorsal_station) in [(Sex::Sire, 0.55), (Sex::Dam, 0.40)] {
+            let fish = garden.parent(sex);
+            let resident = Resident::Stock(fish, ColorModel::Classic.color(fish.genes));
+            let sample = |flow| {
+                let context = Context::default();
+                let output = context.run(Default::default(), |ctx| {
+                    let mut pose = Pose::portrait(tank.center(), 110., 1., 0.);
+                    pose.water_flow = flow;
+                    resident.paint(&ctx.layer_painter(LayerId::background()), pose,
+                        LineView::Brood { depth: 0., dense: false, effort: 0.32,
+                            mouth_target: None, display: 0. }, BroodAge::ADULT);
+                });
+                let mesh = fish_meshes(&output).next().unwrap().1;
+                let column = |u: f32| mesh.vertices.iter().filter(move |v| (v.uv.x - u).abs() < 0.00001);
+                let dorsal = column(dorsal_station).next().unwrap().pos.y;
+                let (top, bottom) = column(0.05).take(7)
+                    .fold((f32::INFINITY, f32::NEG_INFINITY), |(top, bottom), v|
+                        (top.min(v.pos.y), bottom.max(v.pos.y)));
+                (dorsal, bottom - top)
+            };
+            let (raised, spread) = sample(1.);
+            let (lowered, folded) = sample(0.);
+            assert!(lowered > raised + 1.5, "{sex:?}: dorsal {raised} → {lowered}");
+            assert!(folded < 0.9 * spread, "{sex:?}: caudal {spread} → {folded}");
+        }
+    }
+
+    #[test]
     fn both_stock_parents_keep_their_photographs_and_original_sizes() {
         let ctx = Context::default();
         let garden = Garden::new();

@@ -53,6 +53,15 @@ impl TailForm {
         }
     }
 
+    /// Body length printed beside the adult exhibit in the 2007 standard.
+    pub const fn show_body_mm(self) -> u8 {
+        match self {
+            Self::Round | Self::Needle | Self::Spade | Self::Spear => 24,
+            Self::LowerSword | Self::UpperSword | Self::DoubleSword | Self::Lyre => 25,
+            Self::Flag | Self::Skirt | Self::AcuteFan | Self::Triangle | Self::Fan => 28,
+        }
+    }
+
     /// Length (% of body), opening (degrees) and rear edge for the model specimen.
     /// Where the 2007 standard gives no opening, the angle describes the artwork.
     pub(super) fn reference(self) -> (u8, u8, i8) {

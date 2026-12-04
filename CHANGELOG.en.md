@@ -2,6 +2,13 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 108
+
+- Inspection, Selection and the show comparison measure the model from the side with its fins spread. The Inspection card reports the dorsal fin colour and the position of its tip relative to the caudal base.
+- Adult show breeders use their class's reference proportions and smooth fin edges. Stock females retain their sex-specific proportions, and stocks with measured Atlas profiles retain their characteristic fin outlines. Offspring express their own inherited traits and changes at birth.
+- The Yellow Pearl male's show reference has a rounded fan, a long pale dorsal and a silver-and-lemon palette. [The Atlas photo, the 2007 outline and both builds](docs/visual-review/atlas-108/index.html)
+- The dorsal and tail fins open as the fish swims. At a stop, the dorsal settles along the back and the tail narrows and droops. Flexible rays bend farther than stiff rays.
+
 ## Build 107
 
 - If saving a `.roe` import fails, the nursery rolls back the import and keeps the preview open. Once saving is available again, confirming the same preview adds the brood once.

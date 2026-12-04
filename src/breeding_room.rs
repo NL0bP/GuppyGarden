@@ -1,6 +1,7 @@
 //! The register records what the breeder knows about a family. In group and stored
 //! matings the sampled gamete does not turn a candidate into an identified father.
 use crate::lineage::{Appearance, FinCopyChange, Genome, Strain, TailForm};
+use crate::lineage::{CROWNTAIL, ENDLER_PATCHES, GRASS_STIPPLE, RIBBON, SWALLOW, WILD_PATCHES};
 use crate::{Locus, Sex};
 use guppy_garden::localization::text as tr;
 use rand::{Rng, SeedableRng, rngs::SmallRng};
@@ -39,7 +40,7 @@ pub enum Origin {
 
 impl Origin {
     pub fn appearance(self, sex: Sex) -> Appearance {
-        self.genome(sex).appearance(sex)
+        self.show_appearance(sex, self.genome(sex).appearance(sex))
     }
 
     pub fn label(self) -> &'static str {
@@ -53,6 +54,43 @@ impl Origin {
             Self::WorkshopEarlierDragonModel => tr("Гипотеза · прежний краснохвостый самец"),
         }
     }
+
+    fn show_appearance(self, sex: Sex, mut look: Appearance) -> Appearance {
+        match self {
+            Self::Form(form) => look.as_show_reference(form, sex, false),
+            Self::Stock(strain) => {
+                use Strain::*;
+                look.tail_quality = 100;
+                // Keep the outlines measured for a stock, including the rounded white rim
+                // and the swept dorsal of the white tuxedo.
+                let calibrated_fins = look.fin_folds != Default::default()
+                    || look.line_pigments.white_caudal > 0
+                    || look.grass.is_some()
+                    || look.ornaments & (GRASS_STIPPLE | RIBBON) == GRASS_STIPPLE | RIBBON;
+                if sex == Sex::Dam
+                    || calibrated_fins
+                    || look.ornaments & (CROWNTAIL | ENDLER_PATCHES | SWALLOW | WILD_PATCHES) != 0
+                    || matches!(
+                        strain,
+                        Wild | WildDoubleSword | WildLowerSword | WildShortKoiRibbon
+                            | Endler | RedEndler | WorkshopElTigre | BlueScissortail
+                            | ShortfinTangerine | WorkshopYellowSaddleback
+                    )
+                {
+                    return look;
+                }
+                if strain == YellowPearl {
+                    // OT-171 shows a silver body, a lemon caudal and a paler dorsal.
+                    look.body = [190, 200, 196];
+                    look.fin = [221, 218, 122];
+                    look.dorsal = Some([231, 233, 206]);
+                }
+                look.as_show_reference(look.tail_form, sex, true)
+            }
+            _ => look,
+        }
+    }
+
     fn genome(self, sex: Sex) -> Genome {
         match self {
             Self::Stock(strain) => Genome::founder(strain, sex),
@@ -101,7 +139,11 @@ impl Specimen {
         hypothetical.build()
     }
     pub fn look(self) -> Appearance {
-        self.genome.appearance(self.sex)
+        let appearance = self.genome.appearance(self.sex);
+        match self.birth {
+            Birth::Founder(origin) => origin.show_appearance(self.sex, appearance),
+            _ => appearance,
+        }
     }
     pub fn name(self, id: FishId) -> String {
         if let Some(source) = self.blond_id {

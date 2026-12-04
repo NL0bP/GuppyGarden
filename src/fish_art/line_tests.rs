@@ -165,6 +165,7 @@ fn a_newborn_meets_the_photographed_vent_for_either_female_renderer() {
 
 fn stock() -> Appearance {
     Appearance {
+        show_reference: false,
         fin_folds: Default::default(),
         grass: None,
         body: [122, 131, 139],

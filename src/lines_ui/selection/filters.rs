@@ -145,28 +145,35 @@ impl Filters {
         }
         let look = fish.look();
         if self.form.is_some_and(|form| look.tail_form != form)
+            || standard.is_some_and(|form| look.tail_form != form)
             || look.ornaments & self.marks != self.marks
-            || look.tail_angle < self.angle
             || look.tail_quality < self.quality
+            || self.measurements[0].is_some_and(|(low, high)| {
+                !(low..=high).contains(&look.body_length_mm)
+            })
         {
             return false;
         }
+        let shape_ranges = &self.measurements[1..];
+        if self.angle == 0 && standard.is_none() && shape_ranges.iter().all(Option::is_none) {
+            return true;
+        }
+        let look = fish_art::inspection_measurements(fish.sex, look, fish_art::BroodAge::ADULT).look;
         let measured = [
-            look.body_length_mm,
             look.body_depth_pct,
             look.dorsal_height_pct,
             look.dorsal_length_pct,
         ];
-        for (value, range) in measured.into_iter().zip(self.measurements) {
-            if range.is_some_and(|(low, high)| value < low || value > high) {
-                return false;
-            }
+        if look.tail_angle < self.angle
+            || measured.into_iter().zip(shape_ranges).any(|(value, range)| {
+                range.is_some_and(|(low, high)| !(low..=high).contains(&value))
+            })
+        {
+            return false;
         }
-        if let Some(form) = standard {
-            let grade = field_guide::standard_match(form, look);
-            return grade.matches_form
-                && grade.meets_known_limits == (self.grade == StandardFilter::Meets);
-        }
-        true
+        standard.is_none_or(|form| {
+            field_guide::standard_match(form, look).meets_known_limits
+                == (self.grade == StandardFilter::Meets)
+        })
     }
 }

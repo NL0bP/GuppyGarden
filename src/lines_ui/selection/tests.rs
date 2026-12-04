@@ -1,5 +1,5 @@
 use super::*;
-use guppy_garden::breeding_room::Origin;
+use guppy_garden::{breeding_room::Origin, lineage::Genome};
 use rand::{SeedableRng, rngs::StdRng};
 
 #[test]
@@ -445,10 +445,60 @@ fn comparison_shows_the_tail_colours_expressed_by_each_background() {
 }
 
 #[test]
+fn selection_filters_use_the_same_adult_measurements_as_inspection() {
+    use guppy_garden::localization::{Language, with_language};
+
+    let mut room = BreedingRoom::default();
+    let sex = Sex::Sire;
+    let id = room
+        .create_founder(
+            "Photographed contour",
+            Genome::founder(Strain::HalfBlackBlue, sex),
+        )
+        .unwrap();
+    let fish = room.fish(id).unwrap();
+    let nominal = fish.look();
+    let measured = fish_art::inspection_measurements(sex, nominal, fish_art::BroodAge::ADULT).look;
+    assert_ne!(nominal.dorsal_length_pct, measured.dorsal_length_pct);
+    with_language(Language::English, || {
+        let output = estimate_comparison_frame(
+            &egui::Context::default(),
+            &room,
+            [id, room.family().pair[0]],
+            Vec::new(),
+        );
+        let label = format!("Dorsal fin · length {}%", measured.dorsal_length_pct);
+        assert!(estimate_comparison_text(&output, &label).is_some(), "{label}");
+    });
+
+    let length = measured.dorsal_length_pct;
+    let mut table = SelectionTable {
+        filter: Filters {
+            sex: Some(sex),
+            measurements: [None, None, None, Some((length, length))],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    table.refresh(&room);
+    assert!(
+        table.results.contains(&id),
+        "inspected dorsal length {}%, nominal {}%",
+        measured.dorsal_length_pct,
+        nominal.dorsal_length_pct,
+    );
+
+    let nominal_length = nominal.dorsal_length_pct;
+    table.filter.measurements[3] = Some((nominal_length, nominal_length));
+    table.refresh(&room);
+    assert!(!table.results.contains(&id));
+}
+
+#[test]
 fn adult_body_and_dorsal_ranges_include_the_endpoints_and_combine_with_other_filters() {
     let room = BreedingRoom::default();
     let fish = room.fish(room.family().pair[0]).unwrap();
-    let look = fish.look();
+    let look = fish_art::inspection_measurements(fish.sex, fish.look(), fish_art::BroodAge::ADULT).look;
     let measured = [
         look.body_length_mm,
         look.body_depth_pct,

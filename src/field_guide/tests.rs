@@ -685,10 +685,11 @@ fn inspecting_another_standard_preserves_the_real_shape_and_uses_this_fishs_body
         tail_edge: 0,
         ..Genome::form_founder(TailForm::Triangle, Sex::Sire).appearance(Sex::Sire)
     };
-    let mut draw = |ui: &mut egui::Ui| standard_inspector(ui, fish, 25.);
+    let mut draw = |ui: &mut egui::Ui| standard_inspector(ui, fish, 25., -10);
     let first = frame(&ctx, Vec::new(), &mut draw);
     assert!(has_text(&first, "20,0 мм"));
     assert!(has_text(&first, "минимум 12,5 мм"));
+    assert!(has_text(&first, "2,5 мм перед основанием хвоста (10% корпуса)"));
     assert!(has_text(&first, "Контур рыбы · Триангель"));
     click(&ctx, "12. Триангель", &mut draw);
     click(&ctx, "13. Веерохвостые", &mut draw);
@@ -696,6 +697,61 @@ fn inspecting_another_standard_preserves_the_real_shape_and_uses_this_fishs_body
     assert!(has_text(&second, "Контур рыбы · Триангель"));
     assert!(has_text(&second, "прямая · отличается от ориентира"));
     assert!(has_text(&second, "75°"));
+}
+
+#[test]
+fn standard_inspector_compares_the_dorsal_tip_with_the_fishs_own_tail_in_both_languages() {
+    use guppy_garden::localization::{Language, with_language};
+
+    let fish = Appearance {
+        tail_length: 60,
+        ..Genome::form_founder(TailForm::Fan, Sex::Sire).appearance(Sex::Sire)
+    };
+    for (language, position, comparison) in [
+        (
+            Language::Russian,
+            "4,5 мм за основанием хвоста (15% корпуса)",
+            "До конца первой трети хвоста не хватает 1,5 мм.",
+        ),
+        (
+            Language::English,
+            "4.5 mm beyond the tail base (15% of body length)",
+            "The tip falls 1.5 mm short of the end of the first third of the tail.",
+        ),
+    ] {
+        with_language(language, || {
+            let ctx = egui::Context::default();
+            let output = frame(&ctx, Vec::new(), |ui| standard_inspector(ui, fish, 30., 15));
+            assert!(has_text(&output, position), "{position}");
+            assert!(has_text(&output, comparison), "{comparison}");
+        });
+    }
+}
+
+#[test]
+fn atlas_standard_shows_the_original_outline_and_draws_the_game_reference() {
+    let ctx = egui::Context::default();
+    let mut page = GuidePage {
+        topic: Topic::Standards,
+        standard: standard_row(TailForm::Fan),
+        ..Default::default()
+    };
+    let output = frame(&ctx, Vec::new(), |ui| {
+        ui.columns(2, |columns| {
+            let (body, controls) = columns.split_at_mut(1);
+            assert!(show_topic(&mut body[0], &mut controls[0], &mut page).is_none());
+        });
+    });
+    let textures = ctx.tex_manager();
+    let textures = textures.read();
+    for name in ["guppy-standards-2007", "guppy lineage"] {
+        assert!(
+            output.textures_delta.set.iter().any(|(id, _)| {
+                textures.meta(*id).is_some_and(|texture| texture.name == name)
+            }),
+            "{name}"
+        );
+    }
 }
 
 #[test]

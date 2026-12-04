@@ -28,6 +28,7 @@ struct Swimmer {
     yaw: f32,
     pitch: f32,
     speed: f32,
+    water_flow: f32,
     beat: f32,
     fin_phase: f32,
     turn_speed: f32,
@@ -36,6 +37,13 @@ struct Swimmer {
 }
 
 impl Swimmer {
+    fn flow_at(self, position: Vec3, pace: f32) -> f32 {
+        // Stroke effort can be low while the fish is still coasting. Use its
+        // actual travel through the water and let the web relax over several ticks.
+        let relative_speed = (position.distance(self.position) / (pace * STEP)).min(1.);
+        self.water_flow + (relative_speed - self.water_flow) * (8. * STEP)
+    }
+
     fn trailing_rate(self, new_rate: f32, fin_load: f32) -> f32 {
         self.trailing_turn + (new_rate - self.trailing_turn) * (STEP / (0.16 * fin_load))
     }
@@ -164,6 +172,7 @@ impl BroodRoute {
                 .atan2(heading.x.hypot(heading.z))
                 .clamp(-0.32, 0.32),
             speed: pace * 0.8,
+            water_flow: 0.8,
             beat: rng.random_range(0.0..TAU),
             fin_phase: (seed % 233) as f32 * (TAU / 233.),
             turn_speed: 0.,
@@ -465,6 +474,7 @@ impl BroodRoute {
             yaw,
             pitch,
             speed,
+            water_flow: old.flow_at(position, self.pace),
             beat: old.beat
                 + (3.2
                     + (12. + 1.45 * self.stroke_rate) * effort / self.fin_load
@@ -499,6 +509,7 @@ impl BroodRoute {
             yaw: a.yaw + angle_delta(a.yaw, b.yaw) * t,
             pitch: a.pitch + (b.pitch - a.pitch) * t,
             speed: a.speed + (b.speed - a.speed) * t,
+            water_flow: a.water_flow + (b.water_flow - a.water_flow) * t,
             beat: a.beat + (b.beat - a.beat) * t,
             fin_phase: a.fin_phase + (b.fin_phase - a.fin_phase) * t,
             turn_speed: a.turn_speed + (b.turn_speed - a.turn_speed) * t,
@@ -616,9 +627,9 @@ impl Resident {
                 }
                 let small = pose.size * 2. * painter.ctx().pixels_per_point() <= 220.;
                 let texture = super::skin::texture(painter.ctx(), &fish, color, small);
-                let anchor = match view {
-                    LineView::Brood { mouth_target, .. } => mouth_target,
-                    _ => None,
+                let (anchor, display) = match view {
+                    LineView::Brood { mouth_target, display, .. } => (mouth_target, display),
+                    _ => (None, 0.),
                 };
                 Some(super::motion::paint_stock(
                     painter,
@@ -627,6 +638,7 @@ impl Resident {
                     super::fan(&fish, color),
                     pose,
                     anchor,
+                    display,
                 ))
             }
         }
@@ -815,6 +827,7 @@ pub(super) fn brood_pose(
         fin_phase: fish.fin_phase,
         turn_speed: 0.30 * fish.turn_speed + 0.70 * fish.trailing_turn,
         thrust: fish.effort,
+        water_flow: fish.water_flow,
     };
     (pose, depth, fish.effort)
 }
@@ -1113,6 +1126,53 @@ mod tests {
         let moving = fish.sample(2.);
         assert!(matches!(fish.activity, Activity::Swim));
         assert!(moving.speed > paused.speed * 2.);
+    }
+
+    #[test]
+    fn a_hover_lowers_the_free_fins_and_cruising_spreads_them_again() {
+        use crate::fish_art::{draw_line_at_age, line_motion::projected_caudal_ray,
+            line_skin::{ATLAS_HEIGHT, ATLAS_WIDTH}};
+        use guppy_garden::breeding_room::Origin;
+
+        let age = BroodAge::ADULT;
+        let sex = Sex::Sire;
+        let look = Origin::Stock(Strain::YellowPearl).appearance(sex);
+        let mut route = BroodRoute::cruising(303);
+        route.next_hover = 0;
+        let bounds = Rect::from_min_size(Pos2::ZERO, vec2(430., 260.));
+        let mut fins = |time| {
+            let output = Context::default().run(Default::default(), |ctx| {
+                let (mut pose, _, _) = brood_pose(bounds, 100., &mut route, time);
+                // Hold the view and stroke fixed to isolate the speed of the fish.
+                pose.center = bounds.center();
+                pose.size = 106.;
+                pose.yaw = 0.;
+                pose.pitch = 0.;
+                pose.beat = 0.;
+                pose.fin_phase = 0.;
+                pose.turn_speed = 0.;
+                draw_line_at_age(&ctx.layer_painter(egui::LayerId::background()),
+                    sex, look, pose, LineView::Inspection(0.), age);
+            });
+            let mesh = output.shapes.iter().find_map(|s| match &s.shape {
+                Shape::Mesh(mesh) => Some(mesh.as_ref()),
+                _ => None,
+            }).unwrap();
+            let ray = |q, tip| projected_caudal_ray(mesh, sex, look, age, q, tip);
+            let root = ray(0., false);
+            let top = mesh.vertices.iter().filter(|v| {
+                v.uv.x < 0.67 / ATLAS_WIDTH && v.uv.y >= 1. / ATLAS_HEIGHT
+            }).map(|v| v.pos.y).fold(f32::INFINITY, f32::min);
+            (root, root.y - top, ray(1., true).y - ray(-1., true).y, ray(0., true).y - root.y)
+        };
+        let (joint, raised, spread, raised_tail) = fins(0.);
+        let (resting_joint, lowered, folded, dropped_tail) = fins(0.58);
+        let (_, lifted, reopened, _) = fins(2.4);
+        assert!(joint.distance(resting_joint) < 0.25, "caudal insertion moves during folding");
+        assert!(lowered < 0.80 * raised, "resting dorsal {lowered}, raised {raised}");
+        assert!(folded < 0.91 * spread, "folded tail {folded}, spread {spread}");
+        assert!(dropped_tail > raised_tail + 2., "resting tail {dropped_tail}, raised {raised_tail}");
+        assert!(lifted > lowered + 4. && reopened > folded + 3., "dorsal {lifted}, caudal {reopened}");
     }
 
     #[test]

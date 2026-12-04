@@ -35,6 +35,17 @@ impl SelectionTable {
         let subjects = self
             .compared
             .map(|id| id.and_then(|id| book.fish(id).map(|fish| (id, fish, fish.look()))));
+        let measurements = std::array::from_fn(|slot| {
+            subjects[slot].map(|(id, fish, look)| {
+                let measured = cached_adult_measurements(
+                    ui,
+                    ("selection-comparison-measurements", slot),
+                    fish.sex,
+                    look,
+                );
+                (id, fish, measured)
+            })
+        });
         let mut remove = None;
         ui.columns(2, |cols| {
             let width = cols
@@ -77,7 +88,7 @@ impl SelectionTable {
         comparison_row(
             ui,
             tr("Видимые признаки"),
-            subjects,
+            measurements,
             |ui, _, _, look| {
                 for (caption, [r, g, b]) in [
                     (
@@ -140,7 +151,7 @@ impl SelectionTable {
         comparison_row(
             ui,
             tr("Телосложение и спинной плавник"),
-            subjects,
+            measurements,
             |ui, _, _, look| {
                 ui.label(guppy_garden::localized_format!(
                     "Корпус {} мм · высота {}% длины",
@@ -201,7 +212,7 @@ impl SelectionTable {
             comparison_row(
                 ui,
                 tr("Выбранный выставочный класс"),
-                subjects,
+                measurements,
                 |ui, _, _, look| {
                     let grade = field_guide::standard_match(form, look);
                     ui.label(form.label());
@@ -229,7 +240,7 @@ impl SelectionTable {
                 tr("Сопоставить промеры с эталоном"),
                 |ui| {
                     ui.columns(2, |cols| {
-                        for (ui, subject) in cols.iter_mut().zip(subjects) {
+                        for (ui, subject) in cols.iter_mut().zip(measurements) {
                             if let Some((id, _, look)) = subject {
                                 ui.push_id(id, |ui| {
                                     let mm = f32::from(look.body_length_mm);
