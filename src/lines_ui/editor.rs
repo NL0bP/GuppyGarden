@@ -1,14 +1,23 @@
 use super::*;
-use guppy_garden::lineage::BodyMeasure;
-use guppy_garden::lineage::GenotypeSpec;
+use guppy_garden::lineage::{BodyMeasure, GenotypeSpec, VisualMeasure};
 use guppy_garden::localization::text as tr;
 
 pub(super) struct Editor {
-    spec: GenotypeSpec,
+    pub(super) spec: GenotypeSpec,
     strain: Strain,
     name: String,
     copied: Option<FishId>,
-    standard: TailForm,
+    pub(super) standard: TailForm,
+    mode: EditorMode,
+    body_color: [u8; 3],
+    fin_color: [u8; 3],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum EditorMode {
+    #[default]
+    Appearance,
+    Genotype,
 }
 
 impl Default for Editor {
@@ -20,6 +29,9 @@ impl Default for Editor {
             name: tr("Моя линия").into(),
             copied: None,
             standard: TailForm::Round,
+            mode: EditorMode::Appearance,
+            body_color: [230, 220, 180],
+            fin_color: [220, 100, 50],
         }
     }
 }
@@ -31,6 +43,8 @@ impl LineSession {
             self.editor.copied = Some(id);
             self.editor.name = guppy_garden::localized_format!("Линия от №{id}", "Line from #{id}");
             self.editor.standard = fish.look().tail_form;
+            self.editor.body_color = fish.look().body;
+            self.editor.fin_color = fish.look().fin;
             self.tab = Tab::Selection;
             self.editing = true;
             self.focus = None;
@@ -39,6 +53,19 @@ impl LineSession {
     }
 
     pub(super) fn genotype_editor(&mut self, ui: &mut Ui, t: f32) {
+        ui.heading(tr("Редактор внешности рыбки"));
+        ui.horizontal(|ui| {
+            ui.selectable_value(
+                &mut self.editor.mode,
+                EditorMode::Appearance,
+                tr("Внешность"),
+            );
+            ui.selectable_value(&mut self.editor.mode, EditorMode::Genotype, tr("Генотип"));
+        });
+        if self.editor.mode == EditorMode::Appearance {
+            self.appearance_editor(ui, t);
+            return;
+        }
         ui.heading(tr("Генотип и фенотип основателя"));
         crate::help::Tip::Genotype.show(ui);
         small(
@@ -54,9 +81,13 @@ impl LineSession {
                 .show_ui(ui, |ui| {
                     super::records::strain_options(ui, &mut self.editor.strain);
                 });
-            if ui.button(tr("Загрузить линию"))
-                .on_hover_text(tr("Взять гены и внешний вид выбранной линии для черновика."))
-                .clicked() {
+            if ui
+                .button(tr("Загрузить линию"))
+                .on_hover_text(tr(
+                    "Взять гены и внешний вид выбранной линии для черновика.",
+                ))
+                .clicked()
+            {
                 self.editor.spec =
                     GenotypeSpec::from_strain(self.editor.strain, self.editor.spec.sex);
                 self.editor.copied = None;
@@ -103,9 +134,13 @@ impl LineSession {
                     .char_limit(48)
                     .desired_width(175.),
             );
-            if ui.button(tr("Создать и поставить в пару"))
-                .on_hover_text(tr("Добавить отдельного основателя с новым номером и выбрать его для скрещивания."))
-                .clicked() {
+            if ui
+                .button(tr("Создать и поставить в пару"))
+                .on_hover_text(tr(
+                    "Добавить отдельного основателя с новым номером и выбрать его для скрещивания.",
+                ))
+                .clicked()
+            {
                 let result = self
                     .editor
                     .spec
@@ -121,6 +156,121 @@ impl LineSession {
                 }
             }
         });
+    }
+
+    fn appearance_editor(&mut self, ui: &mut Ui, t: f32) {
+        crate::appearance::control_row(ui, |ui| {
+            ui.label(tr("Пол"));
+            for (sex, title) in [(Sex::Dam, tr("Самка")), (Sex::Sire, tr("Самец"))] {
+                if ui
+                    .selectable_label(self.editor.spec.sex == sex, title)
+                    .clicked()
+                {
+                    self.editor.spec.set_sex(sex);
+                }
+            }
+            ui.label(tr("Шаблон рисунка"));
+            egui::ComboBox::from_id_salt("appearance-editor-strain")
+                .selected_text(self.editor.strain.label())
+                .show_ui(ui, |ui| {
+                    super::records::strain_options(ui, &mut self.editor.strain)
+                });
+            if ui.button(tr("Применить шаблон")).clicked() {
+                self.editor.spec.use_strain_appearance(self.editor.strain);
+                if let Ok(genome) = self.editor.spec.build() {
+                    let look = genome.appearance(self.editor.spec.sex);
+                    self.editor.body_color = look.body;
+                    self.editor.fin_color = look.fin;
+                }
+            }
+        });
+        ui.label(RichText::new(tr("Размеры и форма")).strong());
+        for measure in [
+            VisualMeasure::BodyLength,
+            VisualMeasure::BodyDepth,
+            VisualMeasure::TailLength,
+            VisualMeasure::TailAngle,
+            VisualMeasure::DorsalHeight,
+            VisualMeasure::DorsalLength,
+            VisualMeasure::AnalScale,
+            VisualMeasure::PectoralScale,
+            VisualMeasure::PelvicScale,
+        ] {
+            let mut value = self.editor.spec.visual_measure(measure)[0];
+            let (label, range) = match measure {
+                VisualMeasure::BodyLength => (tr("Длина корпуса, мм"), 20..=38),
+                VisualMeasure::BodyDepth => (tr("Высота корпуса, %"), 17..=29),
+                VisualMeasure::TailLength => (tr("Длина хвоста, %"), 20..=110),
+                VisualMeasure::TailAngle => (tr("Угол хвоста, °"), 20..=120),
+                VisualMeasure::DorsalHeight => (tr("Высота спинного плавника, %"), 8..=58),
+                VisualMeasure::DorsalLength => (tr("Длина спинного плавника, %"), 16..=64),
+                _ => (
+                    match measure {
+                        VisualMeasure::AnalScale => tr("Анальный плавник, %"),
+                        VisualMeasure::PectoralScale => tr("Грудные плавники, %"),
+                        _ => tr("Брюшные плавники, %"),
+                    },
+                    50..=200,
+                ),
+            };
+            if ui
+                .add(egui::Slider::new(&mut value, range).text(label))
+                .changed()
+            {
+                let _ = self.editor.spec.set_visual_measure(measure, value);
+            }
+        }
+        ui.horizontal(|ui| {
+            ui.label(tr("Цвет корпуса"));
+            ui.color_edit_button_srgb(&mut self.editor.body_color);
+            self.editor.spec.set_body_color(self.editor.body_color);
+            ui.label(tr("Цвет плавников"));
+            ui.color_edit_button_srgb(&mut self.editor.fin_color);
+            self.editor.spec.set_fin_color(self.editor.fin_color);
+        });
+        ui.horizontal(|ui| {
+            ui.label(tr("Форма хвоста"));
+            for &form in TailForm::ALL {
+                if ui
+                    .selectable_label(self.editor.standard == form, form.label())
+                    .clicked()
+                {
+                    self.editor.standard = form;
+                    self.editor.spec.set_tail_form(form);
+                }
+            }
+        });
+        let wide = ui.available_width() >= 740.;
+        if wide {
+            ui.columns(2, |cols| {
+                portrait(&mut cols[0], &mut self.editor, t);
+            });
+        } else {
+            portrait(ui, &mut self.editor, t);
+        }
+        crate::appearance::control_row(ui, |ui| {
+            ui.label(tr("Имя"));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.editor.name)
+                    .char_limit(48)
+                    .desired_width(175.),
+            );
+            if ui.button(tr("Создать и поставить в пару")).clicked() {
+                match self.save_editor_founder() {
+                    Ok(_) => {}
+                    Err(e) => self.feedback = e.into(),
+                }
+            }
+        });
+    }
+
+    pub(super) fn save_editor_founder(&mut self) -> Result<FishId, &'static str> {
+        let genome = self.editor.spec.build()?;
+        let id = self.book.create_founder(&self.editor.name, genome)?;
+        self.select(id);
+        self.tab = Tab::Tank;
+        self.focus = None;
+        Ok(id)
     }
 }
 
@@ -144,7 +294,10 @@ fn controls(ui: &mut Ui, spec: &mut GenotypeSpec) {
             ui.selectable_value(&mut spec.blond, pair, label);
         }
     });
-    small(ui, crate::help::blond_inheritance(usize::from(spec.blond[0]) + usize::from(spec.blond[1])));
+    small(
+        ui,
+        crate::help::blond_inheritance(usize::from(spec.blond[0]) + usize::from(spec.blond[1])),
+    );
     ui.label(RichText::new(tr("Альбинизм")).strong());
     ui.horizontal_wrapped(|ui| {
         for (copies, label) in [
@@ -156,7 +309,12 @@ fn controls(ui: &mut Ui, spec: &mut GenotypeSpec) {
             ui.selectable_value(&mut spec.albino, copies, label);
         }
     });
-    small(ui, tr("Красные глаза появляются при двух копиях a. Рыба A/a выглядит обычно и может передать a потомству."));
+    small(
+        ui,
+        tr(
+            "Красные глаза появляются при двух копиях a. Рыба A/a выглядит обычно и может передать a потомству.",
+        ),
+    );
     ui.label(RichText::new(tr("Лютино")).strong());
     ui.horizontal_wrapped(|ui| {
         for (copies, label) in [
@@ -168,7 +326,12 @@ fn controls(ui: &mut Ui, spec: &mut GenotypeSpec) {
             ui.selectable_value(&mut spec.lutino, copies, label);
         }
     });
-    small(ui, tr("Две копии l дают винно-красные глаза. Если у рыбы также a/a, в игре видны светло-красные глаза альбиноса."));
+    small(
+        ui,
+        tr(
+            "Две копии l дают винно-красные глаза. Если у рыбы также a/a, в игре видны светло-красные глаза альбиноса.",
+        ),
+    );
     ui.strong("Asian Blau (R/r)");
     ui.horizontal_wrapped(|ui| {
         for (copies, label) in [
@@ -183,7 +346,12 @@ fn controls(ui: &mut Ui, spec: &mut GenotypeSpec) {
             small(ui, colour.label());
         }
     });
-    small(ui, tr("Для окраски Grass включите Gra на X. Две копии r скрывают крап, и рыба по-прежнему может передать Gra потомству."));
+    small(
+        ui,
+        tr(
+            "Для окраски Grass включите Gra на X. Две копии r скрывают крап, и рыба по-прежнему может передать Gra потомству.",
+        ),
+    );
     ui.label(RichText::new(tr("Фон по Сторожеву")).strong());
     small(
         ui,
@@ -225,12 +393,14 @@ fn controls(ui: &mut Ui, spec: &mut GenotypeSpec) {
         .spacing(vec2(12., 3.))
         .show(ui, |ui| {
             ui.label(tr("Фактор"));
-            ui.label(tr("X матери")).on_hover_text(tr("Копия, которую эта рыба получила от своей матери."));
+            ui.label(tr("X матери"))
+                .on_hover_text(tr("Копия, которую эта рыба получила от своей матери."));
             ui.label(if spec.sex == Sex::Dam {
                 tr("X отца")
             } else {
                 tr("Y отца")
-            }).on_hover_text(tr("От отца дочь получает X, а сын получает Y."));
+            })
+            .on_hover_text(tr("От отца дочь получает X, а сын получает Y."));
             ui.end_row();
             ui.label(tr("Хвост Var"));
             for (i, v) in spec.var.iter_mut().enumerate() {
@@ -253,10 +423,17 @@ fn controls(ui: &mut Ui, spec: &mut GenotypeSpec) {
                 ui.label("—");
             }
             ui.end_row();
-            ui.label(guppy_garden::localization::pick("Получёрный рисунок C1 (Hb)", "C1 half-black (Hb)"));
-            ui.push_id("rose-hb-x", |ui| ui.checkbox(&mut spec.rose_half_black[0], ""));
+            ui.label(guppy_garden::localization::pick(
+                "Получёрный рисунок C1 (Hb)",
+                "C1 half-black (Hb)",
+            ));
+            ui.push_id("rose-hb-x", |ui| {
+                ui.checkbox(&mut spec.rose_half_black[0], "")
+            });
             if spec.sex == Sex::Dam {
-                ui.push_id("rose-hb-xx", |ui| ui.checkbox(&mut spec.rose_half_black[1], ""));
+                ui.push_id("rose-hb-xx", |ui| {
+                    ui.checkbox(&mut spec.rose_half_black[1], "")
+                });
             } else {
                 ui.label("—");
             }
@@ -266,26 +443,47 @@ fn controls(ui: &mut Ui, spec: &mut GenotypeSpec) {
                 ui.label("—");
                 ui.checkbox(&mut spec.maculatus, "");
                 ui.end_row();
-                ui.label(guppy_garden::localization::pick("Отлив Сильверадо C1 (Sr)", "C1 Silverado sheen (Sr)"));
+                ui.label(guppy_garden::localization::pick(
+                    "Отлив Сильверадо C1 (Sr)",
+                    "C1 Silverado sheen (Sr)",
+                ));
                 ui.label("—");
                 ui.checkbox(&mut spec.silverado_red, "");
                 ui.end_row();
             }
         });
-    crate::appearance::collapsing_wrapped(ui, tr("Телосложение и спинной плавник"), |ui|{
-        small(ui,tr("Два наследуемых значения на промер. У самок и самцов они проявляются по-разному. Проценты даны от длины корпуса."));
-        egui::Grid::new("designer-measures").show(ui,|ui|{
-            ui.label(tr("Промер"));ui.label(tr("Копия 1"));ui.label(tr("Копия 2"));ui.end_row();
-            for measure in BodyMeasure::ALL{
-                let mut alleles=spec.body_alleles(measure);
-                ui.label(measure.label());
-                let a=ui.add(egui::DragValue::new(&mut alleles[0]).range(measure.range())).changed();
-                let b=ui.add(egui::DragValue::new(&mut alleles[1]).range(measure.range())).changed();
-                if a||b {let _=spec.set_body_alleles(measure,alleles);}
+    crate::appearance::collapsing_wrapped(
+        ui,
+        tr("Телосложение и спинной плавник"),
+        |ui| {
+            small(
+                ui,
+                tr(
+                    "Два наследуемых значения на промер. У самок и самцов они проявляются по-разному. Проценты даны от длины корпуса.",
+                ),
+            );
+            egui::Grid::new("designer-measures").show(ui, |ui| {
+                ui.label(tr("Промер"));
+                ui.label(tr("Копия 1"));
+                ui.label(tr("Копия 2"));
                 ui.end_row();
-            }
-        });
-    });
+                for measure in BodyMeasure::ALL {
+                    let mut alleles = spec.body_alleles(measure);
+                    ui.label(measure.label());
+                    let a = ui
+                        .add(egui::DragValue::new(&mut alleles[0]).range(measure.range()))
+                        .changed();
+                    let b = ui
+                        .add(egui::DragValue::new(&mut alleles[1]).range(measure.range()))
+                        .changed();
+                    if a || b {
+                        let _ = spec.set_body_alleles(measure, alleles);
+                    }
+                    ui.end_row();
+                }
+            });
+        },
+    );
 }
 
 fn portrait(ui: &mut Ui, design: &mut Editor, t: f32) {
@@ -320,27 +518,28 @@ fn portrait(ui: &mut Ui, design: &mut Editor, t: f32) {
     small(
         ui,
         &guppy_garden::localized_format!(
-            "Корпус {} мм · высота {}%. Спинной плавник · высота {}%, длина {}%.",
-            "Body {} mm · depth {}%. Dorsal fin · height {}%, length {}%.",
+            "Корпус {} мм · высота {}%. Хвост {}% · угол {}°. Спинной плавник · высота {}%, длина {}%. Анальный {}, грудные {}, брюшные {}%.",
+            "Body {} mm · depth {}%. Tail {}% · angle {}°. Dorsal fin · height {}%, length {}%. Anal {}, pectoral {}, pelvic {}%.",
             look.body_length_mm,
             look.body_depth_pct,
+            look.tail_length,
+            look.tail_angle,
             look.dorsal_height_pct,
-            look.dorsal_length_pct
+            look.dorsal_length_pct,
+            look.anal_scale_pct,
+            look.pectoral_scale_pct,
+            look.pelvic_scale_pct
         ),
     );
-    crate::appearance::collapsing_wrapped(ui, tr("Проверить выставочную форму"), |ui| {
-            egui::ComboBox::from_id_salt("designer-standard")
-                .selected_text(design.standard.label())
-                .show_ui(ui, |ui| {
-                    for &form in TailForm::ALL {
-                        ui.selectable_value(&mut design.standard, form, form.label());
-                    }
-                });
-            field_guide::standard_comparison(
-                ui,
-                design.standard,
-                look,
-                f32::from(look.body_length_mm),
-            );
-        });
+    ui.strong(tr("Сравнение с выставочным стандартом"));
+    {
+        egui::ComboBox::from_id_salt("designer-standard")
+            .selected_text(design.standard.label())
+            .show_ui(ui, |ui| {
+                for &form in TailForm::ALL {
+                    ui.selectable_value(&mut design.standard, form, form.label());
+                }
+            });
+        field_guide::standard_comparison(ui, design.standard, look, f32::from(look.body_length_mm));
+    }
 }
