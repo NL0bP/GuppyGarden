@@ -24,8 +24,19 @@ pub(super) fn paint(
     let along = if sex == Sex::Dam { 0.46 } else { 0.48 };
     let src = tail_root(sex) + along * (1. - tail_root(sex));
     let (top, bottom) = motion::body_section(sex, src);
-    let belly = bottom + maternity::offset(fish.maternal_week, src, bottom, (top + bottom) * 0.5, bottom);
-    let height = shape.body_y(Caudal::body_anchor(sex, top, bottom), belly - 0.010, shape.depth_scale(sex, src));
+    let belly = bottom
+        + maternity::offset(
+            fish.maternal_week,
+            src,
+            bottom,
+            (top + bottom) * 0.5,
+            bottom,
+        );
+    let height = shape.body_y(
+        Caudal::body_anchor(sex, top, bottom),
+        belly - 0.010,
+        shape.depth_scale(sex, src),
+    );
     let base = shape.body_station(sex, src);
     let reach = body * f32::from(length) * 0.01 * growth;
     let tip_angle = (f32::from(down) / f32::from(length)).asin();
@@ -49,10 +60,18 @@ pub(super) fn paint(
                 (egui::lerp(base..=223., glint) * f32::from(light) / 255.) as u8
             };
             let color = Color32::from_rgba_unmultiplied(
-                shade(0, fish.light.r()), shade(1, fish.light.g()), shade(2, fish.light.b()), opacity,
+                shade(0, fish.light.r()),
+                shade(1, fish.light.g()),
+                shade(2, fish.light.b()),
+                opacity,
             );
             let x = u + 0.28 * edge * width;
-            let point = fish.spatial_point(x, y + edge * width, z + side * edge * width * 0.33, fish.spine.sample(x));
+            let point = fish.spatial_point(
+                x,
+                y + edge * width,
+                z + side * edge * width * 0.33,
+                fish.spine.sample(x),
+            );
             fish.vertex(mesh, depths, point, INNER_UV, color);
         }
         if step != 0 {

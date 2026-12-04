@@ -338,6 +338,7 @@ fn editing_a_parent_creates_a_named_founder_and_its_visible_phenotype_without_mu
     let original = game.lines.book.fish(id).unwrap().genome;
     inspect_dam(&ctx, &mut game);
     press(&mut game, "Взять генотип за основу");
+    press(&mut game, "Генотип");
     press(&mut game, "b/b");
     let preview = app_frame(&ctx, &mut game, Vec::new(), render_app);
     assert!(

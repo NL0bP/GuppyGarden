@@ -90,7 +90,7 @@ fn file_decoder_distinguishes_legacy_wrong_version_and_invalid_content() {
         RoeError::LegacyElFish
     );
     assert_eq!(
-        RoeExchange::decode(b"GGROE 5\n{}").unwrap_err(),
+        RoeExchange::decode(b"GGROE 6\n{}").unwrap_err(),
         RoeError::Version
     );
     assert_eq!(

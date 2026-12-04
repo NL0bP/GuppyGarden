@@ -1,7 +1,7 @@
 use super::{Strain, TailForm, appearance::*};
 mod dat_guppy;
-mod fish_ua;
 pub(super) mod fin_proportions;
+mod fish_ua;
 pub(super) mod zeke;
 
 pub(super) struct Profile {
@@ -36,24 +36,24 @@ pub(super) const WILD_SWORD_DORSAL: [u8; 3] = [139, 151, 141];
 // colour. The earlier palette keys cover the pigment copies in saved families.
 pub(super) fn sire_body_accent(copy: [u8; 3]) -> Option<[u8; 3]> {
     Some(match copy {
-        [159, 158, 111] | [191, 81, 75] => [91, 157, 151],  // Zeke 2:02
-        [130, 152, 186] | [98, 156, 171] => [94, 139, 188],  // Fish UA 2:12
-        [116, 147, 186] => [58, 68, 128],                    // Dat MS8
-        [160, 157, 132] | [148, 157, 155] => [96, 95, 98],   // Fish UA 3:04
-        [197, 205, 218] => [70, 115, 177],                   // Dat MS34
-        [139, 166, 176] => [47, 105, 139],                   // Dat MS35
-        [142, 146, 149] => [102, 127, 120],                  // Fish UA 3:04
-        WILD_SWORD_BODY => [149, 169, 193],                  // OT-162, 5:05.
+        [159, 158, 111] | [191, 81, 75] => [91, 157, 151], // Zeke 2:02
+        [130, 152, 186] | [98, 156, 171] => [94, 139, 188], // Fish UA 2:12
+        [116, 147, 186] => [58, 68, 128],                  // Dat MS8
+        [160, 157, 132] | [148, 157, 155] => [96, 95, 98], // Fish UA 3:04
+        [197, 205, 218] => [70, 115, 177],                 // Dat MS34
+        [139, 166, 176] => [47, 105, 139],                 // Dat MS35
+        [142, 146, 149] => [102, 127, 120],                // Fish UA 3:04
+        WILD_SWORD_BODY => [149, 169, 193],                // OT-162, 5:05.
         _ => return zeke::sire_body_accent(copy),
     })
 }
 
 pub(super) fn sire_caudal_accent(copy: [u8; 3]) -> Option<[u8; 3]> {
     Some(match copy {
-        [47, 43, 115] | [56, 66, 169] => [38, 35, 69],      // dark rim, Dat MS8
+        [47, 43, 115] | [56, 66, 169] => [38, 35, 69], // dark rim, Dat MS8
         [62, 65, 139] | [129, 195, 212] => [113, 109, 161], // blue-violet margin, Fish UA 2:12
-        [223, 209, 120] => [147, 205, 199],                  // Dat MS26
-        [209, 205, 150] => [129, 151, 196],                  // Dat MS39
+        [223, 209, 120] => [147, 205, 199],            // Dat MS26
+        [209, 205, 150] => [129, 151, 196],            // Dat MS39
         [173, 161, 190] | [228, 205, 144] => [159, 196, 223], // Dat MS52
         _ => return zeke::sire_caudal_accent(copy),
     })
@@ -69,7 +69,8 @@ pub(super) fn specimen_ornaments(
     mut marks: u32,
 ) -> u32 {
     let web = |matches: fn([u8; 3]) -> bool| matches(fin.0) && matches(fin.1);
-    let flank = |matches: fn([u8; 3]) -> bool| body.0.is_some_and(matches) && body.1.is_some_and(matches);
+    let flank =
+        |matches: fn([u8; 3]) -> bool| body.0.is_some_and(matches) && body.1.is_some_and(matches);
     // Dat MS28/MS31, both sexes: isolated blue-black spots on a pale web
     // with an independent snakeskin flank.
     if web(|copy| matches!(copy, [166, 180, 210] | [159, 174, 207]))
@@ -100,7 +101,8 @@ pub(super) fn specimen_ornaments(
     if flank(|copy| matches!(copy, [167, 174, 178] | [57, 66, 86])) && marks & METAL_HEAD != 0 {
         marks |= COBRA;
     }
-    if flank(|copy| copy == [197, 205, 218]) && marks & (HALF_BLACK | DUMBO) == (HALF_BLACK | DUMBO) {
+    if flank(|copy| copy == [197, 205, 218]) && marks & (HALF_BLACK | DUMBO) == (HALF_BLACK | DUMBO)
+    {
         marks = (marks & !HALF_BLACK) | METAL_HEAD;
     }
     if flank(|copy| matches!(copy, [216, 177, 178] | [194, 130, 193])) && marks & ALBINO != 0 {
@@ -119,25 +121,41 @@ pub(super) fn specimen_ornaments(
 
 pub(super) fn plain_cobra_caudal(copy: [u8; 3], sex: crate::Sex) -> bool {
     // The dams of MS37, MS40, MS42, MS52 and MS57 have clear or smoky rays.
-    let plain_dam = sex == crate::Sex::Dam && matches!(copy,
-        [228, 144, 98] | [233, 185, 89] | [201, 140, 88] | [230, 194, 108]
-        | [228, 205, 144] | [173, 161, 190] | [216, 212, 146]
-    );
+    let plain_dam = sex == crate::Sex::Dam
+        && matches!(
+            copy,
+            [228, 144, 98]
+                | [233, 185, 89]
+                | [201, 140, 88]
+                | [230, 194, 108]
+                | [228, 205, 144]
+                | [173, 161, 190]
+                | [216, 212, 146]
+        );
     // Dat Guppy MS12, MS46 and MS53 and the Fish UA red-tail have a netted flank,
     // with an even field of pigment between the caudal rays.
     // Modern and earlier red-tail stocks. Their flank net does not continue
     // into the brick/scarlet web (Fish UA 3:04; Dat MS46).
-    let red_tail = matches!(copy,
+    let red_tail = matches!(
+        copy,
         [165, 50, 32] | [185, 30, 25] | [189, 88, 55] | [233, 100, 51] | [249, 92, 24]
     );
     // Fish UA blue dragon and galaxy, Dat MS8 and the male parent at 5:18
     // in the Workshop Blue Metal cross all show visible, unnetted blue rays.
-    let blue_tail = matches!(copy,
-        [54, 53, 91] | [84, 111, 157] | [62, 65, 139] | [129, 195, 212] | [47, 43, 115]
-        | [56, 66, 169] | [57, 111, 201] | [46, 43, 57] | [166, 180, 210] | [159, 174, 207]
+    let blue_tail = matches!(
+        copy,
+        [54, 53, 91]
+            | [84, 111, 157]
+            | [62, 65, 139]
+            | [129, 195, 212]
+            | [47, 43, 115]
+            | [56, 66, 169]
+            | [57, 111, 201]
+            | [46, 43, 57]
+            | [166, 180, 210]
+            | [159, 174, 207]
     );
-    plain_dam || red_tail || blue_tail
-        || zeke::plain_cobra_caudal(copy)
+    plain_dam || red_tail || blue_tail || zeke::plain_cobra_caudal(copy)
 }
 
 pub(super) fn pectoral_colour(copy: [u8; 3]) -> Option<[u8; 3]> {
@@ -464,7 +482,11 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [25, 20, 17, 34],
         ),
         WorkshopYellowSaddleback => model(
-            [WORKSHOP_SADDLEBACK_BODY, WORKSHOP_SADDLEBACK_TAIL, WORKSHOP_SADDLEBACK_DORSAL],
+            [
+                WORKSHOP_SADDLEBACK_BODY,
+                WORKSHOP_SADDLEBACK_TAIL,
+                WORKSHOP_SADDLEBACK_DORSAL,
+            ],
             Lyre,
             HALF_BLACK | BOLD_RAYS,
             [61, 53],
@@ -583,7 +605,11 @@ pub(super) fn profile(strain: Strain) -> Option<Profile> {
             [28, 22, 29, 45],
         ),
         DumboRedMosaic => model(
-            [RED_MOSAIC_BODY, DUMBO_RED_MOSAIC_TAIL, DUMBO_RED_MOSAIC_DORSAL],
+            [
+                RED_MOSAIC_BODY,
+                DUMBO_RED_MOSAIC_TAIL,
+                DUMBO_RED_MOSAIC_DORSAL,
+            ],
             Fan,
             HALF_BLACK | MOSAIC | TIGER_BANDS | DUMBO,
             [72, 95],
@@ -707,20 +733,32 @@ mod atlas_specimens {
         // leaves the spotted, ray-marked pattern of the other stock visible.
         let look = son.appearance(Sex::Sire);
         assert_eq!(look.caudal_cobra_strength, 128);
-        assert_eq!(look.ornaments & (BOLD_RAYS | FIN_SPOTS), BOLD_RAYS | FIN_SPOTS);
+        assert_eq!(
+            look.ornaments & (BOLD_RAYS | FIN_SPOTS),
+            BOLD_RAYS | FIN_SPOTS
+        );
         let marks = HALF_BLACK | DUMBO | FINE_LACE;
         let pigment = Pair(Some([197, 205, 218]), Some([57, 66, 86]));
-        assert_eq!(specimen_ornaments(pigment, Pair::same([0; 3]), Sex::Sire, marks), marks);
+        assert_eq!(
+            specimen_ornaments(pigment, Pair::same([0; 3]), Sex::Sire, marks),
+            marks
+        );
     }
 
     #[test]
     fn the_asia_pf_dam_and_dat_koi_have_distinct_caudal_patterns() {
         let female = |strain| Genome::founder(strain, Sex::Dam).appearance(Sex::Dam);
         assert_eq!(female(Strain::DumboMosaic).ornaments & (MOSAIC | DUMBO), 0);
-        assert_eq!(sire(Strain::DumboMosaic).ornaments & (MOSAIC | DUMBO), MOSAIC | DUMBO);
+        assert_eq!(
+            sire(Strain::DumboMosaic).ornaments & (MOSAIC | DUMBO),
+            MOSAIC | DUMBO
+        );
         for stock in [Strain::BlueKoiSnakeskin, Strain::ShortBlueKoiSnakeskin] {
             for look in [sire(stock), female(stock)] {
-                assert_eq!(look.ornaments & (MOSAIC | SPARSE_TAIL_SPOTS), SPARSE_TAIL_SPOTS);
+                assert_eq!(
+                    look.ornaments & (MOSAIC | SPARSE_TAIL_SPOTS),
+                    SPARSE_TAIL_SPOTS
+                );
                 assert_eq!(look.caudal_cobra_strength, 0);
             }
         }
@@ -729,13 +767,20 @@ mod atlas_specimens {
     #[test]
     fn blue_highlights_follow_the_individual_body_and_fin_pigments() {
         let red = sire(Strain::RedMosaic);
-        let flank = red.body_accent.expect("Zeke's red mosaic has a blue-green lateral sheen");
+        let flank = red
+            .body_accent
+            .expect("Zeke's red mosaic has a blue-green lateral sheen");
         assert!(flank[1] > flank[0] && flank[2] > flank[0]);
         let male = sire(Strain::GoldTuxedoRibbon);
         let outer = male.fin_accent.expect("MS26 has a blue-green distal web");
         assert!(outer[2] > outer[0] && outer[1] > outer[0]);
         assert!(male.fin[0] > male.fin[2]);
-        assert!(Genome::founder(Strain::RedMosaic, Sex::Dam).appearance(Sex::Dam).body_accent.is_none());
+        assert!(
+            Genome::founder(Strain::RedMosaic, Sex::Dam)
+                .appearance(Sex::Dam)
+                .body_accent
+                .is_none()
+        );
     }
 
     #[test]
@@ -750,10 +795,22 @@ mod atlas_specimens {
 
     #[test]
     fn dragon_and_galaxy_have_blue_fins_with_unprinted_centres() {
-        for strain in [Strain::BlueDragon, Strain::BlueGalaxy, Strain::WorkshopBlueMetalSnakeskin] {
+        for strain in [
+            Strain::BlueDragon,
+            Strain::BlueGalaxy,
+            Strain::WorkshopBlueMetalSnakeskin,
+        ] {
             let fish = sire(strain);
-            assert!(i16::from(fish.fin[2]) - i16::from(fish.fin[1]) > 48, "{strain:?}: {:?}", fish.fin);
-            assert_eq!(fish.ornaments & (BOLD_RAYS | STREAKS | MOSAIC), 0, "{strain:?}");
+            assert!(
+                i16::from(fish.fin[2]) - i16::from(fish.fin[1]) > 48,
+                "{strain:?}: {:?}",
+                fish.fin
+            );
+            assert_eq!(
+                fish.ornaments & (BOLD_RAYS | STREAKS | MOSAIC),
+                0,
+                "{strain:?}"
+            );
             if fish.ornaments & COBRA != 0 {
                 assert_eq!(fish.caudal_cobra_strength, 0, "{strain:?}");
             }

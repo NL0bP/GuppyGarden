@@ -30,8 +30,10 @@ fn workshop_juvenile_caudals_show_orange_before_the_rest_of_the_body_colours_up(
         (Strain::WorkshopPurpleDragon, Sex::Sire, 8),
     ] {
         let [red, green, blue, alpha] = fan(sex, stock, BroodAge::at_week(week));
-        assert!(red.saturating_sub(blue) > 85 && green > blue && alpha > 105,
-                "{stock:?} {sex:?} at week {week}: {red} {green} {blue} {alpha}");
+        assert!(
+            red.saturating_sub(blue) > 85 && green > blue && alpha > 105,
+            "{stock:?} {sex:?} at week {week}: {red} {green} {blue} {alpha}"
+        );
         let [r, _, b, _] = fan(sex, stock, BroodAge::NEWBORN);
         assert!(r.abs_diff(b) < 35);
     }
@@ -44,11 +46,16 @@ fn the_female_pelvic_pair_is_present_at_every_growth_stage() {
     for week in 0..=12 {
         let out = frame(sex, look, BroodAge::at_week(week), false);
         let uv = pelvic::uv(pelvic::LINE_UV, 0.5, 0.69);
-        let tips = meshes(&out).flat_map(|mesh| &mesh.vertices)
-            .filter(|vertex| vertex.uv.distance(uv) < 0.0001).count();
+        let tips = meshes(&out)
+            .flat_map(|mesh| &mesh.vertices)
+            .filter(|vertex| vertex.uv.distance(uv) < 0.0001)
+            .count();
         let texture = skin(&out);
-        let alpha = texture[((uv.x * texture.width() as f32) as usize,
-            (uv.y * texture.height() as f32) as usize)].a();
+        let alpha = texture[(
+            (uv.x * texture.width() as f32) as usize,
+            (uv.y * texture.height() as f32) as usize,
+        )]
+            .a();
         assert_eq!(tips, 2, "week {week}");
         assert!(alpha > 28, "week {week}, alpha {alpha}");
     }

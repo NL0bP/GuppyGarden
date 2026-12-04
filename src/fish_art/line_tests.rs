@@ -197,6 +197,42 @@ fn stock() -> Appearance {
         body_depth_pct: 22,
         dorsal_height_pct: 13,
         dorsal_length_pct: 28,
+        anal_scale_pct: 100,
+        pectoral_scale_pct: 100,
+        pelvic_scale_pct: 100,
+    }
+}
+
+#[test]
+fn edited_pectoral_and_pelvic_scales_change_only_the_free_fin_geometry() {
+    let base = stock();
+    for (sex, field, edited) in [
+        (Sex::Dam, "pectoral dam", Appearance { pectoral_scale_pct: 180, ..base }),
+        (Sex::Sire, "pectoral sire", Appearance { pectoral_scale_pct: 180, ..base }),
+        (Sex::Dam, "pelvic dam", Appearance { pelvic_scale_pct: 180, ..base }),
+        (Sex::Sire, "pelvic sire", Appearance { pelvic_scale_pct: 180, ..base }),
+    ] {
+        let standard = portrait(&Context::default(), sex, base, 0.);
+        let changed = portrait(&Context::default(), sex, edited, 0.);
+        let positions = |out: &FullOutput| meshes(out).flat_map(|m| &m.vertices).map(|v| v.pos).collect::<Vec<_>>();
+        let a = positions(&standard);
+        let b = positions(&changed);
+        let differences = a.iter().zip(&b).filter(|(a, b)| a.distance(**b) > 0.0001).count();
+        assert!(differences > 10, "{field} fin did not respond to its scale ({differences} changed vertices)");
+    }
+}
+
+#[test]
+fn edited_anal_scale_changes_the_free_edge_without_changing_the_body() {
+    let base = stock();
+    for sex in [Sex::Dam, Sex::Sire] {
+        let normal = portrait(&Context::default(), sex, base, 0.);
+        let large = portrait(&Context::default(), sex, Appearance { anal_scale_pct: 180, ..base }, 0.);
+        let positions = |out: &FullOutput| meshes(out).flat_map(|m| &m.vertices).map(|v| v.pos).collect::<Vec<_>>();
+        let a = positions(&normal);
+        let b = positions(&large);
+        let differences = a.iter().zip(&b).filter(|(a, b)| a.distance(**b) > 0.0001).count();
+        assert!(differences >= 10 && differences < 24, "{sex:?} anal scale changed {differences} vertices; expected only the sampled free edge");
     }
 }
 

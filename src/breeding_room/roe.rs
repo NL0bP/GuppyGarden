@@ -4,20 +4,24 @@ use serde::{Deserialize, Serialize};
 use std::{io, ops::Range};
 
 const ESTIMATED_BACKGROUND_VERSION: u8 = 4;
+const VISUAL_MEASURES_VERSION: u8 = 5;
+const EDITOR_APPEARANCE_VERSION: u8 = 6;
 const HEADERS: &[(u8, &[u8])] = &[
     (1, b"GGROE 1\n"),
     (2, b"GGROE 2\n"),
     (3, b"GGROE 3\n"),
     (ESTIMATED_BACKGROUND_VERSION, b"GGROE 4\n"),
+    (VISUAL_MEASURES_VERSION, b"GGROE 5\n"),
+    (EDITOR_APPEARANCE_VERSION, b"GGROE 6\n"),
 ];
 
 pub(super) fn versioned_payload<'a>(
     bytes: &'a [u8],
     headers: &[(u8, &[u8])],
 ) -> Option<(u8, &'a [u8])> {
-    headers.iter().find_map(|&(version, header)| {
-        bytes.strip_prefix(header).map(|payload| (version, payload))
-    })
+    headers
+        .iter()
+        .find_map(|&(version, header)| bytes.strip_prefix(header).map(|payload| (version, payload)))
 }
 
 pub(super) fn version_header(
@@ -66,7 +70,10 @@ impl RoeError {
                 "В файле должен быть хотя бы один малёк.",
                 "A roe file needs at least one fry.",
             ),
-            Self::TooLarge => pick("Файл рыбы или икры слишком большой.", "The fish or roe file is too large."),
+            Self::TooLarge => pick(
+                "Файл рыбы или икры слишком большой.",
+                "The fish or roe file is too large.",
+            ),
             Self::Version => pick(
                 "Эта версия файла Guppy Garden не поддерживается.",
                 "This Guppy Garden file version is unsupported.",
@@ -145,11 +152,13 @@ impl RoeExchange {
         self.fry
             .iter()
             .map(|genome| {
-                if genome.has_estimated_background() {
-                    ESTIMATED_BACKGROUND_VERSION
-                } else {
-                    genome.exchange_version()
-                }
+                genome
+                    .roe_exchange_version()
+                    .max(if genome.has_estimated_background() {
+                        ESTIMATED_BACKGROUND_VERSION
+                    } else {
+                        1
+                    })
             })
             .max()
             .unwrap_or(1)

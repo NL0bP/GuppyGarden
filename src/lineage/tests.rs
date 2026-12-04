@@ -3,6 +3,121 @@ use crate::Sex::{Dam, Sire};
 use rand::{SeedableRng, rngs::StdRng};
 
 #[test]
+fn visual_measure_edits_set_both_copies_and_cross_by_parent() {
+    let mut dam = Genome::founder(Strain::Wild, Dam).genotype();
+    let mut sire = Genome::founder(Strain::Wild, Sire).genotype();
+    dam.set_visual_measure(VisualMeasure::AnalScale, 80)
+        .unwrap();
+    sire.set_visual_measure(VisualMeasure::AnalScale, 150)
+        .unwrap();
+    assert_eq!(dam.visual_measure(VisualMeasure::AnalScale), [80, 80]);
+    assert_eq!(sire.visual_measure(VisualMeasure::AnalScale), [150, 150]);
+    let dam = dam.build().unwrap();
+    let sire = sire.build().unwrap();
+    let child = Genome::offspring(dam, sire, Sire, &mut StdRng::seed_from_u64(7));
+    assert_eq!(
+        child.genotype().visual_measure(VisualMeasure::AnalScale),
+        [80, 150]
+    );
+    assert!(child.possible_child(dam, sire, Sire));
+}
+
+#[test]
+fn old_genomes_default_new_fin_scales_to_neutral() {
+    let mut value = serde_json::to_value(Genome::founder(Strain::Wild, Dam)).unwrap();
+    value["morphology"]
+        .as_object_mut()
+        .unwrap()
+        .remove("anal_scale");
+    value["morphology"]
+        .as_object_mut()
+        .unwrap()
+        .remove("pectoral_scale");
+    value["morphology"]
+        .as_object_mut()
+        .unwrap()
+        .remove("pelvic_scale");
+    let loaded: Genome = serde_json::from_value(value).unwrap();
+    assert_eq!(
+        loaded.genotype().visual_measure(VisualMeasure::AnalScale),
+        [100, 100]
+    );
+    assert_eq!(
+        loaded
+            .genotype()
+            .visual_measure(VisualMeasure::PectoralScale),
+        [100, 100]
+    );
+    assert_eq!(
+        loaded.genotype().visual_measure(VisualMeasure::PelvicScale),
+        [100, 100]
+    );
+}
+
+#[test]
+fn visual_measure_setter_rejects_values_outside_supported_ranges() {
+    let mut spec = Genome::founder(Strain::Wild, Dam).genotype();
+    assert!(
+        spec.set_visual_measure(VisualMeasure::BodyLength, 19)
+            .is_err()
+    );
+    assert!(
+        spec.set_visual_measure(VisualMeasure::TailLength, 111)
+            .is_err()
+    );
+    assert!(
+        spec.set_visual_measure(VisualMeasure::TailAngle, 19)
+            .is_err()
+    );
+    assert!(
+        spec.set_visual_measure(VisualMeasure::AnalScale, 201)
+            .is_err()
+    );
+}
+
+#[test]
+fn visual_measures_remain_valid_for_both_sexes_at_range_endpoints() {
+    for sex in [Dam, Sire] {
+        for value in [50, 200] {
+            let mut spec = Genome::founder(Strain::Wild, sex).genotype();
+            spec.set_visual_measure(VisualMeasure::AnalScale, value)
+                .unwrap();
+            spec.set_visual_measure(VisualMeasure::PectoralScale, value)
+                .unwrap();
+            spec.set_visual_measure(VisualMeasure::PelvicScale, value)
+                .unwrap();
+            let genome = spec.build().unwrap();
+            let look = genome.appearance(sex);
+            assert!((50..=200).contains(&look.anal_scale_pct));
+            assert!((50..=200).contains(&look.pectoral_scale_pct));
+            assert!((50..=200).contains(&look.pelvic_scale_pct));
+        }
+    }
+}
+
+#[test]
+fn visual_color_form_and_measure_values_remain_parental_in_crosses() {
+    let mut mother = Genome::founder(Strain::Wild, Dam).genotype();
+    let mut father = Genome::founder(Strain::Wild, Sire).genotype();
+    mother.set_body_color([220, 180, 130]);
+    mother.set_fin_color([240, 80, 20]);
+    mother.set_tail_form(TailForm::Fan);
+    mother
+        .set_visual_measure(VisualMeasure::AnalScale, 75)
+        .unwrap();
+    father.set_body_color([80, 160, 220]);
+    father.set_fin_color([20, 90, 240]);
+    father.set_tail_form(TailForm::Spade);
+    father
+        .set_visual_measure(VisualMeasure::AnalScale, 160)
+        .unwrap();
+    let mother = mother.build().unwrap();
+    let father = father.build().unwrap();
+    let child = Genome::offspring(mother, father, Sire, &mut StdRng::seed_from_u64(41));
+    assert!(child.possible_child(mother, father, Sire));
+}
+
+#[test]
 fn workshop_cross1_tracks_the_two_chromosomes_and_preserves_genomes_on_reload() {
     let mut rng = StdRng::seed_from_u64(44);
     let rose = Genome::founder(Strain::WorkshopHalfBlackRedRose, Sex::Dam);
@@ -28,7 +143,8 @@ fn workshop_cross1_tracks_the_two_chromosomes_and_preserves_genomes_on_reload() 
             assert_eq!(look.ornaments & HALF_BLACK, 0);
             plain += 1;
         }
-        let loaded: Genome = serde_json::from_str(&serde_json::to_string(&grandson).unwrap()).unwrap();
+        let loaded: Genome =
+            serde_json::from_str(&serde_json::to_string(&grandson).unwrap()).unwrap();
         assert_eq!(loaded, grandson);
         assert_eq!(loaded.genotype().build().unwrap(), grandson);
         let backcross = Genome::offspring(rose, grandson, Sex::Sire, &mut rng);
@@ -46,7 +162,10 @@ fn khoo_parental_fans_have_separate_palettes_and_the_inherited_pigments_mix() {
     let sire = father.appearance(Sire);
     assert!(sire.fin[0].saturating_sub(sire.fin[2]) > 75);
     assert!(dam.fin[2].saturating_sub(dam.fin[0]) > 12);
-    assert!(sire.dorsal.is_some_and(|d| d[0] < sire.fin[0] && d[2] > sire.fin[2]));
+    assert!(
+        sire.dorsal
+            .is_some_and(|d| d[0] < sire.fin[0] && d[2] > sire.fin[2])
+    );
     assert!(dam.ornaments & VAR != 0 && sire.ornaments & VAR != 0);
     assert_eq!(dam.tail_form, TailForm::Round);
     assert!(dam.tail_length < sire.tail_length * 2 / 3);
@@ -244,19 +363,31 @@ fn a_partial_background_forecast_shows_only_loci_known_in_both_parents() {
     let dam = dam.build().unwrap();
     let rows = forecast(dam, sire.build().unwrap());
 
-    assert!(rows.iter().any(|r| r.contains("фон неизвестен")), "{rows:?}");
+    assert!(
+        rows.iter().any(|r| r.contains("фон неизвестен")),
+        "{rows:?}"
+    );
     for (genotype, probability) in [("GG", 25), ("Gg", 50), ("gg", 25)] {
-        assert!(rows.contains(&format!("{genotype} — {probability}%")), "{rows:?}");
+        assert!(
+            rows.contains(&format!("{genotype} — {probability}%")),
+            "{rows:?}"
+        );
     }
-    assert!(!rows.iter().any(|r| r.starts_with("MM") || r.starts_with("Ee")));
+    assert!(
+        !rows
+            .iter()
+            .any(|r| r.starts_with("MM") || r.starts_with("Ee"))
+    );
     assert!(rows.iter().any(|r| r.contains("оценённые по внешности")));
 
     sire.background[1] = [Some(true); 2];
     assert!(!sire.has_estimated_background_at(1));
     assert!(sire.has_estimated_background_at(2));
-    assert!(!forecast(dam, sire.build().unwrap())
-        .iter()
-        .any(|r| r.contains("оценённые по внешности")));
+    assert!(
+        !forecast(dam, sire.build().unwrap())
+            .iter()
+            .any(|r| r.contains("оценённые по внешности"))
+    );
 }
 
 #[test]
@@ -456,12 +587,23 @@ fn founders_saved_before_the_translucent_body_annotation_remain_valid() {
     ] {
         for sex in [Sex::Dam, Sex::Sire] {
             let current = Genome::founder(strain, sex);
-            assert_ne!(current.appearance(sex).ornaments & SHEER_BODY, 0, "{strain:?}");
+            assert_ne!(
+                current.appearance(sex).ornaments & SHEER_BODY,
+                0,
+                "{strain:?}"
+            );
             let mut saved = serde_json::to_value(current).unwrap();
             saved["selection"]["surface_patterns"][0] = serde_json::json!([0, 0]);
             let original: Genome = serde_json::from_value(saved.clone()).unwrap();
-            assert!(original.valid() && original.matches_founder_loci(current), "{strain:?}");
-            assert_eq!(original.appearance(sex).ornaments & SHEER_BODY, 0, "{strain:?}");
+            assert!(
+                original.valid() && original.matches_founder_loci(current),
+                "{strain:?}"
+            );
+            assert_eq!(
+                original.appearance(sex).ornaments & SHEER_BODY,
+                0,
+                "{strain:?}"
+            );
 
             saved["selection"]["surface_patterns"][2] = serde_json::json!([1, 1]);
             let unrelated: Genome = serde_json::from_value(saved).unwrap();

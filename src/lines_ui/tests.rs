@@ -1,8 +1,172 @@
 use super::*;
 use guppy_garden::breeding_room::FshExchange;
+use guppy_garden::breeding_room::{FishFile, RoeExchange};
 use guppy_garden::lineage::GenotypeSpec;
 use guppy_garden::localization::{Language, with_language};
 use rand::{SeedableRng, rngs::StdRng};
+
+#[test]
+fn appearance_editor_preserves_heterozygous_genome_without_edits() {
+    let mut session = LineSession::load(None, false);
+    let id = session.book.family().pair[0];
+    let before = session.book.fish(id).unwrap().genome;
+    session.edit_specimen(id);
+    labels(|ui| session.genotype_editor(ui, 0.));
+    assert_eq!(session.editor.spec.build().unwrap(), before);
+}
+
+#[test]
+fn appearance_editor_shows_live_description_measurements_and_standard_comparison() {
+    let mut session = LineSession::load(None, false);
+    let text = labels(|ui| session.genotype_editor(ui, 0.));
+    assert!(
+        text.iter()
+            .any(|line| line.contains("·") && (line.contains("мм") || line.contains("mm")))
+    );
+    assert!(
+        text.iter()
+            .any(|line| line.contains("Сравнение с выставочным стандартом"))
+    );
+}
+
+#[test]
+fn appearance_editor_shows_standard_reference_for_every_visual_measure() {
+    let mut session = LineSession::load(None, false);
+    session.editor.standard = TailForm::Fan;
+    let text = with_language(Language::Russian, || {
+        labels(|ui| session.genotype_editor(ui, 0.))
+    });
+    let references: Vec<_> = text
+        .iter()
+        .filter(|line| line.starts_with("Стандарт ·"))
+        .collect();
+    assert_eq!(references.len(), guppy_garden::lineage::VisualMeasure::ALL.len(), "{text:?}");
+    assert!(references.iter().any(|line| line.contains("Длина корпуса · 28 мм")));
+    assert!(references.iter().any(|line| line.contains("Длина хвоста · идеал от 80%")));
+    assert!(references.iter().any(|line| line.contains("Угол раскрытия · идеал от 90°")));
+    assert!(references.iter().any(|line| line.contains("Высота спинного · Широкий")));
+    assert!(references.iter().any(|line| line.contains("Длина спинного · Широкий")));
+    assert!(references.iter().any(|line| line.contains("В описании стандарта не указано")));
+}
+
+#[test]
+fn appearance_editor_saves_a_breedable_founder_with_edited_genome() {
+    let mut session = LineSession::load(None, false);
+    session
+        .editor
+        .spec
+        .set_visual_measure(guppy_garden::lineage::VisualMeasure::AnalScale, 140)
+        .unwrap();
+    let id = session.save_editor_founder().unwrap();
+    let fish = session.book.fish(id).unwrap();
+    assert_eq!(
+        fish.genome
+            .genotype()
+            .visual_measure(guppy_garden::lineage::VisualMeasure::AnalScale),
+        [140, 140]
+    );
+    assert!(session.book.family().pair.contains(&id));
+    assert!(
+        session
+            .book
+            .cross_with_count(1, &mut StdRng::seed_from_u64(121))
+            .is_ok()
+    );
+}
+
+#[test]
+fn appearance_editor_slider_refreshes_measurements_and_standard_values() {
+    let mut session = LineSession::load(None, false);
+    let measure = guppy_garden::lineage::VisualMeasure::TailLength;
+    session.editor.standard = TailForm::Fan;
+    session.editor.spec.set_tail_form(TailForm::Fan);
+    super::editor::set_displayed_measure(&mut session.editor.spec, measure, 25);
+    let before = with_language(Language::English, || {
+        labels(|ui| session.genotype_editor(ui, 0.))
+    });
+    super::editor::set_displayed_measure(&mut session.editor.spec, measure, 80);
+    assert_eq!(super::editor::displayed_measure(&session.editor.spec, measure), 80);
+    let after = with_language(Language::English, || {
+        labels(|ui| session.genotype_editor(ui, 0.))
+    });
+    assert_ne!(before, after);
+    assert!(after.iter().any(|line| line.contains("80")), "{after:?}");
+    assert!(
+        after
+            .iter()
+            .any(|line| line.contains("Compared") || line.contains("standard"))
+    );
+}
+
+#[test]
+fn designed_founder_fsh_roundtrip_preserves_visual_genome() {
+    let mut room = BreedingRoom::default();
+    let mut spec = GenotypeSpec::from_strain(Strain::Wild, Sex::Dam);
+    spec.set_visual_measure(guppy_garden::lineage::VisualMeasure::AnalScale, 175).unwrap();
+    spec.set_body_color([180, 220, 150]);
+    let genome = spec.build().unwrap();
+    let id = room.create_founder("Editor fish", genome).unwrap();
+    let bytes = room.export_fsh(id).unwrap().encode().unwrap();
+    assert!(bytes.starts_with(b"GGFSH 6\n"));
+    let FishFile::Fsh(file) = FishFile::decode(&bytes).unwrap() else { panic!("expected FSH") };
+    assert_eq!(file.genome(), genome);
+    assert_eq!(file.genome().appearance(Sex::Dam).anal_scale_pct, 175);
+}
+
+#[test]
+fn roe_roundtrip_preserves_inherited_visual_measures() {
+    let mut source = BreedingRoom::default();
+    source.set_nursery_owner("Marina").unwrap();
+    let mut dam_spec = GenotypeSpec::from_strain(Strain::Wild, Sex::Dam);
+    dam_spec.set_visual_measure(guppy_garden::lineage::VisualMeasure::AnalScale, 70).unwrap();
+    let mut sire_spec = GenotypeSpec::from_strain(Strain::Wild, Sex::Sire);
+    sire_spec.set_visual_measure(guppy_garden::lineage::VisualMeasure::AnalScale, 160).unwrap();
+    let dam = source.create_founder("Edited dam", dam_spec.build().unwrap()).unwrap();
+    let sire = source.create_founder("Edited sire", sire_spec.build().unwrap()).unwrap();
+    source.select(dam).unwrap();
+    source.select(sire).unwrap();
+    let brood = source.cross_with_count(8, &mut StdRng::seed_from_u64(512)).unwrap();
+    let original = source.broods[brood].ids().map(|id| source.fish(id).unwrap().genome).collect::<Vec<_>>();
+    let bytes = source.export_roe(brood, false).unwrap().encode().unwrap();
+    assert!(bytes.starts_with(b"GGROE 5\n"));
+    let decoded = RoeExchange::decode(&bytes).unwrap();
+    let mut receiver = BreedingRoom::default();
+    let ids = receiver.import_roe(decoded).unwrap();
+    let restored = ids.map(|id| receiver.fish(id).unwrap().genome).collect::<Vec<_>>();
+    assert_eq!(restored, original);
+    assert!(restored.iter().all(|genome| genome.valid()));
+}
+
+#[test]
+fn old_fsh_and_roe_versions_default_new_fin_scales() {
+    let genome = BreedingRoom::default().fish(BreedingRoom::default().family().pair[0]).unwrap().genome;
+    let mut fsh = serde_json::to_value(FshExchange::new("Legacy", genome, None).unwrap()).unwrap();
+    let morphology = fsh["genome"]["morphology"].as_object_mut().unwrap();
+    morphology.remove("anal_scale");
+    morphology.remove("pectoral_scale");
+    morphology.remove("pelvic_scale");
+    let mut fsh_bytes = b"GGFSH 3\n".to_vec();
+    fsh_bytes.extend(serde_json::to_vec(&fsh).unwrap());
+    let FishFile::Fsh(legacy_fsh) = FishFile::decode(&fsh_bytes).unwrap() else { panic!("expected legacy FSH") };
+    assert_eq!(legacy_fsh.genome().appearance(Sex::Dam).pelvic_scale_pct, 100);
+
+    let mut room = BreedingRoom::default();
+    room.set_nursery_owner("Marina").unwrap();
+    let brood = room.cross_with_count(1, &mut StdRng::seed_from_u64(8)).unwrap();
+    let bytes = room.export_roe(brood, false).unwrap().encode().unwrap();
+    let mut roe: serde_json::Value = serde_json::from_slice(&bytes[b"GGROE 5\n".len()..]).unwrap();
+    for fry in roe["fry"].as_array_mut().unwrap() {
+        let morphology = fry["morphology"].as_object_mut().unwrap();
+        morphology.remove("anal_scale");
+        morphology.remove("pectoral_scale");
+        morphology.remove("pelvic_scale");
+    }
+    let mut legacy_roe = b"GGROE 4\n".to_vec();
+    legacy_roe.extend(serde_json::to_vec(&roe).unwrap());
+    let mut receiver = BreedingRoom::default();
+    let ids = receiver.import_roe(RoeExchange::decode(&legacy_roe).unwrap()).unwrap();
+    assert!(ids.into_iter().all(|id| receiver.fish(id).unwrap().genome.appearance(Sex::Dam).anal_scale_pct == 100));
+}
 
 #[test]
 fn returning_to_a_birth_variant_restores_pair_brood_and_keeps_the_new_pair() {
@@ -41,7 +205,11 @@ fn returning_to_a_birth_variant_restores_pair_brood_and_keeps_the_new_pair() {
     assert!(session.brood_aquarium.is_none());
 }
 
-#[cfg(all(feature = "variation-preview", debug_assertions, not(target_arch = "wasm32")))]
+#[cfg(all(
+    feature = "variation-preview",
+    debug_assertions,
+    not(target_arch = "wasm32")
+))]
 #[test]
 fn preview_cross_has_more_variants_with_no_save_or_export_controls() {
     let mut session = LineSession::load(None, false);
@@ -49,16 +217,23 @@ fn preview_cross_has_more_variants_with_no_save_or_export_controls() {
     session.enable_variation_preview();
     assert!(matches!(session.tab, Tab::Tank));
     session.litter_size = Some(120);
-    let index = session.cross_selected(&mut StdRng::seed_from_u64(42)).unwrap();
+    let index = session
+        .cross_selected(&mut StdRng::seed_from_u64(42))
+        .unwrap();
     let changes_in = |book: &BreedingRoom, index: usize| {
-        book.broods[index].ids().filter(|&id| {
-            let genome = book.fish(id).unwrap().genome;
-            !serde_json::to_value(genome).unwrap()["selection"]["fin_variation"].is_null()
-        }).count()
+        book.broods[index]
+            .ids()
+            .filter(|&id| {
+                let genome = book.fish(id).unwrap().genome;
+                !serde_json::to_value(genome).unwrap()["selection"]["fin_variation"].is_null()
+            })
+            .count()
     };
     assert!((45..=75).contains(&changes_in(&session.book, index)));
     let mut regular = BreedingRoom::default();
-    let regular_index = regular.cross_with_count(120, &mut StdRng::seed_from_u64(42)).unwrap();
+    let regular_index = regular
+        .cross_with_count(120, &mut StdRng::seed_from_u64(42))
+        .unwrap();
     assert!(changes_in(&regular, regular_index) < 10);
     assert!(session.book.has_inherited_patterns());
     assert!(session.book.valid());
@@ -73,7 +248,12 @@ fn preview_cross_has_more_variants_with_no_save_or_export_controls() {
             session.roe_export(ui, index, 0);
         });
     });
-    assert!(!output.shapes.iter().any(|shape| matches!(shape.shape, egui::Shape::Text(_))));
+    assert!(
+        !output
+            .shapes
+            .iter()
+            .any(|shape| matches!(shape.shape, egui::Shape::Text(_)))
+    );
 }
 
 #[test]
@@ -84,22 +264,41 @@ fn roe_export_allows_entering_the_first_owner_name() {
     ctx.style_mut(|style| style.animation_time = 0.0);
 
     let frame = |session: &mut LineSession, events| {
-        ctx.run(egui::RawInput { events, ..Default::default() }, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| session.roe_export(ui, 0, 0));
-        })
+        ctx.run(
+            egui::RawInput {
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| session.roe_export(ui, 0, 0));
+            },
+        )
     };
     let click = |session: &mut LineSession, label: &str| {
         let output = frame(session, Vec::new());
-        let pos = output.shapes.iter().find_map(|item| match &item.shape {
-            egui::Shape::Text(text) if text.galley.text() == label => {
-                Some(text.pos + text.galley.size() / 2.)
-            }
-            _ => None,
-        }).unwrap_or_else(|| panic!("expected control {label}"));
+        let pos = output
+            .shapes
+            .iter()
+            .find_map(|item| match &item.shape {
+                egui::Shape::Text(text) if text.galley.text() == label => {
+                    Some(text.pos + text.galley.size() / 2.)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("expected control {label}"));
         for pressed in [true, false] {
-            frame(session, vec![egui::Event::PointerMoved(pos), egui::Event::PointerButton {
-                pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default(),
-            }]);
+            frame(
+                session,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+            );
         }
     };
 
@@ -128,7 +327,10 @@ fn fish_files_open_original_roe_in_preview_only() {
     with_language(Language::English, || {
         session.preview_roe(&bytes);
         let text = labels(|ui| session.roe_controls(ui));
-        assert!(text.iter().any(|label| label.contains("MAXINE MAXIS")), "{text:?}");
+        assert!(
+            text.iter().any(|label| label.contains("MAXINE MAXIS")),
+            "{text:?}"
+        );
         session.confirm_roe();
         assert_eq!(session.book.stock.len(), stock);
     });
@@ -141,17 +343,30 @@ fn fish_files_open_a_native_fish_by_drop_and_save_it_after_confirmation() {
     let mut session = LineSession::load(Some(slot.clone()), true);
     let source = BreedingRoom::default();
     let genome = source.fish(source.family().pair[1]).unwrap().genome;
-    let bytes = FshExchange::new("Milk White", genome, None).unwrap().encode().unwrap();
+    let bytes = FshExchange::new("Milk White", genome, None)
+        .unwrap()
+        .encode()
+        .unwrap();
     let path = directory.path().join("milk-white.fish");
     std::fs::write(&path, bytes).unwrap();
     let stock = session.book.stock.len();
 
     with_language(Language::English, || {
-        let text = labels_with_input(egui::RawInput {
-            dropped_files: vec![egui::DroppedFile { path: Some(path), ..Default::default() }],
-            ..Default::default()
-        }, |ui| session.roe_controls(ui));
-        assert!(text.iter().any(|label| label.contains("Guppy Garden fish · Milk White")), "{text:?}");
+        let text = labels_with_input(
+            egui::RawInput {
+                dropped_files: vec![egui::DroppedFile {
+                    path: Some(path),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            |ui| session.roe_controls(ui),
+        );
+        assert!(
+            text.iter()
+                .any(|label| label.contains("Guppy Garden fish · Milk White")),
+            "{text:?}"
+        );
         assert_eq!(session.book.stock.len(), stock);
         assert!(!slot.exists());
 
@@ -167,7 +382,10 @@ fn fish_files_open_a_native_fish_by_drop_and_save_it_after_confirmation() {
         assert!(text.iter().any(|label| label == "Received guppies"));
         assert_eq!(reopened.name(id), format!("Milk White №{id}"));
         let text = labels(|ui| session.inspector(ui, id, 0.));
-        assert!(text.iter().any(|label| label.contains("Imported from a .fsh file")));
+        assert!(
+            text.iter()
+                .any(|label| label.contains("Imported from a .fsh file"))
+        );
         assert!(!text.iter().any(|label| label == "Export fish (.fsh)"));
     });
 }
@@ -179,8 +397,15 @@ fn fish_files_revert_a_native_import_when_the_nursery_cannot_be_saved() {
     let mut session = LineSession::load(Some(slot.clone()), true);
     std::fs::create_dir(&slot).unwrap();
     let before = serde_json::to_value(&session.book).unwrap();
-    let genome = session.book.fish(session.book.family().pair[1]).unwrap().genome;
-    let bytes = FshExchange::new("Milk White", genome, None).unwrap().encode().unwrap();
+    let genome = session
+        .book
+        .fish(session.book.family().pair[1])
+        .unwrap()
+        .genome;
+    let bytes = FshExchange::new("Milk White", genome, None)
+        .unwrap()
+        .encode()
+        .unwrap();
 
     with_language(Language::English, || {
         session.preview_roe(&bytes);
@@ -253,20 +478,34 @@ fn fish_files_open_real_legacy_and_native_files_through_the_same_control() {
     ctx.set_fonts(crate::game_fonts());
 
     let open = |session: &mut LineSession, path| {
-        ctx.run(egui::RawInput {
-            dropped_files: vec![egui::DroppedFile { path: Some(path), ..Default::default() }],
-            ..Default::default()
-        }, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| session.roe_controls(ui));
-        })
+        ctx.run(
+            egui::RawInput {
+                dropped_files: vec![egui::DroppedFile {
+                    path: Some(path),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| session.roe_controls(ui));
+            },
+        )
     };
-    let has_label = |frame: &egui::FullOutput, label: &str| frame.shapes.iter().any(|item| {
+    let has_label = |frame: &egui::FullOutput, label: &str| {
+        frame.shapes.iter().any(|item| {
         matches!(&item.shape, egui::Shape::Text(text) if text.galley.text().contains(label))
-    });
+    })
+    };
     with_language(Language::English, || {
         let frame = open(&mut session, legacy_fsh);
         assert!(has_label(&frame, "POLAR · 162 × 73"));
-        assert!(frame.textures_delta.set.iter().any(|(_, update)| update.image.size() == [162, 73]));
+        assert!(
+            frame
+                .textures_delta
+                .set
+                .iter()
+                .any(|(_, update)| update.image.size() == [162, 73])
+        );
         assert!(!has_label(&frame, "Add to nursery"));
 
         let frame = open(&mut session, source.join("POLAR.ROE"));
@@ -276,7 +515,9 @@ fn fish_files_open_real_legacy_and_native_files_through_the_same_control() {
 
         let mut book = BreedingRoom::default();
         book.set_nursery_owner("Marina").unwrap();
-        let brood = book.cross_with_count(3, &mut StdRng::seed_from_u64(42)).unwrap();
+        let brood = book
+            .cross_with_count(3, &mut StdRng::seed_from_u64(42))
+            .unwrap();
         let id = book.broods[brood].first;
         let genome = book.fish(id).unwrap().genome;
         let path = directory.path().join("guppy.fsh");
@@ -284,10 +525,17 @@ fn fish_files_open_real_legacy_and_native_files_through_the_same_control() {
         assert!(has_label(&open(&mut session, path), "Add to nursery"));
         session.confirm_roe();
         assert_eq!(session.book.stock.len(), stock + 1);
-        assert_eq!(session.book.fish((stock + 1) as FishId).unwrap().genome, genome);
+        assert_eq!(
+            session.book.fish((stock + 1) as FishId).unwrap().genome,
+            genome
+        );
 
         let path = directory.path().join("brood.roe");
-        std::fs::write(&path, book.export_roe(brood, false).unwrap().encode().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            book.export_roe(brood, false).unwrap().encode().unwrap(),
+        )
+        .unwrap();
         assert!(has_label(&open(&mut session, path), "Marina"));
         session.confirm_roe();
         assert_eq!(session.book.stock.len(), stock + 4);
@@ -309,10 +557,17 @@ fn roe_preview_requires_confirmation_and_preserves_source_in_saved_nursery() {
     with_language(Language::English, || {
         session.preview_roe(&bytes);
         let text = labels(|ui| session.roe_controls(ui));
-        assert!(text.iter().any(|label| label.contains("Marina")), "{text:?}");
-        assert!(!text.iter().any(|label| matches!(
-            label.as_str(), "Nursery owner's name" | "Sender name" | "Name or nickname"
-        )), "{text:?}");
+        assert!(
+            text.iter().any(|label| label.contains("Marina")),
+            "{text:?}"
+        );
+        assert!(
+            !text.iter().any(|label| matches!(
+                label.as_str(),
+                "Nursery owner's name" | "Sender name" | "Name or nickname"
+            )),
+            "{text:?}"
+        );
         assert_eq!(session.book.nursery_owner(), None);
         assert_eq!(session.book.stock.len(), original_stock);
         assert!(!slot.exists());
@@ -325,7 +580,10 @@ fn roe_preview_requires_confirmation_and_preserves_source_in_saved_nursery() {
         let id = (original_stock + 1) as FishId;
         assert_eq!(reopened.roe_source(id).unwrap().owner(), "Marina");
         let text = labels(|ui| session.inspector(ui, id, 0.));
-        assert!(text.iter().any(|label| label.contains("Marina")), "{text:?}");
+        assert!(
+            text.iter().any(|label| label.contains("Marina")),
+            "{text:?}"
+        );
         assert!(!text.iter().any(|label| label == "Export fish (.fsh)"));
 
         session.preview_roe(&[0; 1548]);
@@ -501,7 +759,10 @@ fn parent_tip_offers_the_pair_table_when_blond_does_not_segregate() {
     session.book.open_study(Study::WorkshopCross1);
     with_language(Language::English, || {
         let text = labels(|ui| session.pair_example(ui));
-        assert!(text.iter().any(|line| line == "Open the table for this pair"));
+        assert!(
+            text.iter()
+                .any(|line| line == "Open the table for this pair")
+        );
         assert!(text.iter().all(|line| !line.contains("blond")));
     });
 }

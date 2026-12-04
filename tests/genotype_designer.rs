@@ -110,6 +110,14 @@ fn changing_the_coat_template_keeps_the_edited_background_and_carrier_status() {
 }
 
 #[test]
+fn applying_a_pattern_template_copies_its_sex_linked_marks() {
+    let mut spec = GenotypeSpec::from_strain(Strain::Wild, Sire);
+    spec.use_strain_appearance(Strain::Maculatus);
+    let genome = spec.build().unwrap();
+    assert_ne!(genome.appearance(Sire).ornaments & guppy_garden::lineage::MACULATUS, 0);
+}
+
+#[test]
 fn named_founders_get_distinct_numbers_and_can_parent_a_litter_without_editing_the_original() {
     let mut room = BreedingRoom::default();
     let mut rng = StdRng::seed_from_u64(52);

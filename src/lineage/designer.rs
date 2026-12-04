@@ -27,7 +27,7 @@ pub struct GenotypeSpec {
     pub rose_half_black: [bool; 2],
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub silverado_red: bool,
-    selection: Selection,
+    pub(super) selection: Selection,
     #[serde(default)]
     pub(super) morphology: Morphology,
 }
@@ -72,7 +72,9 @@ impl Genome {
 
 impl GenotypeSpec {
     pub fn grass_colour(&self) -> Option<GrassColour> {
-        self.grass.contains(&true).then(|| GrassColour::from_copies(self.asian_blau))
+        self.grass
+            .contains(&true)
+            .then(|| GrassColour::from_copies(self.asian_blau))
     }
 
     pub fn background_name(&self) -> Option<&'static str> {

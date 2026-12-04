@@ -35,7 +35,11 @@ pub fn forecast(dam: Genome, sire: Genome) -> Vec<String> {
         ));
     }
     let grass_sons = u32::from(dam.chromosomes.0.grass) + u32::from(dam.chromosomes.1.grass);
-    let grass_daughters = if sire.chromosomes.0.grass { 2 } else { grass_sons };
+    let grass_daughters = if sire.chromosomes.0.grass {
+        2
+    } else {
+        grass_sons
+    };
     if grass_daughters != 0 || dam.asian_blau.dose() + sire.asian_blau.dose() != 0 {
         let odds = dam.asian_blau.odds(sire.asian_blau);
         for (colour, quarters) in GrassColour::ALL.into_iter().zip(odds) {
@@ -52,7 +56,12 @@ pub fn forecast(dam: Genome, sire: Genome) -> Vec<String> {
             }
             if grass_daughters != 0 {
                 let label = format!("{} · {}", colour.label(), colour.genotype());
-                rows.push(per_sex(&label, weight * grass_daughters, weight * grass_sons, 8));
+                rows.push(per_sex(
+                    &label,
+                    weight * grass_daughters,
+                    weight * grass_sons,
+                    8,
+                ));
             }
         }
     }
@@ -67,11 +76,19 @@ pub fn forecast(dam: Genome, sire: Genome) -> Vec<String> {
             tr("Все сыновья получают отцовский Y-фактор пятна, в том числе светлые b/b.").into(),
         );
     }
-    let rose_sons = u32::from(dam.chromosomes.0.rose_half_black) + u32::from(dam.chromosomes.1.rose_half_black);
-    let rose_daughters = if sire.chromosomes.0.rose_half_black { 2 } else { rose_sons };
+    let rose_sons =
+        u32::from(dam.chromosomes.0.rose_half_black) + u32::from(dam.chromosomes.1.rose_half_black);
+    let rose_daughters = if sire.chromosomes.0.rose_half_black {
+        2
+    } else {
+        rose_sons
+    };
     if rose_daughters != 0 {
         rows.push(per_sex(
-            crate::localization::pick("C1 · видимое затемнение от X(Hb)", "C1 · visible darkening from X(Hb)"),
+            crate::localization::pick(
+                "C1 · видимое затемнение от X(Hb)",
+                "C1 · visible darkening from X(Hb)",
+            ),
             rose_daughters * (4 - albino_quarters),
             rose_sons * (4 - albino_quarters),
             8,
@@ -123,9 +140,7 @@ pub fn forecast(dam: Genome, sire: Genome) -> Vec<String> {
 }
 
 fn forecast_background(rows: &mut Vec<String>, dam: Background, sire: Background) {
-    let odds = std::array::from_fn(|i| {
-        dam.locus(i).zip(sire.locus(i)).map(|(a, b)| a.odds(b))
-    });
+    let odds = std::array::from_fn(|i| dam.locus(i).zip(sire.locus(i)).map(|(a, b)| a.odds(b)));
     if odds.iter().all(Option::is_none) {
         rows.push(pick(
             "Для прогноза по фону M/G/E/X нужны обе копии хотя бы одного локуса у обоих родителей.",
@@ -139,20 +154,27 @@ fn forecast_background(rows: &mut Vec<String>, dam: Background, sire: Background
         _ => None,
     };
     let heading = match complete {
-        Some(_) => tr("Формулы фона M/G/E/X по Сторожеву при независимом расхождении, для обоих полов."),
+        Some(_) => {
+            tr("Формулы фона M/G/E/X по Сторожеву при независимом расхождении, для обоих полов.")
+        }
         None => pick(
             "Полный фон неизвестен. Для обоих полов показаны доли по каждому локусу с двумя записанными копиями у обоих родителей.",
             "The complete background is unknown. Probabilities apply to both sexes and are shown separately for each locus with both copies recorded in both parents.",
         ),
     };
     rows.push(heading.into());
-    if odds.iter().enumerate().any(|(i, value)| {
-        value.is_some() && (dam.has_estimates_at(i) || sire.has_estimates_at(i))
-    }) {
-        rows.push(pick(
-            "Прогноз использует копии фона, оценённые по внешности.",
-            "The forecast uses background copies estimated from appearance.",
-        ).into());
+    if odds
+        .iter()
+        .enumerate()
+        .any(|(i, value)| value.is_some() && (dam.has_estimates_at(i) || sire.has_estimates_at(i)))
+    {
+        rows.push(
+            pick(
+                "Прогноз использует копии фона, оценённые по внешности.",
+                "The forecast uses background copies estimated from appearance.",
+            )
+            .into(),
+        );
     }
 
     if let Some(complete) = complete {

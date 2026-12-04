@@ -17,8 +17,12 @@ pub(in crate::lineage) fn outline(
         // The archive identifies the males on Gulfstream 4 and Flamenco 017.
         // Both have a rounded trailing membrane. A different inherited fin
         // form or explicitly selected edge remains selectable in crosses.
-        (TailForm::Triangle, [199, 81, 56] | [228, 128, 52] | RED_COBRA_CAUDAL, Sex::Sire) => TailForm::Fan,
-        (TailForm::Triangle, [89, 143, 232] | [160, 28, 32] | [234, 111, 35], Sex::Sire) => TailForm::Fan,
+        (TailForm::Triangle, [199, 81, 56] | [228, 128, 52] | RED_COBRA_CAUDAL, Sex::Sire) => {
+            TailForm::Fan
+        }
+        (TailForm::Triangle, [89, 143, 232] | [160, 28, 32] | [234, 111, 35], Sex::Sire) => {
+            TailForm::Fan
+        }
         (TailForm::Round, [227, 67, 48], Sex::Sire)
         | (TailForm::Triangle, [182, 198, 206], Sex::Dam) => TailForm::Fan,
         _ => super::zeke::fin_form(inherited, copy, sex),
@@ -66,7 +70,7 @@ fn caudal(copy: [u8; 3], sex: Sex, grass: Option<GrassColour>) -> (u16, i16) {
         ([234, 232, 212], Dam) => (45, 11),
         ([160, 28, 32] | [234, 111, 35], Dam) => (46, 15),
         ([102, 192, 252], Sire) => (49, 18), // Side-on blue scissortail at 3:30.25–3:30.70.
-        ([182, 198, 206], Dam) => (56, 38), // Asia PF Austin female.
+        ([182, 198, 206], Dam) => (56, 38),  // Asia PF Austin female.
         (_, Sire) => super::zeke::sire_caudal_proportions(copy),
         _ => (100, 0),
     }
@@ -86,7 +90,9 @@ pub(in crate::lineage) fn swept_dorsal(copy: [u8; 3]) -> Option<(u8, u16, u16)> 
 
 fn dorsal(copy: [u8; 3], sex: Sex, grass: Option<GrassColour>) -> (u16, u16) {
     use Sex::{Dam, Sire};
-    if sex == Sire && let Some((_, height, extent)) = swept_dorsal(copy) {
+    if sex == Sire
+        && let Some((_, height, extent)) = swept_dorsal(copy)
+    {
         return (height, extent);
     }
     // Scale height above the back and total fore-aft extent independently.
@@ -134,7 +140,7 @@ pub(in crate::lineage) fn open_fan(copy: [u8; 3]) -> Option<(u16, i16)> {
         [211, 225, 212] => (74, 58),
         [157, 51, 29] => (110, 75), // Red dragon, Zeke 1:25 and Fish UA 2:12.
         [129, 195, 212] | [62, 65, 139] => (101, 65), // Blue dragon, Zeke 1:30 and Fish UA 2:12.
-        [97, 6, 1] => (95, 78), // Half black red rose, Zeke 1:15 and Fish UA 2:32.
+        [97, 6, 1] => (95, 78),     // Half black red rose, Zeke 1:15 and Fish UA 2:32.
         [89, 143, 232] => (85, 65), // Blue cobra, Zeke 5:23, left fish.
         [227, 67, 48] => (117, 78), // Fish UA 2:56, short koi.
         _ => return None,
@@ -151,7 +157,9 @@ pub(in crate::lineage) fn lower_ribbon(sex: Sex, ornaments: u32, copy: [u8; 3]) 
     if sex == Sex::Sire && copy == [201, 211, 88] && ornaments & DUMBO != 0 {
         return [76, 44];
     }
-    if ornaments & RIBBON == 0 { return [0, 0]; }
+    if ornaments & RIBBON == 0 {
+        return [0, 0];
+    }
     // Arc length and downward reach, both relative to standard length.
     match (copy, sex) {
         ([56, 76, 128], Sex::Sire) => [63, 24], // MS34, panda dumbo.
@@ -221,7 +229,14 @@ mod tests {
     fn dumbo_red_mosaic_male_has_the_compact_fan_seen_in_both_live_stocks() {
         let red = super::super::DUMBO_RED_MOSAIC_TAIL;
         let measure = |sex, fins| {
-            expressed(sex, None, TailForm::Fan, fins, Pair::same(None), [72, 95, 33, 49])
+            expressed(
+                sex,
+                None,
+                TailForm::Fan,
+                fins,
+                Pair::same(None),
+                [72, 95, 33, 49],
+            )
         };
         assert_eq!(measure(Sex::Sire, Pair::same(red)), [46, 91, 33, 49]);
         assert_eq!(measure(Sex::Sire, Pair(red, [0; 3])), [59, 93, 33, 49]);
@@ -281,7 +296,8 @@ mod tests {
         let white = Genome::founder(Strain::HalfBlackWhite, Sex::Dam);
         let wild = Genome::founder(Strain::Wild, Sex::Sire);
         let child = Genome::offspring(white, wild, Sex::Sire, &mut StdRng::seed_from_u64(42));
-        let restored: Genome = serde_json::from_str(&serde_json::to_string(&child).unwrap()).unwrap();
+        let restored: Genome =
+            serde_json::from_str(&serde_json::to_string(&child).unwrap()).unwrap();
         let male = restored.appearance(Sex::Sire);
         assert_eq!(male.fin_folds.swept_sail, 1);
         assert_eq!(male.fin_folds.swept_insertion, 52);

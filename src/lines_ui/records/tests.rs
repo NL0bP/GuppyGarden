@@ -795,16 +795,33 @@ fn inspector_places_fsh_export_after_the_side_view_control() {
 }
 
 #[test]
-fn inspector_hides_fsh_export_for_standard_and_editor_fish() {
+fn inspector_offers_fsh_export_for_designed_founders_only() {
     let mut session = LineSession::load(None, false);
     let standard = session.book.family().pair[0];
     let genome = session.book.fish(standard).unwrap().genome;
     let designed = session.book.create_founder("Editor fish", genome).unwrap();
-    for id in [standard, designed] {
-        let text = expanded_text(Language::Russian, |ui| session.inspector(ui, id, 0.));
-        assert!(text.contains("Вид сбоку"));
-        assert!(!text.contains("Экспорт рыбы (.fsh)"), "fish {id}");
-    }
+    let standard_text = expanded_text(Language::Russian, |ui| session.inspector(ui, standard, 0.));
+    assert!(standard_text.contains("Вид сбоку"));
+    assert!(!standard_text.contains("Экспорт рыбы (.fsh)"));
+    let designed_text = expanded_text(Language::Russian, |ui| session.inspector(ui, designed, 0.));
+    assert!(designed_text.contains("Экспорт рыбы (.fsh)"));
+}
+
+#[test]
+fn fsh_export_availability_distinguishes_designed_bred_and_culled_fish() {
+    let mut session = LineSession::load(None, false);
+    let standard = session.book.family().pair[0];
+    let genome = session.book.fish(standard).unwrap().genome;
+    let designed = session.book.create_founder("Editor fish", genome).unwrap();
+    assert!(!session.book.can_export_fsh(standard));
+    assert!(session.book.can_export_fsh(designed));
+
+    let brood = session.book.cross_with_count(2, &mut StdRng::seed_from_u64(42)).unwrap();
+    let fry = session.book.broods[brood].first;
+    assert!(session.book.can_export_fsh(fry));
+    session.book.set_marked(fry, true);
+    session.book.cull_marked_fry(brood);
+    assert!(!session.book.can_export_fsh(fry));
 }
 
 #[test]
