@@ -5,12 +5,14 @@ use std::{io, ops::Range};
 
 const ESTIMATED_BACKGROUND_VERSION: u8 = 4;
 const VISUAL_MEASURES_VERSION: u8 = 5;
+const EDITOR_APPEARANCE_VERSION: u8 = 6;
 const HEADERS: &[(u8, &[u8])] = &[
     (1, b"GGROE 1\n"),
     (2, b"GGROE 2\n"),
     (3, b"GGROE 3\n"),
     (ESTIMATED_BACKGROUND_VERSION, b"GGROE 4\n"),
     (VISUAL_MEASURES_VERSION, b"GGROE 5\n"),
+    (EDITOR_APPEARANCE_VERSION, b"GGROE 6\n"),
 ];
 
 pub(super) fn versioned_payload<'a>(

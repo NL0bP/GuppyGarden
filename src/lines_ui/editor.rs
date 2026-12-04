@@ -1,5 +1,5 @@
 use super::*;
-use guppy_garden::lineage::{BodyMeasure, GenotypeSpec, VisualMeasure};
+use guppy_garden::lineage::{BodyMeasure, ColorRegion, DorsalForm, GenotypeSpec, VisualMeasure};
 use guppy_garden::localization::text as tr;
 
 pub(super) struct Editor {
@@ -9,8 +9,6 @@ pub(super) struct Editor {
     copied: Option<FishId>,
     pub(super) standard: TailForm,
     mode: EditorMode,
-    body_color: [u8; 3],
-    fin_color: [u8; 3],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -30,8 +28,6 @@ impl Default for Editor {
             copied: None,
             standard: TailForm::Round,
             mode: EditorMode::Appearance,
-            body_color: [230, 220, 180],
-            fin_color: [220, 100, 50],
         }
     }
 }
@@ -43,8 +39,6 @@ impl LineSession {
             self.editor.copied = Some(id);
             self.editor.name = guppy_garden::localized_format!("Линия от №{id}", "Line from #{id}");
             self.editor.standard = fish.look().tail_form;
-            self.editor.body_color = fish.look().body;
-            self.editor.fin_color = fish.look().fin;
             self.tab = Tab::Selection;
             self.editing = true;
             self.focus = None;
@@ -177,15 +171,10 @@ impl LineSession {
                 });
             if ui.button(tr("Применить шаблон")).clicked() {
                 self.editor.spec.use_strain_appearance(self.editor.strain);
-                if let Ok(genome) = self.editor.spec.build() {
-                    let look = genome.appearance(self.editor.spec.sex);
-                    self.editor.body_color = look.body;
-                    self.editor.fin_color = look.fin;
-                }
             }
         });
         ui.label(RichText::new(tr("Размеры и форма")).strong());
-        for measure in [
+        let measures = [
             VisualMeasure::BodyLength,
             VisualMeasure::BodyDepth,
             VisualMeasure::TailLength,
@@ -195,59 +184,83 @@ impl LineSession {
             VisualMeasure::AnalScale,
             VisualMeasure::PectoralScale,
             VisualMeasure::PelvicScale,
-        ] {
-            let mut value = self.editor.spec.visual_measure(measure)[0];
-            let (label, range) = match measure {
-                VisualMeasure::BodyLength => (tr("Длина корпуса, мм"), 20..=38),
-                VisualMeasure::BodyDepth => (tr("Высота корпуса, %"), 17..=29),
-                VisualMeasure::TailLength => (tr("Длина хвоста, %"), 20..=110),
-                VisualMeasure::TailAngle => (tr("Угол хвоста, °"), 20..=120),
-                VisualMeasure::DorsalHeight => (tr("Высота спинного плавника, %"), 8..=58),
-                VisualMeasure::DorsalLength => (tr("Длина спинного плавника, %"), 16..=64),
-                _ => (
-                    match measure {
-                        VisualMeasure::AnalScale => tr("Анальный плавник, %"),
-                        VisualMeasure::PectoralScale => tr("Грудные плавники, %"),
-                        _ => tr("Брюшные плавники, %"),
-                    },
-                    50..=200,
-                ),
-            };
-            if ui
-                .add(egui::Slider::new(&mut value, range).text(label))
-                .changed()
-            {
-                let _ = self.editor.spec.set_visual_measure(measure, value);
+        ];
+        ui.columns(2, |columns| {
+            for (index, measure) in measures.into_iter().enumerate() {
+                let ui = &mut columns[index % 2];
+                let mut value = displayed_measure(&self.editor.spec, measure);
+                let range = displayed_range(&self.editor.spec, measure);
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        if ui.add(egui::Slider::new(&mut value, range).text(measure.label())).changed() {
+                            set_displayed_measure(&mut self.editor.spec, measure, value);
+                        }
+                        let reference = crate::field_guide::standard_measure_reference(self.editor.standard, measure);
+                        ui.add(egui::Label::new(RichText::new(reference).weak()).wrap());
+                    });
+                });
             }
-        }
-        ui.horizontal(|ui| {
-            ui.label(tr("Цвет корпуса"));
-            ui.color_edit_button_srgb(&mut self.editor.body_color);
-            self.editor.spec.set_body_color(self.editor.body_color);
-            ui.label(tr("Цвет плавников"));
-            ui.color_edit_button_srgb(&mut self.editor.fin_color);
-            self.editor.spec.set_fin_color(self.editor.fin_color);
+        });
+        ui.label(RichText::new(tr("Цвета по областям")).strong());
+        let current_look = self
+            .editor
+            .spec
+            .build()
+            .ok()
+            .map(|genome| genome.appearance(self.editor.spec.sex));
+        ui.columns(2, |columns| {
+            for (index, region) in ColorRegion::ALL.into_iter().enumerate() {
+                let column = &mut columns[index % 2];
+                let mut color = current_look
+                    .map(|look| look.region_color(region))
+                    .unwrap_or([170, 170, 170]);
+                column.horizontal(|ui| {
+                    ui.label(region.label());
+                    if ui.color_edit_button_srgb(&mut color).changed() {
+                        self.editor.spec.set_region_color(region, color);
+                    }
+                });
+            }
         });
         ui.horizontal(|ui| {
             ui.label(tr("Форма хвоста"));
-            for &form in TailForm::ALL {
-                if ui
-                    .selectable_label(self.editor.standard == form, form.label())
-                    .clicked()
-                {
-                    self.editor.standard = form;
-                    self.editor.spec.set_tail_form(form);
-                }
-            }
+            let current = self.editor.spec.build().ok().map(|g| g.appearance(self.editor.spec.sex).tail_form).unwrap_or(TailForm::Round);
+            egui::ComboBox::from_id_salt("appearance-tail-form")
+                .selected_text(current.label())
+                .show_ui(ui, |ui| {
+                    for &form in TailForm::ALL {
+                        if ui.selectable_label(current == form, form.label()).clicked() {
+                            self.editor.spec.set_tail_form(form);
+                        }
+                    }
+                });
+            ui.label(tr("Форма спинного плавника"));
+            let dorsal = self
+                .editor
+                .spec
+                .build()
+                .ok()
+                .map(|g| g.appearance(self.editor.spec.sex).dorsal_form)
+                .unwrap_or(DorsalForm::Natural);
+            egui::ComboBox::from_id_salt("appearance-dorsal-form")
+                .selected_text(dorsal.label())
+                .show_ui(ui, |ui| {
+                    for &form in DorsalForm::ALL {
+                        if ui.selectable_label(dorsal == form, form.label()).clicked() {
+                            self.editor.spec.set_dorsal_form(form);
+                        }
+                    }
+                });
+            ui.label(tr("Стандарт выставки"));
+            egui::ComboBox::from_id_salt("appearance-standard")
+                .selected_text(self.editor.standard.label())
+                .show_ui(ui, |ui| {
+                    for &form in TailForm::ALL {
+                        ui.selectable_value(&mut self.editor.standard, form, form.label());
+                    }
+                });
         });
-        let wide = ui.available_width() >= 740.;
-        if wide {
-            ui.columns(2, |cols| {
-                portrait(&mut cols[0], &mut self.editor, t);
-            });
-        } else {
-            portrait(ui, &mut self.editor, t);
-        }
+        portrait(ui, &mut self.editor, t);
         crate::appearance::control_row(ui, |ui| {
             ui.label(tr("Имя"));
             ui.add(
@@ -272,6 +285,52 @@ impl LineSession {
         self.focus = None;
         Ok(id)
     }
+}
+
+pub(super) fn displayed_measure(spec: &GenotypeSpec, measure: VisualMeasure) -> u8 {
+    let Ok(genome) = spec.build() else { return spec.visual_measure(measure)[0] };
+    let look = genome.appearance(spec.sex);
+    match measure {
+        VisualMeasure::BodyLength => look.body_length_mm,
+        VisualMeasure::BodyDepth => look.body_depth_pct,
+        VisualMeasure::DorsalHeight => look.dorsal_height_pct,
+        VisualMeasure::DorsalLength => look.dorsal_length_pct,
+        VisualMeasure::TailLength => look.tail_length,
+        VisualMeasure::TailAngle => look.tail_angle,
+        VisualMeasure::AnalScale => look.anal_scale_pct,
+        VisualMeasure::PectoralScale => look.pectoral_scale_pct,
+        VisualMeasure::PelvicScale => look.pelvic_scale_pct,
+    }
+}
+
+fn displayed_at(spec: &GenotypeSpec, measure: VisualMeasure, allele: u8) -> u8 {
+    let mut candidate = *spec;
+    if candidate.set_visual_measure(measure, allele).is_ok() {
+        displayed_measure(&candidate, measure)
+    } else {
+        allele
+    }
+}
+
+fn displayed_range(spec: &GenotypeSpec, measure: VisualMeasure) -> std::ops::RangeInclusive<u8> {
+    let range = measure.range();
+    let first = displayed_at(spec, measure, *range.start());
+    let last = displayed_at(spec, measure, *range.end());
+    first.min(last)..=first.max(last)
+}
+
+pub(super) fn set_displayed_measure(spec: &mut GenotypeSpec, measure: VisualMeasure, target: u8) {
+    let range = measure.range();
+    let mut best = (*range.start(), u8::MAX);
+    for allele in range {
+        let visible = displayed_at(spec, measure, allele);
+        let distance = visible.abs_diff(target);
+        if distance < best.1 {
+            best = (allele, distance);
+            if distance == 0 { break; }
+        }
+    }
+    let _ = spec.set_visual_measure(measure, best.0);
 }
 
 fn controls(ui: &mut Ui, spec: &mut GenotypeSpec) {
@@ -532,14 +591,5 @@ fn portrait(ui: &mut Ui, design: &mut Editor, t: f32) {
         ),
     );
     ui.strong(tr("Сравнение с выставочным стандартом"));
-    {
-        egui::ComboBox::from_id_salt("designer-standard")
-            .selected_text(design.standard.label())
-            .show_ui(ui, |ui| {
-                for &form in TailForm::ALL {
-                    ui.selectable_value(&mut design.standard, form, form.label());
-                }
-            });
-        field_guide::standard_comparison(ui, design.standard, look, f32::from(look.body_length_mm));
-    }
+    field_guide::standard_comparison(ui, design.standard, look, f32::from(look.body_length_mm));
 }

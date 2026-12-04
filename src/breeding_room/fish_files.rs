@@ -12,12 +12,14 @@ pub use legacy::{LegacyFsh, LegacyRoe};
 
 const ESTIMATED_BACKGROUND_VERSION: u8 = 5;
 const VISUAL_MEASURES_VERSION: u8 = 6;
+const EDITOR_APPEARANCE_VERSION: u8 = 7;
 const FSH_HEADERS: &[(u8, &[u8])] = &[
     (1, b"GGFSH 1\n"),
     (2, b"GGFSH 2\n"),
     (3, b"GGFSH 3\n"),
     (ESTIMATED_BACKGROUND_VERSION, b"GGFSH 5\n"),
     (VISUAL_MEASURES_VERSION, b"GGFSH 6\n"),
+    (EDITOR_APPEARANCE_VERSION, b"GGFSH 7\n"),
 ];
 const MAX_SNAPSHOT_SIDE: usize = 512;
 const MAX_PNG_BYTES: usize = 256 * 1024;

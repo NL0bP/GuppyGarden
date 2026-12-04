@@ -9,6 +9,146 @@ pub(crate) use variation::FinCopyChange;
 use variation::FinVariation;
 pub use variation::{BirthVariation, FlankSpot, TailNotch};
 
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub enum ColorRegion {
+    Head,
+    Body,
+    Tail,
+    Dorsal,
+    Anal,
+    Pectoral,
+    Pelvic,
+}
+
+impl ColorRegion {
+    pub const ALL: [Self; 7] = [
+        Self::Head,
+        Self::Body,
+        Self::Tail,
+        Self::Dorsal,
+        Self::Anal,
+        Self::Pectoral,
+        Self::Pelvic,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Head => tr("Голова"),
+            Self::Body => tr("Корпус"),
+            Self::Tail => tr("Хвост"),
+            Self::Dorsal => tr("Спинной плавник"),
+            Self::Anal => tr("Анальный плавник"),
+            Self::Pectoral => tr("Грудные плавники"),
+            Self::Pelvic => tr("Брюшные плавники"),
+        }
+    }
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct RegionColors {
+    #[serde(default = "no_region_color")]
+    head: Pair<Option<[u8; 3]>>,
+    #[serde(default = "no_region_color")]
+    body: Pair<Option<[u8; 3]>>,
+    #[serde(default = "no_region_color")]
+    tail: Pair<Option<[u8; 3]>>,
+    #[serde(default = "no_region_color")]
+    dorsal: Pair<Option<[u8; 3]>>,
+    #[serde(default = "no_region_color")]
+    anal: Pair<Option<[u8; 3]>>,
+    #[serde(default = "no_region_color")]
+    pectoral: Pair<Option<[u8; 3]>>,
+    #[serde(default = "no_region_color")]
+    pelvic: Pair<Option<[u8; 3]>>,
+}
+
+fn no_region_color() -> Pair<Option<[u8; 3]>> {
+    Pair::same(None)
+}
+
+impl Default for RegionColors {
+    fn default() -> Self {
+        Self {
+            head: no_region_color(),
+            body: no_region_color(),
+            tail: no_region_color(),
+            dorsal: no_region_color(),
+            anal: no_region_color(),
+            pectoral: no_region_color(),
+            pelvic: no_region_color(),
+        }
+    }
+}
+
+impl RegionColors {
+    fn pair(&self, region: ColorRegion) -> Pair<Option<[u8; 3]>> {
+        match region {
+            ColorRegion::Head => self.head,
+            ColorRegion::Body => self.body,
+            ColorRegion::Tail => self.tail,
+            ColorRegion::Dorsal => self.dorsal,
+            ColorRegion::Anal => self.anal,
+            ColorRegion::Pectoral => self.pectoral,
+            ColorRegion::Pelvic => self.pelvic,
+        }
+    }
+
+    fn set(&mut self, region: ColorRegion, rgb: [u8; 3]) {
+        let pair = Pair::same(Some(rgb));
+        match region {
+            ColorRegion::Head => self.head = pair,
+            ColorRegion::Body => self.body = pair,
+            ColorRegion::Tail => self.tail = pair,
+            ColorRegion::Dorsal => self.dorsal = pair,
+            ColorRegion::Anal => self.anal = pair,
+            ColorRegion::Pectoral => self.pectoral = pair,
+            ColorRegion::Pelvic => self.pelvic = pair,
+        }
+    }
+
+    fn resolve(&self, region: ColorRegion, base: [u8; 3]) -> Option<[u8; 3]> {
+        let Pair(a, b) = self.pair(region);
+        if a.is_none() && b.is_none() {
+            None
+        } else {
+            Some(mean_rgb(a.unwrap_or(base), b.unwrap_or(base)))
+        }
+    }
+
+    fn is_plain(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn inherited(self, dam: Self, sire: Self) -> bool {
+        self.head.inherited(dam.head, sire.head)
+            && self.body.inherited(dam.body, sire.body)
+            && self.tail.inherited(dam.tail, sire.tail)
+            && self.dorsal.inherited(dam.dorsal, sire.dorsal)
+            && self.anal.inherited(dam.anal, sire.anal)
+            && self.pectoral.inherited(dam.pectoral, sire.pectoral)
+            && self.pelvic.inherited(dam.pelvic, sire.pelvic)
+    }
+
+    fn cross(self, sire: Self, rng: &mut impl Rng) -> Self {
+        let mut cross = |a: Pair<Option<[u8; 3]>>, b: Pair<Option<[u8; 3]>>| {
+            if a == no_region_color() && b == no_region_color() {
+                no_region_color()
+            } else {
+                a.cross(b, rng)
+            }
+        };
+        Self {
+            head: cross(self.head, sire.head),
+            body: cross(self.body, sire.body),
+            tail: cross(self.tail, sire.tail),
+            dorsal: cross(self.dorsal, sire.dorsal),
+            anal: cross(self.anal, sire.anal),
+            pectoral: cross(self.pectoral, sire.pectoral),
+            pelvic: cross(self.pelvic, sire.pelvic),
+        }
+    }
+}
+
 /// A photographed caudal rim expressed by an inherited fin copy in the male.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum CaudalLobe {
@@ -179,6 +319,7 @@ pub struct Appearance {
     pub fin_folds: FinFolds,
     pub grass: Option<GrassColour>,
     pub body: [u8; 3],
+    pub head_color: Option<[u8; 3]>,
     pub body_accent: Option<[u8; 3]>,
     pub half_black_strength: u8,
     pub cover_pigments: CoverPigments,
@@ -187,8 +328,11 @@ pub struct Appearance {
     pub albino_caudal_print: Option<(u32, [u8; 3], u8)>,
     pub silverado_red: bool,
     pub fin: [u8; 3],
+    pub tail_color: Option<[u8; 3]>,
     pub fin_accent: Option<[u8; 3]>,
     pub dorsal: Option<[u8; 3]>,
+    pub anal_color: Option<[u8; 3]>,
+    pub pelvic_color: Option<[u8; 3]>,
     pub dorsal_tint: i8,
     pub flank_spot: Option<FlankSpot>,
     pub pectoral: Option<[u8; 3]>,
@@ -200,6 +344,7 @@ pub struct Appearance {
     /// The geometry represents an exhibit prepared to the selected show standard.
     pub show_reference: bool,
     pub tail_form: TailForm,
+    pub dorsal_form: DorsalForm,
     pub tail_length: u8,
     /// Change to the adult tail length in percentage points of body length.
     pub tail_length_delta: i16,
@@ -242,17 +387,19 @@ impl Appearance {
         } else {
             (self.tail_length + 1) / 3
         };
-        self.dorsal_length_pct = 56 + reach;
-        // The text describes the fin contours. Height uses the game's model scale.
-        self.dorsal_height_pct = match form {
-            Round | Spade | Skirt => 12,
-            Needle | LowerSword | UpperSword | DoubleSword => 10,
-            Spear | AcuteFan => 13,
-            Lyre => 14,
-            Flag => 11,
-            Triangle => 18,
-            Fan => 20,
-        };
+        if self.dorsal_form == DorsalForm::Natural {
+            self.dorsal_length_pct = 56 + reach;
+            // Legacy exhibit fish use a dorsal proportion keyed to the selected standard.
+            self.dorsal_height_pct = match form {
+                Round | Spade | Skirt => 12,
+                Needle | LowerSword | UpperSword | DoubleSword => 10,
+                Spear | AcuteFan => 13,
+                Lyre => 14,
+                Flag => 11,
+                Triangle => 18,
+                Fan => 20,
+            };
+        }
         if sex == Sex::Sire {
             self.body_length_mm = form.show_body_mm();
         }
@@ -440,6 +587,11 @@ impl Appearance {
             edge,
             self.tail_quality,
         );
+        let visible_colour_word = |rgb| colour_word(self.cover_pigments.shade(rgb));
+        if let Some(head) = self.head_color {
+            description.push_str(tr(". Голова — "));
+            description.push_str(visible_colour_word(head));
+        }
         if !markings.is_empty() {
             description.push_str(". ");
             description.push_str(&markings.join(", "));
@@ -450,7 +602,6 @@ impl Appearance {
                 ". Silverado sheen",
             ));
         }
-        let visible_colour_word = |rgb| colour_word(self.cover_pigments.shade(rgb));
         if let Some(accent) = self.fin_accent {
             description.push_str(tr(". Дополнительный цвет хвоста — "));
             description.push_str(visible_colour_word(accent));
@@ -466,6 +617,20 @@ impl Appearance {
             .unwrap_or_else(|| visible_colour_word(dorsal));
         description.push_str(tr(". Спинной плавник — "));
         description.push_str(label);
+        if self.dorsal_form != DorsalForm::Natural {
+            description.push_str(tr(" · форма: "));
+            description.push_str(self.dorsal_form.label());
+        }
+        for (region, color) in [
+            (tr(". Анальный плавник — "), self.anal_color),
+            (tr(". Грудные плавники — "), self.pectoral),
+            (tr(". Брюшные плавники — "), self.pelvic_color),
+        ] {
+            if let Some(color) = color {
+                description.push_str(region);
+                description.push_str(visible_colour_word(color));
+            }
+        }
         description
     }
 }
@@ -601,6 +766,38 @@ fn lacks_workshop_coat(pair: &Pair<Option<WorkshopCoat>>) -> bool {
     *pair == no_workshop_coat()
 }
 
+fn natural_dorsal_forms() -> Pair<DorsalForm> {
+    Pair::same(DorsalForm::Natural)
+}
+
+fn is_natural_dorsal_forms(pair: &Pair<DorsalForm>) -> bool {
+    *pair == natural_dorsal_forms()
+}
+
+fn no_explicit_tail_form() -> Pair<bool> {
+    Pair::same(false)
+}
+
+fn is_no_explicit_tail_form(pair: &Pair<bool>) -> bool {
+    *pair == no_explicit_tail_form()
+}
+
+fn cross_dorsal_forms(dam: Pair<DorsalForm>, sire: Pair<DorsalForm>, rng: &mut impl Rng) -> Pair<DorsalForm> {
+    if is_natural_dorsal_forms(&dam) && is_natural_dorsal_forms(&sire) {
+        natural_dorsal_forms()
+    } else {
+        dam.cross(sire, rng)
+    }
+}
+
+fn cross_explicit_tail_form(dam: Pair<bool>, sire: Pair<bool>, rng: &mut impl Rng) -> Pair<bool> {
+    if is_no_explicit_tail_form(&dam) && is_no_explicit_tail_form(&sire) {
+        no_explicit_tail_form()
+    } else {
+        dam.cross(sire, rng)
+    }
+}
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct FinDetails {
     markings: [Locus; 4],
@@ -609,6 +806,8 @@ struct FinDetails {
     caudal_accent: Pair<Option<[u8; 3]>>,
     #[serde(default = "empty_markings", skip_serializing_if = "no_markings")]
     video_markings: [Locus; 2],
+    #[serde(default, skip_serializing_if = "RegionColors::is_plain")]
+    region_colors: RegionColors,
 }
 
 impl Default for FinDetails {
@@ -618,6 +817,7 @@ impl Default for FinDetails {
             dorsal: Pair::same(None),
             caudal_accent: no_fin_accent(),
             video_markings: empty_markings(),
+            region_colors: RegionColors::default(),
         }
     }
 }
@@ -643,6 +843,7 @@ impl FinDetails {
                 self.caudal_accent.cross(sire.caudal_accent, rng)
             },
             video_markings: cross_optional_markings(self.video_markings, sire.video_markings, rng),
+            region_colors: self.region_colors.cross(sire.region_colors, rng),
         }
     }
 }
@@ -657,6 +858,10 @@ pub(super) struct Selection {
     contrast: Pair<u8>,
     markings: [Locus; 5],
     form: Pair<TailForm>,
+    #[serde(default = "natural_dorsal_forms", skip_serializing_if = "is_natural_dorsal_forms")]
+    dorsal_form: Pair<DorsalForm>,
+    #[serde(default = "no_explicit_tail_form", skip_serializing_if = "is_no_explicit_tail_form")]
+    explicit_tail_form: Pair<bool>,
     length: Pair<u8>,
     angle: Pair<u8>,
     edge: Pair<i8>,
@@ -721,6 +926,12 @@ impl Selection {
         }
     }
 
+    pub(super) fn requires_editor_exchange(self) -> bool {
+        !is_natural_dorsal_forms(&self.dorsal_form)
+            || !is_no_explicit_tail_form(&self.explicit_tail_form)
+            || !self.fin_details.region_colors.is_plain()
+    }
+
     pub(super) fn has_same_markers(self, reference: Self) -> bool {
         let [sheer, red_flank, grass] = self.surface_patterns;
         let [reference_sheer, reference_red_flank, reference_grass] = reference.surface_patterns;
@@ -741,6 +952,9 @@ impl Selection {
             && grass == reference_grass
             && self.workshop_coat == reference.workshop_coat
             && self.fin_variation == reference.fin_variation
+            && self.dorsal_form == reference.dorsal_form
+            && self.explicit_tail_form == reference.explicit_tail_form
+            && self.fin_details.region_colors == reference.fin_details.region_colors
     }
 
     pub(super) fn founder(strain: Strain, sex: Sex) -> Self {
@@ -777,6 +991,7 @@ impl Selection {
                         _ => None,
                     }),
                     video_markings: VIDEO_MOTIFS.map(fixed_marking),
+                    region_colors: RegionColors::default(),
                 },
                 popular_markings: POPULAR_MOTIFS.map(fixed_marking),
                 regional_markings: REGIONAL_MOTIFS.map(fixed_marking),
@@ -897,6 +1112,8 @@ impl Selection {
             contrast: Pair(82, 100),
             markings: MOTIFS.map(fixed_marking),
             form: Pair::same(form),
+            dorsal_form: natural_dorsal_forms(),
+            explicit_tail_form: no_explicit_tail_form(),
             length: Pair::same(length),
             angle: Pair::same(angle),
             edge: Pair::same(edge),
@@ -924,6 +1141,7 @@ impl Selection {
                     _ => None,
                 }),
                 video_markings: VIDEO_MOTIFS.map(fixed_marking),
+                region_colors: RegionColors::default(),
             },
             popular_markings: POPULAR_MOTIFS.map(fixed_marking),
             regional_markings: empty_regional_markings(),
@@ -1092,6 +1310,8 @@ impl Selection {
             contrast: self.contrast.cross(sire.contrast, rng),
             markings: std::array::from_fn(|i| self.markings[i].cross(sire.markings[i], rng)),
             form: self.form.cross(sire.form, rng),
+            dorsal_form: cross_dorsal_forms(self.dorsal_form, sire.dorsal_form, rng),
+            explicit_tail_form: cross_explicit_tail_form(self.explicit_tail_form, sire.explicit_tail_form, rng),
             length: self.length.cross(sire.length, rng),
             angle: self.angle.cross(sire.angle, rng),
             edge: self.edge.cross(sire.edge, rng),
@@ -1133,6 +1353,8 @@ impl Selection {
             && (0..MOTIFS.len())
                 .all(|i| inherited_locus(self.markings[i], dam.markings[i], sire.markings[i]))
             && self.form.inherited(dam.form, sire.form)
+            && self.dorsal_form.inherited(dam.dorsal_form, sire.dorsal_form)
+            && self.explicit_tail_form.inherited(dam.explicit_tail_form, sire.explicit_tail_form)
             && self.length.inherited(dam.length, sire.length)
             && self.angle.inherited(dam.angle, sire.angle)
             && self.edge.inherited(dam.edge, sire.edge)
@@ -1147,6 +1369,10 @@ impl Selection {
             && self.fin_details.caudal_accent.inherited(
                 dam.fin_details.caudal_accent,
                 sire.fin_details.caudal_accent,
+            )
+            && self.fin_details.region_colors.inherited(
+                dam.fin_details.region_colors,
+                sire.fin_details.region_colors,
             )
             && (0..FIN_MOTIFS.len()).all(|i| {
                 inherited_locus(
@@ -1591,9 +1817,10 @@ impl Selection {
         // Use the same length limits as the caudal renderer for both tails.
         let tail_length_delta =
             i16::from(tail_length.clamp(12, 120)) - i16::from(base_tail_length.clamp(12, 120));
-        let tail_form = if compact_dam
+        let tail_form = if !(self.explicit_tail_form.0 || self.explicit_tail_form.1)
+            && (compact_dam
             || (sword_female && matches!(tail_form, TailForm::DoubleSword | TailForm::LowerSword))
-        {
+        ) {
             TailForm::Round
         } else {
             tail_form
@@ -1641,13 +1868,46 @@ impl Selection {
         } else {
             None
         };
+        let painted_body = paint(body);
+        let painted_fin = paint_fin(fin, caudal_warm);
+        let body = self
+            .fin_details
+            .region_colors
+            .resolve(ColorRegion::Body, painted_body)
+            .unwrap_or(painted_body);
+        let tail_color = self
+            .fin_details
+            .region_colors
+            .resolve(ColorRegion::Tail, painted_fin);
+        let dorsal_base = dorsal.unwrap_or(painted_fin);
+        let dorsal = self
+            .fin_details
+            .region_colors
+            .resolve(ColorRegion::Dorsal, dorsal_base)
+            .or(dorsal);
+        let anal_color = self
+            .fin_details
+            .region_colors
+            .resolve(ColorRegion::Anal, painted_fin);
+        let pectoral = self
+            .fin_details
+            .region_colors
+            .resolve(ColorRegion::Pectoral, pectoral.unwrap_or(painted_fin))
+            .or(pectoral);
+        let pelvic_color = self
+            .fin_details
+            .region_colors
+            .resolve(ColorRegion::Pelvic, painted_fin);
+        let head_color = self.fin_details.region_colors.resolve(ColorRegion::Head, body);
+        let dorsal_form = DorsalForm::intermediate(self.dorsal_form.0, self.dorsal_form.1);
         Appearance {
             anal_scale_pct: 100,
             pectoral_scale_pct: 100,
             pelvic_scale_pct: 100,
             fin_folds: FinFolds::from_copies(sex, self.fin, self.fin_details.dorsal),
             grass,
-            body: paint(body),
+            body,
+            head_color,
             half_black_strength: mean(Pair(half_a, half_b)),
             cover_pigments: self.cover_pigments(background),
             line_pigments: LinePigments::from_copies(
@@ -1673,9 +1933,12 @@ impl Selection {
             albino_caudal_print: albino_caudal_print(self.fin, sex, ornaments),
             silverado_red: false,
             body_accent: body_accent.or_else(|| accent_body.then(|| paint(vivid_body))),
-            fin: paint_fin(fin, caudal_warm),
+            fin: tail_color.unwrap_or(painted_fin),
+            tail_color,
             fin_accent: accent.map(|rgb| paint_fin(rgb, caudal_warm)),
             dorsal,
+            anal_color,
+            pelvic_color,
             dorsal_tint: self.fin_variation.dorsal_tint(),
             flank_spot: self.fin_variation.flank_spot(),
             pectoral,
@@ -1692,6 +1955,7 @@ impl Selection {
             ornaments,
             show_reference: false,
             tail_form,
+            dorsal_form,
             tail_length,
             tail_length_delta,
             tail_angle,
@@ -1720,15 +1984,36 @@ impl Selection {
     }
 }
 
+impl Appearance {
+    pub fn region_color(self, region: ColorRegion) -> [u8; 3] {
+        match region {
+            ColorRegion::Head => self.head_color.unwrap_or(self.body),
+            ColorRegion::Body => self.body,
+            ColorRegion::Tail => self.tail_color.unwrap_or(self.fin),
+            ColorRegion::Dorsal => self.dorsal.unwrap_or(self.fin),
+            ColorRegion::Anal => self.anal_color.unwrap_or(self.fin),
+            ColorRegion::Pectoral => self.pectoral.unwrap_or(self.fin),
+            ColorRegion::Pelvic => self.pelvic_color.unwrap_or(self.fin),
+        }
+    }
+}
+
 impl super::GenotypeSpec {
     pub fn set_body_color(&mut self, rgb: [u8; 3]) {
-        self.selection.body = Pair::same(Some(rgb));
+        self.selection.fin_details.region_colors.set(ColorRegion::Body, rgb);
     }
     pub fn set_fin_color(&mut self, rgb: [u8; 3]) {
         self.selection.fin = Pair::same(rgb);
     }
     pub fn set_tail_form(&mut self, form: TailForm) {
         self.selection.form = Pair::same(form);
+        self.selection.explicit_tail_form = Pair::same(true);
+    }
+    pub fn set_dorsal_form(&mut self, form: DorsalForm) {
+        self.selection.dorsal_form = Pair::same(form);
+    }
+    pub fn set_region_color(&mut self, region: ColorRegion, rgb: [u8; 3]) {
+        self.selection.fin_details.region_colors.set(region, rgb);
     }
 }
 

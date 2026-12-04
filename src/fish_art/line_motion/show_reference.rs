@@ -70,7 +70,7 @@ const DORSAL_RAYS: usize = 41;
 
 // Trace the top and the free end from the leading attachment to the lower
 // trailing edge. The final ray closes the web back at the rear attachment.
-fn dorsal_rim(form: TailForm, q: f32) -> Vec2 {
+fn dorsal_rim(form: DorsalForm, tail: TailForm, q: f32) -> Vec2 {
     const ROUNDED: [(f32, f32); 11] = [
         (0., 0.),
         (0.10, 0.22),
@@ -97,10 +97,14 @@ fn dorsal_rim(form: TailForm, q: f32) -> Vec2 {
         (1., 0.40),
         (0.94, 0.26),
     ];
-    let rim = match form {
+    if form != DorsalForm::Natural {
+        let height = form.height_profile(q);
+        return vec2(q - form.rearward_sweep() * q * height, height);
+    }
+    let rim = match tail {
         TailForm::Fan | TailForm::Round | TailForm::Skirt => &ROUNDED,
         TailForm::Triangle => &BLUNT,
-        form => {
+                form => {
             let peak = match form {
                 TailForm::Spear | TailForm::Lyre => 0.50,
                 TailForm::Spade => 0.65,
@@ -185,7 +189,7 @@ pub(super) fn dorsal(
         let on_back = vec2(u, back) + across * 0.004;
         let attached_y = (on_back - joint).dot(across) / axis.length_sq();
         let root = joint + axis * start + across * attached_y;
-        let rim = dorsal_rim(shape.look.tail_form, q);
+        let rim = dorsal_rim(shape.look.dorsal_form, shape.look.tail_form, q);
         let end = joint + axis * (span * rim.x - front) + across * (attached_y - height * rim.y);
         for &t in &NODES {
             let (sweep, extension, sway) = fins::dorsal_flex(fish.pose, q, t, fish.effort);
@@ -193,6 +197,19 @@ pub(super) fn dorsal(
             offset.x += motion * sweep * axis_length * height;
             offset.y *= 1. + motion * (extension - 1.);
             let p = root + offset;
+            let uv_ray = if shape.look.dorsal_form == DorsalForm::Natural {
+                *uv_ray
+            } else {
+                let (start, end, source_height) = if sex == Sex::Sire {
+                    (0.285, 0.677, 0.19)
+                } else {
+                    (0.304, 0.495, 0.115)
+                };
+                let source = egui::lerp(start..=end, q);
+                let insertion = dorsal_base(sex, source) + 0.012;
+                let tip = insertion - source_height * shape.look.dorsal_form.height_profile(q);
+                SourceRay { start: pos2(source, insertion), end: pos2(source, tip) }
+            };
             let uv = uv_ray.start + (uv_ray.end - uv_ray.start) * t;
             let uv = pigment.map_or_else(
                 || pos2(uv.x / ATLAS_WIDTH, (1. + uv.y) / ATLAS_HEIGHT),

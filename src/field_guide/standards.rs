@@ -123,6 +123,7 @@ pub(super) struct Standard {
     pub(super) opening: Option<Rule>,
     pub(super) edge: Option<i8>,
     pub(super) silhouette: &'static str,
+    pub(super) dorsal: &'static str,
 }
 
 // Row numbers and proportions follow the Russian 2007 edition, including its unresolved values.
@@ -134,6 +135,7 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
         opening: None,
         edge: None,
         silhouette: "Круглый хвост. Его диаметр равен длине. Закруглённый спинной плавник доходит до начала хвоста.",
+        dorsal: "Закруглённый, доходит до начала хвоста.",
     },
     Standard {
         form: TailForm::Needle,
@@ -142,6 +144,7 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
         opening: None,
         edge: None,
         silhouette: "Круглое основание длиной 40% корпуса, в центре вытянута игла. Общую длину измеряют до её острия. Спинной плавник тонкий, заострённый.",
+        dorsal: "Тонкий, заострённый.",
     },
     Standard {
         form: TailForm::Spade,
@@ -150,6 +153,7 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
         opening: None,
         edge: None,
         silhouette: "Хвост напоминает штыковую лопату с параллельными кромками. Высота равна 80% длины хвоста. Спинной плавник прямой с острым концом.",
+        dorsal: "Прямой с острым концом.",
     },
     Standard {
         form: TailForm::Spear,
@@ -158,6 +162,7 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
         opening: None,
         edge: None,
         silhouette: "Верхняя и нижняя кромки сходятся к острию. Высота равна 60% длины хвоста. Спинной плавник изогнут и заострён.",
+        dorsal: "Изогнутый и заострённый.",
     },
     Standard {
         form: TailForm::LowerSword,
@@ -166,6 +171,7 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
         opening: None,
         edge: None,
         silhouette: "Прямой заострённый нижний меч. Овальное основание занимает до 40% корпуса. Идеальный наклон меча к оси тела от 15°. Минимум напечатан как «70». Единица требует уточнения. Спинной плавник узкий и острый.",
+        dorsal: "Узкий и острый.",
     },
     Standard {
         form: TailForm::UpperSword,
@@ -174,6 +180,7 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
         opening: None,
         edge: None,
         silhouette: "Прямой заострённый верхний меч. Овальное основание занимает до 40% корпуса. Идеальный наклон меча к оси тела 15°. Минимум напечатан как «70». Единица требует уточнения. Спинной плавник узкий и острый.",
+        dorsal: "Узкий и острый.",
     },
     Standard {
         form: TailForm::DoubleSword,
@@ -182,6 +189,7 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
         opening: None,
         edge: None,
         silhouette: "Два прямых заострённых меча с овальным основанием до 40% корпуса. Идеальный угол между мечами от 30°. Минимум напечатан как «150». Единица требует уточнения. Спинной плавник узкий и острый.",
+        dorsal: "Узкий и острый.",
     },
     Standard {
         form: TailForm::Lyre,
@@ -190,6 +198,7 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
         opening: None,
         edge: None,
         silhouette: "Круглое основание занимает до 40% корпуса. Заострённые крайние лучи изгибаются наружу. Спинной плавник изогнут и заострён.",
+        dorsal: "Изогнутый и заострённый.",
     },
     Standard {
         form: TailForm::Flag,
@@ -198,6 +207,7 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
         opening: None,
         edge: Some(0),
         silhouette: "У прямоугольного хвоста параллельные кромки и ровный срез. Спинной плавник узкий и острый. Для высоты указаны 4/10 «длины хвостового корпуса». Основание для расчёта неоднозначно.",
+        dorsal: "Узкий и острый.",
     },
     Standard {
         form: TailForm::Skirt,
@@ -206,6 +216,7 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
         opening: None,
         edge: Some(-1),
         silhouette: "Верхняя и нижняя кромки закруглены, задняя вогнута. Высота равна ¾ длины хвоста. Узкий спинной плавник закруглён на конце.",
+        dorsal: "Узкий, закруглённый на конце.",
     },
     Standard {
         form: TailForm::AcuteFan,
@@ -214,6 +225,7 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
         opening: Some(Rule::range(30, 55, Some(45))),
         edge: Some(0),
         silhouette: "Хвост похож на почти сложенный веер. Задний срез и обе боковые кромки прямые. Спинной плавник узкий, с острым концом.",
+        dorsal: "Узкий, с острым концом.",
     },
     Standard {
         form: TailForm::Triangle,
@@ -222,6 +234,7 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
         opening: Some(Rule::from(70, 50)),
         edge: Some(0),
         silhouette: "Частично раскрытый веер образует равнобедренный треугольник с прямым задним срезом. Широкий спинной плавник расширяется к тупому концу.",
+        dorsal: "Широкий, расширяется к тупому концу.",
     },
     Standard {
         form: TailForm::Fan,
@@ -230,6 +243,7 @@ pub(super) static STANDARDS: &[Standard; 13] = &[
         opening: Some(Rule::from(90, 75)),
         edge: Some(1),
         silhouette: "Раскрытый веер напоминает сектор круга с выпуклой задней кромкой. Широкий спинной плавник расширяется к закруглённому концу.",
+        dorsal: "Широкий, расширяется к закруглённому концу.",
     },
 ];
 

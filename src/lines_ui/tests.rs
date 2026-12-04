@@ -6,6 +6,16 @@ use guppy_garden::localization::{Language, with_language};
 use rand::{SeedableRng, rngs::StdRng};
 
 #[test]
+fn appearance_editor_preserves_heterozygous_genome_without_edits() {
+    let mut session = LineSession::load(None, false);
+    let id = session.book.family().pair[0];
+    let before = session.book.fish(id).unwrap().genome;
+    session.edit_specimen(id);
+    labels(|ui| session.genotype_editor(ui, 0.));
+    assert_eq!(session.editor.spec.build().unwrap(), before);
+}
+
+#[test]
 fn appearance_editor_shows_live_description_measurements_and_standard_comparison() {
     let mut session = LineSession::load(None, false);
     let text = labels(|ui| session.genotype_editor(ui, 0.));
@@ -17,6 +27,26 @@ fn appearance_editor_shows_live_description_measurements_and_standard_comparison
         text.iter()
             .any(|line| line.contains("Сравнение с выставочным стандартом"))
     );
+}
+
+#[test]
+fn appearance_editor_shows_standard_reference_for_every_visual_measure() {
+    let mut session = LineSession::load(None, false);
+    session.editor.standard = TailForm::Fan;
+    let text = with_language(Language::Russian, || {
+        labels(|ui| session.genotype_editor(ui, 0.))
+    });
+    let references: Vec<_> = text
+        .iter()
+        .filter(|line| line.starts_with("Стандарт ·"))
+        .collect();
+    assert_eq!(references.len(), guppy_garden::lineage::VisualMeasure::ALL.len(), "{text:?}");
+    assert!(references.iter().any(|line| line.contains("Длина корпуса · 28 мм")));
+    assert!(references.iter().any(|line| line.contains("Длина хвоста · идеал от 80%")));
+    assert!(references.iter().any(|line| line.contains("Угол раскрытия · идеал от 90°")));
+    assert!(references.iter().any(|line| line.contains("Высота спинного · Широкий")));
+    assert!(references.iter().any(|line| line.contains("Длина спинного · Широкий")));
+    assert!(references.iter().any(|line| line.contains("В описании стандарта не указано")));
 }
 
 #[test]
@@ -50,20 +80,17 @@ fn appearance_editor_slider_refreshes_measurements_and_standard_values() {
     let measure = guppy_garden::lineage::VisualMeasure::TailLength;
     session.editor.standard = TailForm::Fan;
     session.editor.spec.set_tail_form(TailForm::Fan);
-    session.editor.spec.set_visual_measure(measure, 25).unwrap();
+    super::editor::set_displayed_measure(&mut session.editor.spec, measure, 25);
     let before = with_language(Language::English, || {
         labels(|ui| session.genotype_editor(ui, 0.))
     });
-    session
-        .editor
-        .spec
-        .set_visual_measure(measure, 110)
-        .unwrap();
+    super::editor::set_displayed_measure(&mut session.editor.spec, measure, 80);
+    assert_eq!(super::editor::displayed_measure(&session.editor.spec, measure), 80);
     let after = with_language(Language::English, || {
         labels(|ui| session.genotype_editor(ui, 0.))
     });
     assert_ne!(before, after);
-    assert!(after.iter().any(|line| line.contains("110")), "{after:?}");
+    assert!(after.iter().any(|line| line.contains("80")), "{after:?}");
     assert!(
         after
             .iter()

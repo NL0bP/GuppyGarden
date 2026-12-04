@@ -10,7 +10,7 @@ use bevy_egui::egui::{
 };
 use guppy_garden::{
     Sex,
-    lineage::{Appearance, DUMBO, RIBBON, TailForm},
+    lineage::{Appearance, DorsalForm, DUMBO, RIBBON, TailForm},
 };
 use std::sync::OnceLock;
 
@@ -301,8 +301,20 @@ impl Caudal {
             let extension = free * smooth(0.33, 0.49, src) * (1. - smooth(0.67, 0.82, src));
             return (u - 0.85 * extension * self.body_scale, v + 1.65 * extension);
         }
-        if v <= bottom || self.age.is_adult() {
+        if v <= bottom {
             return (u, v);
+        }
+        // The female anal fin is a rounded fan along the ventral edge, unlike
+        // the male gonopodium which converges to a point. Shape its free edge
+        // as a half ellipse between the insertion ends.
+        let roundness = if sex == Sex::Dam && (0.33..=0.446).contains(&src) {
+            let along = (src - 0.33) / (0.446 - 0.33);
+            (1. - (2. * along - 1.).powi(2)).max(0.).sqrt()
+        } else {
+            1.
+        };
+        if self.age.is_adult() {
+            return (u, bottom + (v - bottom) * roundness);
         }
         let grown = smooth(4., 10., f32::from(self.age.week()));
         let back = if sex == Sex::Sire && (0.48..0.67).contains(&src) {
@@ -310,7 +322,19 @@ impl Caudal {
         } else {
             0.
         };
-        (u + back * self.body_scale, bottom + (v - bottom) * (0.39 + 0.61 * grown))
+        (
+            u + back * self.body_scale,
+            bottom + (v - bottom) * (0.39 + 0.61 * grown) * roundness,
+        )
+    }
+
+    fn lower_fin_extent(sex: Sex, src: f32) -> f32 {
+        if sex == Sex::Dam && (0.33..=0.446).contains(&src) {
+            let along = (src - 0.33) / (0.446 - 0.33);
+            0.17 * (1. - (2. * along - 1.).powi(2)).max(0.).sqrt()
+        } else {
+            0.11
+        }
     }
 
     fn body_y(&self, anchor: f32, v: f32, depth: f32) -> f32 {
@@ -693,7 +717,7 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
             (mid + half * 0.56, 0.83),
             shoulder(0.86), shoulder(0.98),
             (bottom, 0.),
-            ((bottom + 0.11).min(1.), 0.),
+            ((bottom + Caudal::lower_fin_extent(sex, src_u)).min(1.), 0.),
             (1., 0.),
         ];
         for &side in sides {
@@ -702,6 +726,7 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
                 let shaped_v = shape.shoulder_v(src_u, shaped_v, depth_scale);
                 let fin_scale = if src_u < anal_joint { f32::from(shape.look.anal_scale_pct) / 100. } else { 1. };
                 let free = (shaped_v - bottom).max(0.) * scale * depth_scale * fin_scale;
+                let scaled_v = shaped_v + (shaped_v - bottom).max(0.) * (fin_scale - 1.);
                 let (sweep, drop, sway) = if free > 0. {
                     fins::anal_flex(fish.pose, sex, src_u)
                 } else { (0., 0., 0.) };
@@ -711,7 +736,7 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
                 let at = at + insertion * (1. - smooth(root, root + 0.11, src_u));
                 let pos = fish.spatial_point(
                     at,
-                    shape.body_y(anchor, shaped_v + maternity::offset(fish.maternal_week, src_u, v, mid, bottom), depth_scale) + free * drop,
+                    shape.body_y(anchor, scaled_v + maternity::offset(fish.maternal_week, src_u, v, mid, bottom), depth_scale) + free * drop,
                     girth * relief * side + free * sway,
                     if at == u { spine } else { fish.spine.sample(at) },
                 );
@@ -748,15 +773,15 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
     }
 }
 
-fn pelvic_fin(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, shape: &Caudal, side: f32) {
+fn pelvic_fin(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, shape: &Caudal, sex: Sex, side: f32) {
     let src = pelvic::INSERTION;
-    let (top, bottom) = motion::body_section(Sex::Dam, src);
+    let (top, bottom) = motion::body_section(sex, src);
     let mid = 0.5 * (top + bottom);
-    let depth = shape.depth_scale(Sex::Dam, src);
+    let depth = shape.depth_scale(sex, src);
     let v = bottom - (bottom - top) * 0.065;
     let belly = v + maternity::offset(fish.maternal_week, src, v, mid, bottom);
     let height = shape.body_y(mid, belly, depth);
-    let base = shape.base + (src - tail_root(Sex::Dam)) * shape.body_scale;
+    let base = shape.base + (src - tail_root(sex)) * shape.body_scale;
     let girth = (bottom - top) * shape.aspect * shape.body_scale * depth * 0.13;
     let ribbon = if shape.look.ornaments & RIBBON != 0 { 1.38 } else { 1. };
     let scale = shape.body_scale * ribbon * (0.36 + 0.64 * shape.age.fins())
@@ -836,7 +861,8 @@ fn dorsal(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex,
         show_reference::dorsal(mesh, depths, fish, sex, shape);
         return DorsalRows { nodes: NODES.len(), root_first: true };
     }
-    if shape.look.fin_folds.shaped_dorsal_copies() > 0 {
+    let custom = shape.look.dorsal_form != DorsalForm::Natural;
+    if !custom && shape.look.fin_folds.shaped_dorsal_copies() > 0 {
         fan::dorsal(mesh, depths, fish, sex, shape);
         return DorsalRows { nodes: fan::SAIL_NODES.len(), root_first: true };
     }
@@ -848,19 +874,23 @@ fn dorsal(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex,
         (0.304, 0.495, 0.181, 0.115)
     };
     let root = tail_root(sex);
-    let grass = if shape.grass_delta() { shape.age.fins() } else { 0. };
+    let grass = if !custom && shape.grass_delta() { shape.age.fins() } else { 0. };
     let length_pct = f32::from(shape.look.dorsal_length_pct);
-    let trailing = 0.17 * f32::from(shape.look.fin_folds.trailing_dorsal)
-        * shape.age.fins() * (1. - shape.base);
+    let trailing = if custom { 0. } else {
+        0.17 * f32::from(shape.look.fin_folds.trailing_dorsal)
+            * shape.age.fins() * (1. - shape.base)
+    };
     let height_pct = f32::from(shape.look.dorsal_height_pct);
     let slack = fin_rest::slack(fish, &shape.look);
     let length = length_pct / 100. * (1. - root) / source_length;
     let height = height_pct / 100. / source_height;
     let adult_scale = if sex == Sex::Dam { 0.70 } else { 1. };
-    let fan = shape.broad_fan(sex)
-        * smooth(36., 48., length_pct / adult_scale)
-        * smooth(27., 39., height_pct / adult_scale)
-        * shape.age.fins();
+    let fan = if custom { 0. } else {
+        shape.broad_fan(sex)
+            * smooth(36., 48., length_pct / adult_scale)
+            * smooth(27., 39., height_pct / adult_scale)
+            * shape.age.fins()
+    };
     // The Grass dorsal lies back over the peduncle. Its base stays on the spine.
     let layback = 0.69 * grass;
     let full_span = (front - rear) * length * (1. + 0.16 * grass - 0.43 * fan);
@@ -869,13 +899,17 @@ fn dorsal(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex,
     let attached_span = full_span.min((front - root) * 0.82);
     let first = mesh.vertices.len() as u32;
     let columns = 15;
-    let nodes: &[f32] = if fan > 0. {
+    let nodes: &[f32] = if custom {
+        &[1., 0.75, 0.5, 0.25, 0.]
+    } else if fan > 0. {
         &[1., 0.83, 0.66, 0.49, 0.32, 0.16, 0.]
     } else {
         &[1., 0.68, 0.34, 0.]
     };
     for col in 0..=columns {
-        let source = egui::lerp(rear..=front, col as f32 / columns as f32);
+        let q = col as f32 / columns as f32;
+        let source = egui::lerp(rear..=front, q);
+        let profile = if custom { shape.look.dorsal_form.height_profile(q) } else { 1. };
         let aft = (front - source) * length;
         let rear_fraction = 1. - col as f32 / columns as f32;
         let at = front - attached_span * rear_fraction;
@@ -893,20 +927,32 @@ fn dorsal(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex,
         let source_base = dorsal_base(sex, source);
         let base_v = source_base + 0.012;
         for &free in nodes {
-            let v = base_v * (1. - free);
-            let membrane = (v - base_v)
-                * shape.aspect
-                * shape.body_scale
-                * height
-                * (1. + 0.21 * fish.display + 0.36 * fan);
+            let shaped_free = free * profile;
+            let v = if custom {
+                base_v - source_height * shaped_free
+            } else {
+                base_v * (1. - free)
+            };
+            let membrane = if custom {
+                -source_height * shaped_free * shape.aspect * shape.body_scale * height
+                    * (1. + 0.21 * fish.display)
+            } else {
+                (v - base_v)
+                    * shape.aspect
+                    * shape.body_scale
+                    * height
+                    * (1. + 0.21 * fish.display + 0.36 * fan)
+            };
             let rear = 1. - col as f32 / columns as f32;
-            let (sweep, extend, sway) = fish.dorsal_flex(rear, free);
+            let (sweep, extend, sway) = fish.dorsal_flex(rear, shaped_free);
             // The rays radiate from a short insertion. Their unsupported tips
             // curve toward the tail and tip across the back as the fish moves.
             let fold = fan * smooth(0.19, 1., free);
             let flutter = (fish.phase - 1.7 * rear - 1.3 * free).sin() * fish.fin_motion(false);
             let arch = 1. - fold * (0.08 + 0.38 * rear.powi(3) + 0.07 * flutter);
             let at = u + membrane * (layback - sweep + fold * (0.23 + 0.18 * rear))
+                - source_length * shape.look.dorsal_form.rearward_sweep() * q * shaped_free
+                    * shape.body_scale
                 - 0.91 * aft * shape.body_scale * fan * smooth(0., 0.61, free)
                 - overhang * smooth(0., 0.48, free)
                 - trailing * smooth(0., 0.35, rear_fraction) * smooth(0., 0.36, free);
@@ -1047,8 +1093,8 @@ pub(super) fn paint(
         .reserve((RAYS - 1) * (NODES.len() - 1) * 6 + STATIONS.len() * 72 + 600);
     let near = if pose.yaw.cos() >= 0. { 1. } else { -1. };
     pectoral(&mut mesh, &mut depths, &fish, sex, &shape, -near);
-    if sex == Sex::Dam {
-        pelvic_fin(&mut mesh, &mut depths, &fish, &shape, -near);
+    if sex == Sex::Dam || shape.look.pelvic_scale_pct != 100 {
+        pelvic_fin(&mut mesh, &mut depths, &fish, &shape, sex, -near);
     }
     ribbon::paint(&mut mesh, &mut depths, &fish, sex, &shape, -near);
     let tail_first = pose.yaw.sin() >= 0.;
@@ -1072,8 +1118,8 @@ pub(super) fn paint(
         if !tail_first { tail(&mut mesh, &mut depths, &fish, sex, &shape); }
         dorsal(&mut mesh, &mut depths, &fish, sex, &shape);
     }
-    if sex == Sex::Dam {
-        pelvic_fin(&mut mesh, &mut depths, &fish, &shape, near);
+    if sex == Sex::Dam || shape.look.pelvic_scale_pct != 100 {
+        pelvic_fin(&mut mesh, &mut depths, &fish, &shape, sex, near);
     }
     ribbon::paint(&mut mesh, &mut depths, &fish, sex, &shape, near);
     pectoral(&mut mesh, &mut depths, &fish, sex, &shape, near);

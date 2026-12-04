@@ -206,12 +206,14 @@ fn stock() -> Appearance {
 #[test]
 fn edited_pectoral_and_pelvic_scales_change_only_the_free_fin_geometry() {
     let base = stock();
-    for (field, edited) in [
-        ("pectoral", Appearance { pectoral_scale_pct: 180, ..base }),
-        ("pelvic", Appearance { pelvic_scale_pct: 180, ..base }),
+    for (sex, field, edited) in [
+        (Sex::Dam, "pectoral dam", Appearance { pectoral_scale_pct: 180, ..base }),
+        (Sex::Sire, "pectoral sire", Appearance { pectoral_scale_pct: 180, ..base }),
+        (Sex::Dam, "pelvic dam", Appearance { pelvic_scale_pct: 180, ..base }),
+        (Sex::Sire, "pelvic sire", Appearance { pelvic_scale_pct: 180, ..base }),
     ] {
-        let standard = portrait(&Context::default(), Sex::Dam, base, 0.);
-        let changed = portrait(&Context::default(), Sex::Dam, edited, 0.);
+        let standard = portrait(&Context::default(), sex, base, 0.);
+        let changed = portrait(&Context::default(), sex, edited, 0.);
         let positions = |out: &FullOutput| meshes(out).flat_map(|m| &m.vertices).map(|v| v.pos).collect::<Vec<_>>();
         let a = positions(&standard);
         let b = positions(&changed);
@@ -230,7 +232,7 @@ fn edited_anal_scale_changes_the_free_edge_without_changing_the_body() {
         let a = positions(&normal);
         let b = positions(&large);
         let differences = a.iter().zip(&b).filter(|(a, b)| a.distance(**b) > 0.0001).count();
-        assert!(differences > 0 && differences < 10, "{sex:?} anal scale changed {differences} vertices; expected only the sampled free edge");
+        assert!(differences >= 10 && differences < 24, "{sex:?} anal scale changed {differences} vertices; expected only the sampled free edge");
     }
 }
 

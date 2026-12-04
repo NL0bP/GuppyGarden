@@ -55,8 +55,8 @@ impl BodyMeasure {
         match self {
             Self::Length => 20..=38,
             Self::Depth => 17..=29,
-            Self::DorsalHeight => 8..=58,
-            Self::DorsalLength => 16..=64,
+            Self::DorsalHeight => 4..=70,
+            Self::DorsalLength => 8..=96,
         }
     }
     pub fn label(self) -> &'static str {
@@ -104,15 +104,7 @@ impl super::GenotypeSpec {
         measure: VisualMeasure,
         value: u8,
     ) -> Result<(), &'static str> {
-        let range = match measure {
-            VisualMeasure::BodyLength => BodyMeasure::Length.range(),
-            VisualMeasure::BodyDepth => BodyMeasure::Depth.range(),
-            VisualMeasure::DorsalHeight => BodyMeasure::DorsalHeight.range(),
-            VisualMeasure::DorsalLength => BodyMeasure::DorsalLength.range(),
-            VisualMeasure::TailLength => 20..=110,
-            VisualMeasure::TailAngle => 20..=120,
-            _ => 50..=200,
-        };
+        let range = measure.range();
         if !range.contains(&value) {
             return Err(tr("Промер за границами модели"));
         }
@@ -149,7 +141,6 @@ impl super::GenotypeSpec {
 /// Additive, independently sampled values for adult conformation. Founder
 /// ranges are game parameters, not estimates of particular mapped guppy genes.
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
 pub(super) struct Morphology {
     length: Pair<u8>,
     depth: Pair<u8>,

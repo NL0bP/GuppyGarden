@@ -123,3 +123,106 @@ impl TailForm {
             .expect("the collection contains reference forms")
     }
 }
+
+/// A separately inherited outline for the dorsal fin. `Natural` means the
+/// photographed, strain-specific contour used by older saves.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DorsalForm {
+    Natural,
+    CompactRound,
+    TallFan,
+    PhoenixRibbon,
+    BlueGrassFan,
+    HalfBlackSail,
+    SilverLow,
+}
+
+impl DorsalForm {
+    pub const ALL: &'static [Self] = &[
+        Self::Natural,
+        Self::CompactRound,
+        Self::TallFan,
+        Self::PhoenixRibbon,
+        Self::BlueGrassFan,
+        Self::HalfBlackSail,
+        Self::SilverLow,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Natural => tr("Как в исходной линии"),
+            Self::CompactRound => tr("Компактный округлый"),
+            Self::TallFan => tr("Высокий пятнистый веер"),
+            Self::PhoenixRibbon => tr("Ленточный назад · Phoenix"),
+            Self::BlueGrassFan => tr("Веер · Blue Grass"),
+            Self::HalfBlackSail => tr("Высокий парус · HB Blue Grass"),
+            Self::SilverLow => tr("Длинный низкий"),
+        }
+    }
+
+    /// Relative edge height along the fin, from the tail-side insertion (0)
+    /// to the head-side insertion (1). Height and length are scaled elsewhere.
+    pub fn height_profile(self, q: f32) -> f32 {
+        let q = q.clamp(0., 1.);
+        let x = (2. * q - 1.).abs();
+        let ellipse = (1. - x * x).max(0.).sqrt();
+        let broad = (1. - x * x * x * x).max(0.).sqrt();
+        let sail = (1. - x * x * x * x * x * x).max(0.).sqrt();
+        match self {
+            Self::Natural => 1.,
+            Self::CompactRound => 0.03 + 0.88 * ellipse,
+            Self::TallFan => 0.06 + 0.94 * broad,
+            Self::PhoenixRibbon => {
+                let peak = 0.29;
+                let side = if q < peak { q / peak } else { (q - peak) / (1. - peak) };
+                0.025 + 0.95 * (1. - side * side).max(0.).sqrt()
+            }
+            Self::BlueGrassFan => 0.08 + 0.78 * broad,
+            Self::HalfBlackSail => 0.06 + 0.98 * sail,
+            Self::SilverLow => 0.20 + 0.34 * ellipse,
+        }
+    }
+
+    /// Horizontal displacement of the free edge toward the tail, in fin spans.
+    pub fn rearward_sweep(self) -> f32 {
+        match self {
+            Self::PhoenixRibbon => 0.24,
+            Self::HalfBlackSail => 0.08,
+            Self::SilverLow => 0.10,
+            _ => 0.,
+        }
+    }
+
+    fn outline(self) -> [i16; 5] {
+        match self {
+            Self::Natural => [45, 70, 40, 0, 40],
+            Self::CompactRound => [25, 82, 22, 0, 88],
+            Self::TallFan => [62, 100, 57, 0, 82],
+            Self::PhoenixRibbon => [68, 87, 15, 24, 45],
+            Self::BlueGrassFan => [55, 88, 52, 0, 75],
+            Self::HalfBlackSail => [78, 100, 40, 8, 63],
+            Self::SilverLow => [55, 54, 45, 10, 25],
+        }
+    }
+
+    pub(crate) fn intermediate(first: Self, second: Self) -> Self {
+        if first == second {
+            return first;
+        }
+        let a = first.outline();
+        let b = second.outline();
+        *Self::ALL
+            .iter()
+            .min_by_key(|form| {
+                form.outline()
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, value)| {
+                        let difference = i32::from(value * 2 - a[i] - b[i]);
+                        difference * difference
+                    })
+                    .sum::<i32>()
+            })
+            .expect("the collection contains dorsal reference forms")
+    }
+}

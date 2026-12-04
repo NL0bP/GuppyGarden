@@ -21,7 +21,7 @@ pub(crate) use appearance::FinCopyChange;
 use appearance::Selection;
 pub use appearance::{
     ALBINO, Appearance, BLUE_CAP, BOLD_RAYS, BirthVariation, CARPET, COBRA, CROWNTAIL, CaudalLobe,
-    DARK_RIM, DUMBO, ENDLER_PATCHES, FIN_SPOTS, FINE_LACE, FinFolds, FlankSpot, GOLD_PEDUNCLE,
+    DARK_RIM, DUMBO, ENDLER_PATCHES, FIN_SPOTS, FINE_LACE, FinFolds, FlankSpot, ColorRegion, GOLD_PEDUNCLE,
     GRASS_STIPPLE, HALF_BLACK, KOI_CAP, LUTINO, MACULATUS, MALINKA, METAL_HEAD, MOSAIC, PEARL,
     RED_FLANK, RIBBON, SADDLEBACK_BAND, SHEER_BODY, SHEER_FINS, SPARSE_TAIL_SPOTS, STREAKS,
     SWALLOW, TIGER_BANDS, TailNotch, VAR, WILD_PATCHES,
@@ -30,7 +30,7 @@ pub use appearance::{CoverPigments, LinePigments};
 use background::Background;
 pub use designer::GenotypeSpec;
 pub use forecast::{forecast, probability_percent};
-pub use forms::TailForm;
+pub use forms::{DorsalForm, TailForm};
 pub use grass::GrassColour;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -1123,13 +1123,15 @@ impl Genome {
     }
 
     pub(crate) fn exchange_version(self) -> u8 {
-        if [self.morphology.anal_scale, self.morphology.pectoral_scale, self.morphology.pelvic_scale]
+        if self.selection.requires_editor_exchange() { 7 }
+        else if [self.morphology.anal_scale, self.morphology.pectoral_scale, self.morphology.pelvic_scale]
             .into_iter().any(|pair| pair != Pair::same(100)) { 6 }
         else { self.selection.exchange_version() }
     }
 
     pub(crate) fn roe_exchange_version(self) -> u8 {
-        if [self.morphology.anal_scale, self.morphology.pectoral_scale, self.morphology.pelvic_scale]
+        if self.selection.requires_editor_exchange() { 6 }
+        else if [self.morphology.anal_scale, self.morphology.pectoral_scale, self.morphology.pelvic_scale]
             .into_iter().any(|pair| pair != Pair::same(100)) { 5 }
         else { self.selection.exchange_version() }
     }
