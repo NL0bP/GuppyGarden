@@ -6,6 +6,8 @@ use guppy_garden::{
     localization::pick,
 };
 
+const STUDY_PAIR_PORTRAIT_HEIGHT: f32 = 180.;
+
 mod orange_diet;
 pub(super) mod stock;
 
@@ -314,7 +316,7 @@ impl Sessions {
                 crate::fish_art::pair_cards(
                     ui,
                     [(&names[0], dam.look()), (&names[1], sire.look())],
-                    104.,
+                    STUDY_PAIR_PORTRAIT_HEIGHT,
                     time,
                 );
             }
@@ -326,7 +328,7 @@ impl Sessions {
                     (dam.label(), dam.appearance(Sex::Dam)),
                     (sire.label(), sire.appearance(Sex::Sire)),
                 ],
-                104.,
+                STUDY_PAIR_PORTRAIT_HEIGHT,
                 time,
             );
         }
@@ -365,5 +367,53 @@ impl Sessions {
     #[cfg(test)]
     pub(super) fn classic(&self) -> &stock::Session {
         self.classic.as_ref().expect("opened classic aquarium")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Context, RawInput, Rect, Shape, TextureId, pos2, vec2};
+
+    #[test]
+    fn gulfstream_pair_models_are_large_in_the_experiment_cards() {
+        let screen = Rect::from_min_size(pos2(0., 0.), vec2(1900., 900.));
+        let ctx = Context::default();
+        ctx.set_fonts(crate::game_fonts());
+        let book = BreedingRoom::default();
+        let output = ctx.run(
+            RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let details_rect = Rect::from_min_size(pos2(0., 0.), vec2(300., 500.));
+                    let mut details =
+                        ui.new_child(egui::UiBuilder::new().max_rect(details_rect));
+                    Sessions::show_study(ui, &mut details, &book, Study::Gulfstream, 0.);
+                });
+            },
+        );
+
+        let mut female = Rect::NOTHING;
+        let mut male = Rect::NOTHING;
+        for shape in &output.shapes {
+            let Shape::Mesh(mesh) = &shape.shape else {
+                continue;
+            };
+            if mesh.texture_id == TextureId::default() || mesh.vertices.len() <= 100 {
+                continue;
+            }
+            let bounds = mesh.calc_bounds();
+            if bounds.center().x < screen.center().x {
+                female = female.union(bounds);
+            } else {
+                male = male.union(bounds);
+            }
+        }
+
+        assert!(female.width() > 280., "female model width: {}", female.width());
+        assert!(male.width() > 150., "male model width: {}", male.width());
     }
 }

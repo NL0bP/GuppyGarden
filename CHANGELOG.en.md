@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 113
+
+- Enlarged the fish portraits in the current and starting pair cards in Experiments, giving each model more room and making it easier to inspect.
+
 ## Build 112
 
 - Long collapsible section headings now wrap within their panels throughout the app. This fixes the clipped Pair pedigree title and applies the same layout in Selection, the Journal, the Atlas, and other windows.
