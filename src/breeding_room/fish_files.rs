@@ -11,11 +11,13 @@ mod legacy;
 pub use legacy::{LegacyFsh, LegacyRoe};
 
 const ESTIMATED_BACKGROUND_VERSION: u8 = 5;
+const VISUAL_MEASURES_VERSION: u8 = 6;
 const FSH_HEADERS: &[(u8, &[u8])] = &[
     (1, b"GGFSH 1\n"),
     (2, b"GGFSH 2\n"),
     (3, b"GGFSH 3\n"),
     (ESTIMATED_BACKGROUND_VERSION, b"GGFSH 5\n"),
+    (VISUAL_MEASURES_VERSION, b"GGFSH 6\n"),
 ];
 const MAX_SNAPSHOT_SIDE: usize = 512;
 const MAX_PNG_BYTES: usize = 256 * 1024;
@@ -158,11 +160,13 @@ impl FshExchange {
     }
 
     fn minimum_version(&self) -> u8 {
-        if self.genome.has_estimated_background() {
-            ESTIMATED_BACKGROUND_VERSION
-        } else {
-            self.genome.exchange_version()
-        }
+        self.genome
+            .exchange_version()
+            .max(if self.genome.has_estimated_background() {
+                ESTIMATED_BACKGROUND_VERSION
+            } else {
+                1
+            })
     }
 
     fn validate(&self) -> Result<(), RoeError> {
@@ -186,7 +190,16 @@ fn decode_snapshot(snapshot: &str) -> Result<FishImage, RoeError> {
 
 impl BreedingRoom {
     pub fn can_export_fsh(&self, id: FishId) -> bool {
-        self.birth(id).is_some_and(|brood| !brood.culled.contains(&id))
+        let Some(fish) = self.fish(id) else {
+            return false;
+        };
+        match fish.birth {
+            super::Birth::Designed => true,
+            super::Birth::Litter(_) => self
+                .birth(id)
+                .is_some_and(|brood| !brood.culled.contains(&id)),
+            super::Birth::Founder(_) | super::Birth::Exchange(_) => false,
+        }
     }
 
     pub fn export_fsh(&self, id: FishId) -> Result<FshExchange, RoeError> {
