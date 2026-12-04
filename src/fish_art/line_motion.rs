@@ -666,6 +666,7 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
     let root = tail_root(sex);
     let start = if sex == Sex::Sire { 6 } else { 3 };
     let stations = &STATIONS[start..];
+    let anal_joint = if sex == Sex::Sire { 0.636 } else { 0.446 };
     let first = mesh.vertices.len() as u32;
     let joint_radius = caudal::joint_radius(shape, sex);
     // The two extra samples at each shoulder describe the curved insertion.
@@ -699,7 +700,8 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
             for &(v, relief) in &section {
                 let (at, shaped_v) = shape.lower_fin_point(sex, src_u, v, bottom);
                 let shaped_v = shape.shoulder_v(src_u, shaped_v, depth_scale);
-                let free = (shaped_v - bottom).max(0.) * scale * depth_scale;
+                let fin_scale = if src_u < anal_joint { f32::from(shape.look.anal_scale_pct) / 100. } else { 1. };
+                let free = (shaped_v - bottom).max(0.) * scale * depth_scale * fin_scale;
                 let (sweep, drop, sway) = if free > 0. {
                     fins::anal_flex(fish.pose, sex, src_u)
                 } else { (0., 0., 0.) };
@@ -757,7 +759,8 @@ fn pelvic_fin(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, shape
     let base = shape.base + (src - tail_root(Sex::Dam)) * shape.body_scale;
     let girth = (bottom - top) * shape.aspect * shape.body_scale * depth * 0.13;
     let ribbon = if shape.look.ornaments & RIBBON != 0 { 1.38 } else { 1. };
-    let scale = shape.body_scale * ribbon * (0.36 + 0.64 * shape.age.fins());
+    let scale = shape.body_scale * ribbon * (0.36 + 0.64 * shape.age.fins())
+        * (f32::from(shape.look.pelvic_scale_pct) / 100.);
     let colour = fins::lit(fish.light, if side * fish.pose.yaw.cos() > 0. { 1. } else { 0.80 });
     pelvic::paint(mesh, fish.pose, side, scale, pelvic::LINE_UV, |mesh, offset, uv| {
         let u = base + offset.x;
@@ -803,11 +806,12 @@ fn pectoral(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Se
     } else {
         0.
     };
+    let fin_scale = f32::from(shape.look.pectoral_scale_pct) / 100.;
     let frame = fins::FinFrame {
         joint,
-        forward: axis(tangent.x, pitch, tangent.y),
-        outward: axis(-side * tangent.y, 0., side * tangent.x),
-        down: axis(0., 1., 0.),
+        forward: axis(tangent.x, pitch, tangent.y) * fin_scale,
+        outward: axis(-side * tangent.y, 0., side * tangent.x) * fin_scale,
+        down: axis(0., 1., 0.) * fin_scale,
         lowering: (dumbo - 1.) * 0.31,
     };
     fins::pectoral(
