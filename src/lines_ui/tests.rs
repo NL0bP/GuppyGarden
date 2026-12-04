@@ -1,5 +1,6 @@
 use super::*;
 use guppy_garden::breeding_room::FshExchange;
+use guppy_garden::breeding_room::{FishFile, RoeExchange};
 use guppy_garden::lineage::GenotypeSpec;
 use guppy_garden::localization::{Language, with_language};
 use rand::{SeedableRng, rngs::StdRng};
@@ -68,6 +69,76 @@ fn appearance_editor_slider_refreshes_measurements_and_standard_values() {
             .iter()
             .any(|line| line.contains("Compared") || line.contains("standard"))
     );
+}
+
+#[test]
+fn designed_founder_fsh_roundtrip_preserves_visual_genome() {
+    let mut room = BreedingRoom::default();
+    let mut spec = GenotypeSpec::from_strain(Strain::Wild, Sex::Dam);
+    spec.set_visual_measure(guppy_garden::lineage::VisualMeasure::AnalScale, 175).unwrap();
+    spec.set_body_color([180, 220, 150]);
+    let genome = spec.build().unwrap();
+    let id = room.create_founder("Editor fish", genome).unwrap();
+    let bytes = room.export_fsh(id).unwrap().encode().unwrap();
+    assert!(bytes.starts_with(b"GGFSH 6\n"));
+    let FishFile::Fsh(file) = FishFile::decode(&bytes).unwrap() else { panic!("expected FSH") };
+    assert_eq!(file.genome(), genome);
+    assert_eq!(file.genome().appearance(Sex::Dam).anal_scale_pct, 175);
+}
+
+#[test]
+fn roe_roundtrip_preserves_inherited_visual_measures() {
+    let mut source = BreedingRoom::default();
+    source.set_nursery_owner("Marina").unwrap();
+    let mut dam_spec = GenotypeSpec::from_strain(Strain::Wild, Sex::Dam);
+    dam_spec.set_visual_measure(guppy_garden::lineage::VisualMeasure::AnalScale, 70).unwrap();
+    let mut sire_spec = GenotypeSpec::from_strain(Strain::Wild, Sex::Sire);
+    sire_spec.set_visual_measure(guppy_garden::lineage::VisualMeasure::AnalScale, 160).unwrap();
+    let dam = source.create_founder("Edited dam", dam_spec.build().unwrap()).unwrap();
+    let sire = source.create_founder("Edited sire", sire_spec.build().unwrap()).unwrap();
+    source.select(dam).unwrap();
+    source.select(sire).unwrap();
+    let brood = source.cross_with_count(8, &mut StdRng::seed_from_u64(512)).unwrap();
+    let original = source.broods[brood].ids().map(|id| source.fish(id).unwrap().genome).collect::<Vec<_>>();
+    let bytes = source.export_roe(brood, false).unwrap().encode().unwrap();
+    assert!(bytes.starts_with(b"GGROE 5\n"));
+    let decoded = RoeExchange::decode(&bytes).unwrap();
+    let mut receiver = BreedingRoom::default();
+    let ids = receiver.import_roe(decoded).unwrap();
+    let restored = ids.map(|id| receiver.fish(id).unwrap().genome).collect::<Vec<_>>();
+    assert_eq!(restored, original);
+    assert!(restored.iter().all(|genome| genome.valid()));
+}
+
+#[test]
+fn old_fsh_and_roe_versions_default_new_fin_scales() {
+    let genome = BreedingRoom::default().fish(BreedingRoom::default().family().pair[0]).unwrap().genome;
+    let mut fsh = serde_json::to_value(FshExchange::new("Legacy", genome, None).unwrap()).unwrap();
+    let morphology = fsh["genome"]["morphology"].as_object_mut().unwrap();
+    morphology.remove("anal_scale");
+    morphology.remove("pectoral_scale");
+    morphology.remove("pelvic_scale");
+    let mut fsh_bytes = b"GGFSH 3\n".to_vec();
+    fsh_bytes.extend(serde_json::to_vec(&fsh).unwrap());
+    let FishFile::Fsh(legacy_fsh) = FishFile::decode(&fsh_bytes).unwrap() else { panic!("expected legacy FSH") };
+    assert_eq!(legacy_fsh.genome().appearance(Sex::Dam).pelvic_scale_pct, 100);
+
+    let mut room = BreedingRoom::default();
+    room.set_nursery_owner("Marina").unwrap();
+    let brood = room.cross_with_count(1, &mut StdRng::seed_from_u64(8)).unwrap();
+    let bytes = room.export_roe(brood, false).unwrap().encode().unwrap();
+    let mut roe: serde_json::Value = serde_json::from_slice(&bytes[b"GGROE 5\n".len()..]).unwrap();
+    for fry in roe["fry"].as_array_mut().unwrap() {
+        let morphology = fry["morphology"].as_object_mut().unwrap();
+        morphology.remove("anal_scale");
+        morphology.remove("pectoral_scale");
+        morphology.remove("pelvic_scale");
+    }
+    let mut legacy_roe = b"GGROE 4\n".to_vec();
+    legacy_roe.extend(serde_json::to_vec(&roe).unwrap());
+    let mut receiver = BreedingRoom::default();
+    let ids = receiver.import_roe(RoeExchange::decode(&legacy_roe).unwrap()).unwrap();
+    assert!(ids.into_iter().all(|id| receiver.fish(id).unwrap().genome.appearance(Sex::Dam).anal_scale_pct == 100));
 }
 
 #[test]

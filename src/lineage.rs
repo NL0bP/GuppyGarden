@@ -13,20 +13,20 @@ mod forms;
 mod grass;
 mod morphology;
 mod regional;
-pub use regional::zeke::ZekeLine;
-pub use morphology::BodyMeasure;
 use morphology::Morphology;
+pub use morphology::{BodyMeasure, VisualMeasure};
+pub use regional::zeke::ZekeLine;
 
-use appearance::Selection;
-pub use appearance::{CoverPigments, LinePigments};
 pub(crate) use appearance::FinCopyChange;
+use appearance::Selection;
 pub use appearance::{
-    BirthVariation, CaudalLobe, FlankSpot, TailNotch,
-    ALBINO, Appearance, FinFolds, CROWNTAIL, SPARSE_TAIL_SPOTS, BOLD_RAYS, CARPET, COBRA, DARK_RIM, ENDLER_PATCHES, FIN_SPOTS,
-    DUMBO, FINE_LACE, GOLD_PEDUNCLE, GRASS_STIPPLE, HALF_BLACK, KOI_CAP, LUTINO, MACULATUS, MALINKA,
-    RIBBON, SWALLOW, METAL_HEAD, MOSAIC, PEARL, RED_FLANK, SHEER_BODY, SHEER_FINS, STREAKS, TIGER_BANDS, VAR, WILD_PATCHES,
-    SADDLEBACK_BAND, BLUE_CAP,
+    ALBINO, Appearance, BLUE_CAP, BOLD_RAYS, BirthVariation, CARPET, COBRA, CROWNTAIL, CaudalLobe,
+    DARK_RIM, DUMBO, ENDLER_PATCHES, FIN_SPOTS, FINE_LACE, FinFolds, FlankSpot, GOLD_PEDUNCLE,
+    GRASS_STIPPLE, HALF_BLACK, KOI_CAP, LUTINO, MACULATUS, MALINKA, METAL_HEAD, MOSAIC, PEARL,
+    RED_FLANK, RIBBON, SADDLEBACK_BAND, SHEER_BODY, SHEER_FINS, SPARSE_TAIL_SPOTS, STREAKS,
+    SWALLOW, TIGER_BANDS, TailNotch, VAR, WILD_PATCHES,
 };
+pub use appearance::{CoverPigments, LinePigments};
 use background::Background;
 pub use designer::GenotypeSpec;
 pub use forecast::{forecast, probability_percent};
@@ -559,77 +559,150 @@ impl Strain {
     ];
 
     pub fn is_video_line(self) -> bool {
-        regional::profile(self).is_some() || matches!(
-            self,
-            Self::CobaltSail
-                | Self::ShortfinTangerine
-                | Self::ScarletFan
-                | Self::SpottedTurquoise
-                | Self::AmberDorsalZebra
-                | Self::RedBlond
-                | Self::GreenCobra
-                | Self::BlueSapphire
-                | Self::BlueScissortail
-                | Self::SnowWhite
-                | Self::Black
-                | Self::WhiteGhost
-                | Self::RedCoral
-                | Self::Endler
-                | Self::TuxedoKoi
-                | Self::BlueCobra
-                | Self::Carnation
-                | Self::RedCobra
-                | Self::GoldenCobra
-                | Self::Albino
-                | Self::BlueGrass
-                | Self::RedGrass
-                | Self::SmoothBlue
-                | Self::GoldenLace
-                | Self::OrangeSnakeskin
-                | Self::IridescentBlue
-        )
+        regional::profile(self).is_some()
+            || matches!(
+                self,
+                Self::CobaltSail
+                    | Self::ShortfinTangerine
+                    | Self::ScarletFan
+                    | Self::SpottedTurquoise
+                    | Self::AmberDorsalZebra
+                    | Self::RedBlond
+                    | Self::GreenCobra
+                    | Self::BlueSapphire
+                    | Self::BlueScissortail
+                    | Self::SnowWhite
+                    | Self::Black
+                    | Self::WhiteGhost
+                    | Self::RedCoral
+                    | Self::Endler
+                    | Self::TuxedoKoi
+                    | Self::BlueCobra
+                    | Self::Carnation
+                    | Self::RedCobra
+                    | Self::GoldenCobra
+                    | Self::Albino
+                    | Self::BlueGrass
+                    | Self::RedGrass
+                    | Self::SmoothBlue
+                    | Self::GoldenLace
+                    | Self::OrangeSnakeskin
+                    | Self::IridescentBlue
+            )
     }
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::HalfBlackBlueGrass => crate::localization::pick("Получёрная голубая трава", "Half Black Blue Grass"),
-            Self::AmericanBlueGrass => crate::localization::pick("Американская голубая трава", "American Blue Grass"),
-            Self::RedMosaicHalfmoon => crate::localization::pick("Красная мозаика полумесяц", "Red Mosaic Halfmoon"),
-            Self::YellowTigerMosaicHalfmoon => crate::localization::pick("Тигровая жёлтая мозаика полумесяц", "Yellow Tiger Mosaic Halfmoon"),
-            Self::IvoryMosaicHalfmoon => crate::localization::pick("Мозаика айвори полумесяц", "Ivory Mosaic Halfmoon"),
+            Self::HalfBlackBlueGrass => {
+                crate::localization::pick("Получёрная голубая трава", "Half Black Blue Grass")
+            }
+            Self::AmericanBlueGrass => {
+                crate::localization::pick("Американская голубая трава", "American Blue Grass")
+            }
+            Self::RedMosaicHalfmoon => {
+                crate::localization::pick("Красная мозаика полумесяц", "Red Mosaic Halfmoon")
+            }
+            Self::YellowTigerMosaicHalfmoon => crate::localization::pick(
+                "Тигровая жёлтая мозаика полумесяц",
+                "Yellow Tiger Mosaic Halfmoon",
+            ),
+            Self::IvoryMosaicHalfmoon => {
+                crate::localization::pick("Мозаика айвори полумесяц", "Ivory Mosaic Halfmoon")
+            }
             Self::KingKoi => crate::localization::pick("Королевский кои", "King Koi"),
             Self::BlueKoi => crate::localization::pick("Голубой кои", "Blue Koi"),
-            Self::PandaWhiteFront => crate::localization::pick("Панда с белым корпусом", "White-front Panda"),
+            Self::PandaWhiteFront => {
+                crate::localization::pick("Панда с белым корпусом", "White-front Panda")
+            }
             Self::FullGold => crate::localization::pick("Сплошная золотая", "Full Gold"),
-            Self::SingaBlueTail => crate::localization::pick("Синга с синим хвостом", "Singa Blue Tail"),
+            Self::SingaBlueTail => {
+                crate::localization::pick("Синга с синим хвостом", "Singa Blue Tail")
+            }
             Self::TuxedoLeopard => crate::localization::pick("Леопард тукседо", "Tuxedo Leopard"),
-            Self::LeopardHalfmoon => crate::localization::pick("Леопард полумесяц", "Leopard Halfmoon"),
+            Self::LeopardHalfmoon => {
+                crate::localization::pick("Леопард полумесяц", "Leopard Halfmoon")
+            }
             Self::ShortKoi => crate::localization::pick("Короткотелый кои", "Short Koi"),
             Self::SantaClaus => crate::localization::pick("Санта-Клаус", "Santa Claus"),
-            Self::RedTailSnakeskin => crate::localization::pick("Змеиная кожа с красным хвостом", "Red Tail Snakeskin"),
-            Self::YellowKingCobra => crate::localization::pick("Жёлтая королевская кобра", "Yellow King Cobra"),
-            Self::MetalWhiteCobra => crate::localization::pick("Белая металлическая кобра", "Metal White Cobra"),
-            Self::GalaxyWhiteCobra => crate::localization::pick("Белая кобра галактика", "Galaxy White Cobra"),
-            Self::AlbinoYellowLace => crate::localization::pick("Жёлтое кружево альбинос", "Albino Yellow Lace"),
-            Self::MetalGoldBlackLace => crate::localization::pick("Металлическое золотисто-чёрное кружево", "Metal Gold Black Lace"),
-            Self::GoldBlackLace => crate::localization::pick("Золотисто-чёрное кружево", "Gold Black Lace"),
-            Self::PlantedStrawberry => crate::localization::pick("Клубничка из травника", "Planted Tank Strawberry"),
-            Self::PlantedMosaic => crate::localization::pick("Пёстрая мозаика из травника", "Planted Tank Mosaic"),
-            Self::PlantedYellowMosaic => crate::localization::pick("Жёлтая мозаика из травника", "Planted Tank Yellow Mosaic"),
-            Self::GoldBlackPhoenix => crate::localization::pick("Золотисто-чёрный феникс", "Gold and Black Phoenix"),
-            Self::WorkshopPurpleDragon => crate::localization::pick("Фиолетовый дракон · Guppy Workshop", "Purple Dragon · Guppy Workshop"),
-            Self::WorkshopAlbinoRedRose => crate::localization::pick("Красная роза альбинос · Guppy Workshop", "Albino Red Rose · Guppy Workshop"),
-            Self::WorkshopMagnoliaTiger => crate::localization::pick("Жёлтая тигровая Магнолия", "Yellow Magnolia Tiger"),
-            Self::WorkshopSilveradoBlue => crate::localization::pick("Синий Сильверадо", "Silverado Blue"),
-            Self::WorkshopHalfBlackRedRose => crate::localization::pick("Получёрная красная роза · Guppy Workshop", "Half Black Red Rose · Guppy Workshop"),
-            Self::WorkshopSilveradoRed => crate::localization::pick("Красный Сильверадо", "Silverado Red"),
-            Self::WorkshopIvoryPurpleMosaic => crate::localization::pick("Пурпурная мозаика айвори", "Ivory Purple Mosaic"),
-            Self::WorkshopBlueMetalSnakeskin => crate::localization::pick("Синяя металлическая змеиная кожа", "Blue Metal Snakeskin"),
-            Self::WorkshopViennaRoundtail => crate::localization::pick("Венская круглохвостая", "Vienna Roundtail"),
-            Self::WorkshopYellowSaddleback => crate::localization::pick("Жёлтая седловидная Saddleback", "Yellow Saddleback"),
-            Self::WorkshopElTigre => crate::localization::pick("Эндлер El Tigre", "El Tigre Endler"),
-            Self::WorkshopDragonImport => crate::localization::pick("Дракон из привозного трио", "Dragon from the imported trio"),
-            Self::WorkshopDragonTrioBlue => crate::localization::pick("Синий самец из трио", "Blue male from the trio"),
+            Self::RedTailSnakeskin => {
+                crate::localization::pick("Змеиная кожа с красным хвостом", "Red Tail Snakeskin")
+            }
+            Self::YellowKingCobra => {
+                crate::localization::pick("Жёлтая королевская кобра", "Yellow King Cobra")
+            }
+            Self::MetalWhiteCobra => {
+                crate::localization::pick("Белая металлическая кобра", "Metal White Cobra")
+            }
+            Self::GalaxyWhiteCobra => {
+                crate::localization::pick("Белая кобра галактика", "Galaxy White Cobra")
+            }
+            Self::AlbinoYellowLace => {
+                crate::localization::pick("Жёлтое кружево альбинос", "Albino Yellow Lace")
+            }
+            Self::MetalGoldBlackLace => crate::localization::pick(
+                "Металлическое золотисто-чёрное кружево",
+                "Metal Gold Black Lace",
+            ),
+            Self::GoldBlackLace => {
+                crate::localization::pick("Золотисто-чёрное кружево", "Gold Black Lace")
+            }
+            Self::PlantedStrawberry => {
+                crate::localization::pick("Клубничка из травника", "Planted Tank Strawberry")
+            }
+            Self::PlantedMosaic => {
+                crate::localization::pick("Пёстрая мозаика из травника", "Planted Tank Mosaic")
+            }
+            Self::PlantedYellowMosaic => crate::localization::pick(
+                "Жёлтая мозаика из травника",
+                "Planted Tank Yellow Mosaic",
+            ),
+            Self::GoldBlackPhoenix => {
+                crate::localization::pick("Золотисто-чёрный феникс", "Gold and Black Phoenix")
+            }
+            Self::WorkshopPurpleDragon => crate::localization::pick(
+                "Фиолетовый дракон · Guppy Workshop",
+                "Purple Dragon · Guppy Workshop",
+            ),
+            Self::WorkshopAlbinoRedRose => crate::localization::pick(
+                "Красная роза альбинос · Guppy Workshop",
+                "Albino Red Rose · Guppy Workshop",
+            ),
+            Self::WorkshopMagnoliaTiger => {
+                crate::localization::pick("Жёлтая тигровая Магнолия", "Yellow Magnolia Tiger")
+            }
+            Self::WorkshopSilveradoBlue => {
+                crate::localization::pick("Синий Сильверадо", "Silverado Blue")
+            }
+            Self::WorkshopHalfBlackRedRose => crate::localization::pick(
+                "Получёрная красная роза · Guppy Workshop",
+                "Half Black Red Rose · Guppy Workshop",
+            ),
+            Self::WorkshopSilveradoRed => {
+                crate::localization::pick("Красный Сильверадо", "Silverado Red")
+            }
+            Self::WorkshopIvoryPurpleMosaic => {
+                crate::localization::pick("Пурпурная мозаика айвори", "Ivory Purple Mosaic")
+            }
+            Self::WorkshopBlueMetalSnakeskin => crate::localization::pick(
+                "Синяя металлическая змеиная кожа",
+                "Blue Metal Snakeskin",
+            ),
+            Self::WorkshopViennaRoundtail => {
+                crate::localization::pick("Венская круглохвостая", "Vienna Roundtail")
+            }
+            Self::WorkshopYellowSaddleback => {
+                crate::localization::pick("Жёлтая седловидная Saddleback", "Yellow Saddleback")
+            }
+            Self::WorkshopElTigre => {
+                crate::localization::pick("Эндлер El Tigre", "El Tigre Endler")
+            }
+            Self::WorkshopDragonImport => crate::localization::pick(
+                "Дракон из привозного трио",
+                "Dragon from the imported trio",
+            ),
+            Self::WorkshopDragonTrioBlue => {
+                crate::localization::pick("Синий самец из трио", "Blue male from the trio")
+            }
             Self::Zeke(line) => line.label(),
             Self::MoscowBlue => tr("Московская синяя"),
             Self::YellowPearl => tr("Перламутровая жёлтая"),
@@ -658,100 +731,243 @@ impl Strain {
             Self::BackgroundClear => tr("Прозрачный фон Сторожева"),
             Self::CobaltSail => tr("Кобальтовый парус"),
             Self::GoldenLace => crate::localization::pick("Золотистое кружево", "Golden Lace"),
-            Self::OrangeSnakeskin => crate::localization::pick("Оранжевая змеиная кожа", "Orange Snakeskin"),
-            Self::IridescentBlue => crate::localization::pick("Переливчато-синяя", "Iridescent Blue"),
+            Self::OrangeSnakeskin => {
+                crate::localization::pick("Оранжевая змеиная кожа", "Orange Snakeskin")
+            }
+            Self::IridescentBlue => {
+                crate::localization::pick("Переливчато-синяя", "Iridescent Blue")
+            }
             Self::MoscowAlbino => crate::localization::pick("Московский альбинос", "Moscow Albino"),
-            Self::BerlinHalfBlackRed => crate::localization::pick("Получёрные красные (берлинцы)", "Half Black Red (Berlin)"),
+            Self::BerlinHalfBlackRed => crate::localization::pick(
+                "Получёрные красные (берлинцы)",
+                "Half Black Red (Berlin)",
+            ),
             Self::Malachite => crate::localization::pick("Малахит", "Malachite"),
             Self::SkyRedAlbino => crate::localization::pick("Скай Ред Альбино", "Sky Red Albino"),
             Self::PlatinumAlbino => crate::localization::pick("Платина альбино", "Platinum Albino"),
             Self::RedLace => crate::localization::pick("Красное кружево", "Red Lace"),
             Self::RedMoscow => crate::localization::pick("Московская алая", "Red Moscow"),
-            Self::RedKoiAlbino => crate::localization::pick("Красные кои альбино", "Red Koi Albino"),
+            Self::RedKoiAlbino => {
+                crate::localization::pick("Красные кои альбино", "Red Koi Albino")
+            }
             Self::PurpleMosaic => crate::localization::pick("Фиолетовая мозаика", "Purple Mosaic"),
             Self::OrangeMosaic => crate::localization::pick("Оранжевая мозаика", "Orange Mosaic"),
             Self::AlbinoMosaic => crate::localization::pick("Альбиносная мозаика", "Albino Mosaic"),
             Self::WhiteMosaic => crate::localization::pick("Белая мозаика", "White Mosaic"),
-            Self::JapanBlueMosaic => crate::localization::pick("Японская голубая мозаика", "Japan Blue Mosaic"),
-            Self::PlatinumMosaic => crate::localization::pick("Платиновая мозаика", "Platinum Mosaic"),
+            Self::JapanBlueMosaic => {
+                crate::localization::pick("Японская голубая мозаика", "Japan Blue Mosaic")
+            }
+            Self::PlatinumMosaic => {
+                crate::localization::pick("Платиновая мозаика", "Platinum Mosaic")
+            }
             Self::RedMosaic => crate::localization::pick("Красная мозаика", "Red Mosaic"),
             Self::DumboMosaic => crate::localization::pick("Мозаика Дамбо", "Dumbo Mosaic"),
             Self::RibbonMosaic => crate::localization::pick("Ленточная мозаика", "Ribbon Mosaic"),
-            Self::SwallowMosaic => crate::localization::pick("Мозаика «ласточка»", "Swallow Mosaic"),
-            Self::BlueEarDumbo => crate::localization::pick("Дамбо с синими грудными плавниками", "Blue Ear Dumbo"),
+            Self::SwallowMosaic => {
+                crate::localization::pick("Мозаика «ласточка»", "Swallow Mosaic")
+            }
+            Self::BlueEarDumbo => {
+                crate::localization::pick("Дамбо с синими грудными плавниками", "Blue Ear Dumbo")
+            }
             Self::KoiMosaic => crate::localization::pick("Мозаичные кои", "Mosaic Koi"),
             Self::MetalBlack => crate::localization::pick("Чёрный металлик", "Metal Black"),
             Self::LimeGrass => crate::localization::pick("Лаймовая трава", "Lime Grass"),
-            Self::BlackGoldBhb => crate::localization::pick("Чёрно-золотая BHB", "Black and Gold BHB"),
+            Self::BlackGoldBhb => {
+                crate::localization::pick("Чёрно-золотая BHB", "Black and Gold BHB")
+            }
             Self::StarGalaxy => crate::localization::pick("Тёмная галактика", "Dark Galaxy"),
             Self::BlueDragon => crate::localization::pick("Голубой дракон", "Blue Dragon"),
-            Self::RedRibbon => crate::localization::pick("Краснохвостая ленточная", "Red-tailed Ribbon"),
+            Self::RedRibbon => {
+                crate::localization::pick("Краснохвостая ленточная", "Red-tailed Ribbon")
+            }
             Self::DragonHead => crate::localization::pick("Драконья голова", "Dragon Head"),
-            Self::SmokyTurquoise => crate::localization::pick("Дымчато-бирюзовая", "Smoky Turquoise"),
+            Self::SmokyTurquoise => {
+                crate::localization::pick("Дымчато-бирюзовая", "Smoky Turquoise")
+            }
             Self::NeonBlue => crate::localization::pick("Голубой неон", "Neon Blue"),
             Self::RainbowFan => crate::localization::pick("Радужная веерохвостая", "Rainbow Fan"),
             Self::DragonTuxedo => crate::localization::pick("Тукседо-дракон", "Dragon Tuxedo"),
             Self::NeonRed => crate::localization::pick("Красный неон", "Neon Red"),
-            Self::MetallicVioletNeon => crate::localization::pick("Металлический фиолетовый неон", "Metallic Violet Neon"),
+            Self::MetallicVioletNeon => {
+                crate::localization::pick("Металлический фиолетовый неон", "Metallic Violet Neon")
+            }
             Self::VioletNeon => crate::localization::pick("Фиолетовый неон", "Violet Neon"),
             Self::FlameCobra => crate::localization::pick("Пламенная кобра", "Flame Cobra"),
             Self::GreenMosaic => crate::localization::pick("Зелёная мозаика", "Green Mosaic"),
-            Self::GoldenDoubleSword => crate::localization::pick("Золотой двойной меч", "Golden Double Sword"),
+            Self::GoldenDoubleSword => {
+                crate::localization::pick("Золотой двойной меч", "Golden Double Sword")
+            }
             Self::BlackCobra => crate::localization::pick("Чёрная кобра", "Black Cobra"),
             Self::LeopardCobra => crate::localization::pick("Леопардовая кобра", "Leopard Cobra"),
             Self::RedEndler => crate::localization::pick("Красный Эндлер", "Red Endler"),
             Self::BlueTarzan => crate::localization::pick("Синий Тарзан", "Blue Tarzan"),
-            Self::GlassShortKoi => crate::localization::pick("Прозрачный короткотелый кои", "See-through Short Koi"),
+            Self::GlassShortKoi => {
+                crate::localization::pick("Прозрачный короткотелый кои", "See-through Short Koi")
+            }
             Self::BlueGalaxy => crate::localization::pick("Синяя галактика", "Blue Galaxy"),
-            Self::FullRedBlueEar => crate::localization::pick("Красная с синими грудными плавниками", "Full Red Blue Ear"),
-            Self::TigerKingCobra => crate::localization::pick("Тигровая жёлтая королевская кобра", "Tiger Yellow King Cobra"),
-            Self::BlueTailSnakeskin => crate::localization::pick("Змеиная кожа с синим хвостом", "Blue-tail Snakeskin"),
-            Self::AlbinoGoldRibbon => crate::localization::pick("Золотой альбинос с ленточными плавниками", "Albino Full Gold Ribbon"),
-            Self::YellowBackRedDumbo => crate::localization::pick("Дамбо с жёлтой спиной и красным хвостом", "Yellow-back Red-tail Dumbo"),
-            Self::FullGoldRibbon => crate::localization::pick("Золотая ленточная", "Full Gold Ribbon"),
-            Self::JapanBlueTail => crate::localization::pick("Японская голубая с синим хвостом", "Japan Blue Tail"),
-            Self::RedTailDumbo => crate::localization::pick("Краснохвостая дамбо", "Red-tail Dumbo"),
+            Self::FullRedBlueEar => crate::localization::pick(
+                "Красная с синими грудными плавниками",
+                "Full Red Blue Ear",
+            ),
+            Self::TigerKingCobra => crate::localization::pick(
+                "Тигровая жёлтая королевская кобра",
+                "Tiger Yellow King Cobra",
+            ),
+            Self::BlueTailSnakeskin => {
+                crate::localization::pick("Змеиная кожа с синим хвостом", "Blue-tail Snakeskin")
+            }
+            Self::AlbinoGoldRibbon => crate::localization::pick(
+                "Золотой альбинос с ленточными плавниками",
+                "Albino Full Gold Ribbon",
+            ),
+            Self::YellowBackRedDumbo => crate::localization::pick(
+                "Дамбо с жёлтой спиной и красным хвостом",
+                "Yellow-back Red-tail Dumbo",
+            ),
+            Self::FullGoldRibbon => {
+                crate::localization::pick("Золотая ленточная", "Full Gold Ribbon")
+            }
+            Self::JapanBlueTail => {
+                crate::localization::pick("Японская голубая с синим хвостом", "Japan Blue Tail")
+            }
+            Self::RedTailDumbo => {
+                crate::localization::pick("Краснохвостая дамбо", "Red-tail Dumbo")
+            }
             Self::HalfBlackBlue => crate::localization::pick("Получёрная синяя", "Half Black Blue"),
             Self::BlueLace => crate::localization::pick("Синее кружево", "Blue Lace"),
-            Self::SilveradoAlbino => crate::localization::pick("Альбинос сильверадо с красным хвостом", "Albino Silverado Red Tail"),
-            Self::ShortDumboKoi => crate::localization::pick("Короткотелый кои дамбо", "Short Dumbo Koi"),
+            Self::SilveradoAlbino => crate::localization::pick(
+                "Альбинос сильверадо с красным хвостом",
+                "Albino Silverado Red Tail",
+            ),
+            Self::ShortDumboKoi => {
+                crate::localization::pick("Короткотелый кои дамбо", "Short Dumbo Koi")
+            }
             Self::DumboKoi => crate::localization::pick("Кои дамбо", "Dumbo Koi"),
-            Self::GoldTuxedoRibbon => crate::localization::pick("Золотая тукседо с ленточными плавниками", "Gold Tuxedo Ribbon"),
-            Self::ShortKoiRibbon => crate::localization::pick("Короткотелый ленточный кои", "Short Koi Ribbon"),
-            Self::BlueKoiSnakeskin => crate::localization::pick("Синий кои со змеиным рисунком", "Blue Koi Snakeskin"),
-            Self::GreenHalfMoon => crate::localization::pick("Зелёный полумесяц", "Green Half Moon"),
-            Self::ShortBlueKoiSnakeskin => crate::localization::pick("Короткотелый синий кои со змеиным рисунком", "Short Blue Koi Snakeskin"),
-            Self::WhiteTigerSnakeskin => crate::localization::pick("Белая тигровая змеиная кожа", "White Tiger Snakeskin"),
-            Self::GlassRedBlond => crate::localization::pick("Светлая красная короткотелая прозрачная", "Blond Red Short See-through"),
-            Self::PandaDumboRibbon => crate::localization::pick("Ленточная панда дамбо", "Dumbo Panda Ribbon"),
-            Self::DragonSnakeskinRibbon => crate::localization::pick("Красный дракон со змеиным рисунком и лентами", "Red Dragon Snakeskin Ribbon"),
-            Self::MetalRedLaceRibbon => crate::localization::pick("Металлическое красное кружево с лентами", "Metal Red Lace Ribbon"),
-            Self::AlbinoRedLaceRibbon => crate::localization::pick("Альбинос с красным металлическим кружевом и лентами", "Albino Metal Red Lace Ribbon"),
-            Self::MoscowRibbon => crate::localization::pick("Московская ленточная", "Moscow Ribbon"),
-            Self::MetalYellowRibbon => crate::localization::pick("Жёлтая металлическая ленточная", "Metal Yellow Ribbon"),
-            Self::AlbinoYellowMetalLace => crate::localization::pick("Жёлтое металлическое кружево альбинос", "Albino Metal Yellow Lace"),
-            Self::AlbinoSwallowRedRibbon => crate::localization::pick("Красный альбинос с лентами и хвостом «ласточка»", "Albino Full Red Ribbon Swallow"),
-            Self::AlbinoYellowMetalRibbon => crate::localization::pick("Жёлтое металлическое кружево альбинос с лентами", "Albino Metal Yellow Lace Ribbon"),
-            Self::DarkBlueRibbon => crate::localization::pick("Тёмно-синяя ленточная", "Dark Blue Ribbon"),
-            Self::GlassShortKoiRibbon => crate::localization::pick("Прозрачный короткотелый кои с лентами", "See-through Short Koi Ribbon"),
-            Self::BlueGrassRibbon => crate::localization::pick("Голубая трава с ленточными плавниками", "Blue Grass Ribbon"),
-            Self::AlbinoRedKingCobra => crate::localization::pick("Краснохвостая королевская кобра альбинос", "Albino Red-tail King Cobra"),
-            Self::HalfBlackBlueRibbon => crate::localization::pick("Получёрная синяя ленточная", "Half Black Blue Ribbon"),
-            Self::TigerKingCobraRibbon => crate::localization::pick("Тигровая жёлтая королевская кобра с лентами и лучами", "Tiger Yellow King Cobra Ribbon Swallow"),
-            Self::ShortRedTailDumboRibbon => crate::localization::pick("Короткотелая краснохвостая дамбо с лентами", "Short Red-tail Dumbo Ribbon"),
-            Self::BlueDragonRibbon => crate::localization::pick("Синий дракон с лентами", "Blue Dragon Ribbon"),
+            Self::GoldTuxedoRibbon => crate::localization::pick(
+                "Золотая тукседо с ленточными плавниками",
+                "Gold Tuxedo Ribbon",
+            ),
+            Self::ShortKoiRibbon => {
+                crate::localization::pick("Короткотелый ленточный кои", "Short Koi Ribbon")
+            }
+            Self::BlueKoiSnakeskin => {
+                crate::localization::pick("Синий кои со змеиным рисунком", "Blue Koi Snakeskin")
+            }
+            Self::GreenHalfMoon => {
+                crate::localization::pick("Зелёный полумесяц", "Green Half Moon")
+            }
+            Self::ShortBlueKoiSnakeskin => crate::localization::pick(
+                "Короткотелый синий кои со змеиным рисунком",
+                "Short Blue Koi Snakeskin",
+            ),
+            Self::WhiteTigerSnakeskin => {
+                crate::localization::pick("Белая тигровая змеиная кожа", "White Tiger Snakeskin")
+            }
+            Self::GlassRedBlond => crate::localization::pick(
+                "Светлая красная короткотелая прозрачная",
+                "Blond Red Short See-through",
+            ),
+            Self::PandaDumboRibbon => {
+                crate::localization::pick("Ленточная панда дамбо", "Dumbo Panda Ribbon")
+            }
+            Self::DragonSnakeskinRibbon => crate::localization::pick(
+                "Красный дракон со змеиным рисунком и лентами",
+                "Red Dragon Snakeskin Ribbon",
+            ),
+            Self::MetalRedLaceRibbon => crate::localization::pick(
+                "Металлическое красное кружево с лентами",
+                "Metal Red Lace Ribbon",
+            ),
+            Self::AlbinoRedLaceRibbon => crate::localization::pick(
+                "Альбинос с красным металлическим кружевом и лентами",
+                "Albino Metal Red Lace Ribbon",
+            ),
+            Self::MoscowRibbon => {
+                crate::localization::pick("Московская ленточная", "Moscow Ribbon")
+            }
+            Self::MetalYellowRibbon => {
+                crate::localization::pick("Жёлтая металлическая ленточная", "Metal Yellow Ribbon")
+            }
+            Self::AlbinoYellowMetalLace => crate::localization::pick(
+                "Жёлтое металлическое кружево альбинос",
+                "Albino Metal Yellow Lace",
+            ),
+            Self::AlbinoSwallowRedRibbon => crate::localization::pick(
+                "Красный альбинос с лентами и хвостом «ласточка»",
+                "Albino Full Red Ribbon Swallow",
+            ),
+            Self::AlbinoYellowMetalRibbon => crate::localization::pick(
+                "Жёлтое металлическое кружево альбинос с лентами",
+                "Albino Metal Yellow Lace Ribbon",
+            ),
+            Self::DarkBlueRibbon => {
+                crate::localization::pick("Тёмно-синяя ленточная", "Dark Blue Ribbon")
+            }
+            Self::GlassShortKoiRibbon => crate::localization::pick(
+                "Прозрачный короткотелый кои с лентами",
+                "See-through Short Koi Ribbon",
+            ),
+            Self::BlueGrassRibbon => crate::localization::pick(
+                "Голубая трава с ленточными плавниками",
+                "Blue Grass Ribbon",
+            ),
+            Self::AlbinoRedKingCobra => crate::localization::pick(
+                "Краснохвостая королевская кобра альбинос",
+                "Albino Red-tail King Cobra",
+            ),
+            Self::HalfBlackBlueRibbon => {
+                crate::localization::pick("Получёрная синяя ленточная", "Half Black Blue Ribbon")
+            }
+            Self::TigerKingCobraRibbon => crate::localization::pick(
+                "Тигровая жёлтая королевская кобра с лентами и лучами",
+                "Tiger Yellow King Cobra Ribbon Swallow",
+            ),
+            Self::ShortRedTailDumboRibbon => crate::localization::pick(
+                "Короткотелая краснохвостая дамбо с лентами",
+                "Short Red-tail Dumbo Ribbon",
+            ),
+            Self::BlueDragonRibbon => {
+                crate::localization::pick("Синий дракон с лентами", "Blue Dragon Ribbon")
+            }
             Self::PhoenixRibbon => crate::localization::pick("Ленточный феникс", "Phoenix Ribbon"),
-            Self::AlbinoYellowKingRibbon => crate::localization::pick("Жёлтая королевская кобра альбинос с лентами", "Albino Yellow King Cobra Ribbon"),
-            Self::MetalBlueRibbon => crate::localization::pick("Синяя металлическая ленточная", "Metal Blue Ribbon"),
-            Self::GlassShortKingRibbon => crate::localization::pick("Прозрачная короткотелая жёлтая королевская кобра с лентами", "See-through Short Yellow King Cobra Ribbon"),
-            Self::PastelRibbon => crate::localization::pick("Пастельная ленточная", "Pastel Ribbon"),
-            Self::GlassShortHalfBlackRibbon => crate::localization::pick("Прозрачная короткотелая получёрная с лентами", "See-through Short Half Black Ribbon"),
-            Self::GlassAlbinoYellowLace => crate::localization::pick("Прозрачное жёлтое кружево альбинос с лентами", "See-through Albino Yellow Lace Ribbon"),
-            Self::AlbinoShortBlueKoi => crate::localization::pick("Короткотелый синий кои альбинос", "Albino Short Blue Koi"),
-            Self::WildShortKoiRibbon => crate::localization::pick("Короткотелый дикий кои с лентами", "Wild Short Koi Ribbon"),
-            Self::ShortHalfBlackBlueRibbon => crate::localization::pick("Короткотелая получёрная синяя с лентами", "Short Half Black Blue Ribbon"),
+            Self::AlbinoYellowKingRibbon => crate::localization::pick(
+                "Жёлтая королевская кобра альбинос с лентами",
+                "Albino Yellow King Cobra Ribbon",
+            ),
+            Self::MetalBlueRibbon => {
+                crate::localization::pick("Синяя металлическая ленточная", "Metal Blue Ribbon")
+            }
+            Self::GlassShortKingRibbon => crate::localization::pick(
+                "Прозрачная короткотелая жёлтая королевская кобра с лентами",
+                "See-through Short Yellow King Cobra Ribbon",
+            ),
+            Self::PastelRibbon => {
+                crate::localization::pick("Пастельная ленточная", "Pastel Ribbon")
+            }
+            Self::GlassShortHalfBlackRibbon => crate::localization::pick(
+                "Прозрачная короткотелая получёрная с лентами",
+                "See-through Short Half Black Ribbon",
+            ),
+            Self::GlassAlbinoYellowLace => crate::localization::pick(
+                "Прозрачное жёлтое кружево альбинос с лентами",
+                "See-through Albino Yellow Lace Ribbon",
+            ),
+            Self::AlbinoShortBlueKoi => crate::localization::pick(
+                "Короткотелый синий кои альбинос",
+                "Albino Short Blue Koi",
+            ),
+            Self::WildShortKoiRibbon => crate::localization::pick(
+                "Короткотелый дикий кои с лентами",
+                "Wild Short Koi Ribbon",
+            ),
+            Self::ShortHalfBlackBlueRibbon => crate::localization::pick(
+                "Короткотелая получёрная синяя с лентами",
+                "Short Half Black Blue Ribbon",
+            ),
             Self::ViennaEmerald => crate::localization::pick("Венский изумруд", "Vienna Emerald"),
-            Self::GoldTopSword => crate::localization::pick("Золотистый верхний меч", "Golden Top Sword"),
+            Self::GoldTopSword => {
+                crate::localization::pick("Золотистый верхний меч", "Golden Top Sword")
+            }
             Self::RedKoiBlond => crate::localization::pick("Красные кои (blond)", "Red Koi Blonde"),
             Self::ShortfinTangerine => tr("Мандариновая короткохвостая"),
             Self::ScarletFan => tr("Алый веер"),
@@ -907,11 +1123,22 @@ impl Genome {
     }
 
     pub(crate) fn exchange_version(self) -> u8 {
-        self.selection.exchange_version()
+        if [self.morphology.anal_scale, self.morphology.pectoral_scale, self.morphology.pelvic_scale]
+            .into_iter().any(|pair| pair != Pair::same(100)) { 6 }
+        else { self.selection.exchange_version() }
+    }
+
+    pub(crate) fn roe_exchange_version(self) -> u8 {
+        if [self.morphology.anal_scale, self.morphology.pectoral_scale, self.morphology.pelvic_scale]
+            .into_iter().any(|pair| pair != Pair::same(100)) { 5 }
+        else { self.selection.exchange_version() }
     }
 
     pub fn founder(strain: Strain, sex: Sex) -> Self {
-        let grass = matches!(strain, Strain::BlueGrass | Strain::RedGrass | Strain::SmoothBlue);
+        let grass = matches!(
+            strain,
+            Strain::BlueGrass | Strain::RedGrass | Strain::SmoothBlue
+        );
         let x = SexMarks {
             var: strain == Strain::Variegated,
             malinka: strain == Strain::Malinka,
@@ -927,33 +1154,42 @@ impl Genome {
             rose_half_black: x.rose_half_black && sex == Sex::Dam,
         };
         // The named blond stocks use the game’s recessive blond background.
-        let b = u8::from(matches!(strain, Strain::Blond | Strain::RedBlond | Strain::RedKoiBlond | Strain::GlassRedBlond | Strain::Zeke(ZekeLine::BlondPanda)));
-        let a = u8::from(matches!(
+        let b = u8::from(matches!(
             strain,
-            Strain::Albino
-                | Strain::WorkshopAlbinoRedRose
-                | Strain::FullRedAlbino
-                | Strain::MoscowAlbino
-                | Strain::AlbinoMosaic
-                | Strain::AlbinoGoldRibbon
-                | Strain::SilveradoAlbino
-                | Strain::AlbinoRedLaceRibbon
-                | Strain::AlbinoYellowMetalLace
-                | Strain::AlbinoSwallowRedRibbon
-                | Strain::AlbinoYellowMetalRibbon
-                | Strain::AlbinoRedKingCobra
-                | Strain::AlbinoYellowKingRibbon
-                | Strain::GlassAlbinoYellowLace
-                | Strain::AlbinoShortBlueKoi
-                | Strain::SkyRedAlbino
-                | Strain::PlatinumAlbino
-                | Strain::RedKoiAlbino
-                | Strain::SkyBlueAlbino
-                | Strain::YellowPlatinumAlbino
-                | Strain::PinkAlbino
-                | Strain::AlbinoYellowLace
-                | Strain::YellowCobraAlbino
-        ) || matches!(strain, Strain::Zeke(line) if line.is_albino()));
+            Strain::Blond
+                | Strain::RedBlond
+                | Strain::RedKoiBlond
+                | Strain::GlassRedBlond
+                | Strain::Zeke(ZekeLine::BlondPanda)
+        ));
+        let a = u8::from(
+            matches!(
+                strain,
+                Strain::Albino
+                    | Strain::WorkshopAlbinoRedRose
+                    | Strain::FullRedAlbino
+                    | Strain::MoscowAlbino
+                    | Strain::AlbinoMosaic
+                    | Strain::AlbinoGoldRibbon
+                    | Strain::SilveradoAlbino
+                    | Strain::AlbinoRedLaceRibbon
+                    | Strain::AlbinoYellowMetalLace
+                    | Strain::AlbinoSwallowRedRibbon
+                    | Strain::AlbinoYellowMetalRibbon
+                    | Strain::AlbinoRedKingCobra
+                    | Strain::AlbinoYellowKingRibbon
+                    | Strain::GlassAlbinoYellowLace
+                    | Strain::AlbinoShortBlueKoi
+                    | Strain::SkyRedAlbino
+                    | Strain::PlatinumAlbino
+                    | Strain::RedKoiAlbino
+                    | Strain::SkyBlueAlbino
+                    | Strain::YellowPlatinumAlbino
+                    | Strain::PinkAlbino
+                    | Strain::AlbinoYellowLace
+                    | Strain::YellowCobraAlbino
+            ) || matches!(strain, Strain::Zeke(line) if line.is_albino()),
+        );
         let l = u8::from(strain == Strain::RedLutino);
         Self {
             sex,
@@ -966,7 +1202,9 @@ impl Genome {
                 _ => normal_pigment(),
             },
             ancestry: match strain {
-                Strain::Endler | Strain::RedEndler | Strain::WorkshopElTigre => GuppyAncestry::Wingei,
+                Strain::Endler | Strain::RedEndler | Strain::WorkshopElTigre => {
+                    GuppyAncestry::Wingei
+                }
                 Strain::WorkshopYellowSaddleback => GuppyAncestry::Hybrid,
                 _ => GuppyAncestry::Reticulata,
             },
@@ -1050,7 +1288,9 @@ impl Genome {
             && [sire.chromosomes.0.var, sire.chromosomes.1.var].contains(&self.chromosomes.1.var)
             && self.y_maculatus == (sex == Sex::Sire && sire.y_maculatus)
             && self.y_silverado_red == (sex == Sex::Sire && sire.y_silverado_red)
-            && self.selection.inherited(dam.selection, sire.selection, recorded)
+            && self
+                .selection
+                .inherited(dam.selection, sire.selection, recorded)
             && self.morphology.inherited(dam.morphology, sire.morphology)
     }
 
@@ -1095,9 +1335,13 @@ impl Genome {
             measures,
         );
         if rose_dose != 0 && appearance.ornaments & HALF_BLACK != 0 {
-            appearance.half_black_strength = self.selection.rose_half_black_strength(sex, rose_dose);
+            appearance.half_black_strength =
+                self.selection.rose_half_black_strength(sex, rose_dose);
         }
         appearance.silverado_red = sex == Sex::Sire && self.y_silverado_red;
+        appearance.anal_scale_pct = self.morphology.mean_scale(self.morphology.anal_scale);
+        appearance.pectoral_scale_pct = self.morphology.mean_scale(self.morphology.pectoral_scale);
+        appearance.pelvic_scale_pct = self.morphology.mean_scale(self.morphology.pelvic_scale);
         appearance
     }
 
@@ -1127,7 +1371,9 @@ impl Genome {
     }
 
     pub(crate) fn apply_background_from_founder(&mut self, reference: Self) {
-        if reference.has_estimated_background() && self.background == reference.background.without_estimates() {
+        if reference.has_estimated_background()
+            && self.background == reference.background.without_estimates()
+        {
             self.background = reference.background;
         }
     }
@@ -1232,7 +1478,9 @@ impl Genome {
             && self.background.valid()
             && (self.sex == Sex::Sire || !(self.y_maculatus || self.y_silverado_red))
             && (self.sex == Sex::Dam
-                || !(self.chromosomes.1.malinka || self.chromosomes.1.grass || self.chromosomes.1.rose_half_black))
+                || !(self.chromosomes.1.malinka
+                    || self.chromosomes.1.grass
+                    || self.chromosomes.1.rose_half_black))
             && self.selection.valid()
             && self.morphology.valid()
     }

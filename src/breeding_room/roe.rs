@@ -151,7 +151,7 @@ impl RoeExchange {
             .iter()
             .map(|genome| {
                 genome
-                    .exchange_version()
+                    .roe_exchange_version()
                     .max(if genome.has_estimated_background() {
                         ESTIMATED_BACKGROUND_VERSION
                     } else {

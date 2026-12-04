@@ -156,9 +156,11 @@ fn native_fsh_exports_only_fish_from_the_players_broods() {
         .import_roe(sender.export_roe(brood, false).unwrap())
         .unwrap();
 
+    let editor_export = room.export_fsh(designed).unwrap();
+    assert_eq!(editor_export.genome(), genome);
+
     for (id, description) in [
         (standard, "standard fish"),
-        (designed, "editor fish"),
         (received_fish, "imported .fsh"),
         (received_roe.start, "imported .roe"),
     ] {

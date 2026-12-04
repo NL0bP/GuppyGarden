@@ -10,36 +10,72 @@ use guppy_garden::{
 
 #[test]
 fn the_audit_marks_the_central_caudal_ray_in_side_and_overhead_inspection() {
-    use crate::fish_art::{InspectionAngle, inspect_line, line_skin::{ATLAS_HEIGHT, ATLAS_WIDTH}, tail_root};
+    use crate::fish_art::{
+        InspectionAngle, inspect_line,
+        line_skin::{ATLAS_HEIGHT, ATLAS_WIDTH},
+        tail_root,
+    };
     for sex in [Sex::Dam, Sex::Sire] {
         let look = Genome::founder(Strain::HalfBlackWhite, sex).appearance(sex);
         for elevation in [0., std::f32::consts::FRAC_PI_2] {
             let out = Context::default().run(Default::default(), |ctx| {
                 let painter = ctx.layer_painter(egui::LayerId::background());
-                inspect_line(&painter, sex, look, egui::pos2(210.,110.), 90., BroodAge::ADULT,
-                    InspectionAngle { yaw: 0., elevation }, 0.);
+                inspect_line(
+                    &painter,
+                    sex,
+                    look,
+                    egui::pos2(210., 110.),
+                    90.,
+                    BroodAge::ADULT,
+                    InspectionAngle { yaw: 0., elevation },
+                    0.,
+                );
             });
-            let uv = egui::pos2((1. + tail_root(sex) - 0.033) / ATLAS_WIDTH,
-                if sex == Sex::Sire { 0.501 } else { 0.539 } / ATLAS_HEIGHT);
-            let actual = super::meshes(&out).next().unwrap().vertices.iter()
-                .find(|v| v.uv.distance(uv) < 0.00001).unwrap().pos;
+            let uv = egui::pos2(
+                (1. + tail_root(sex) - 0.033) / ATLAS_WIDTH,
+                if sex == Sex::Sire { 0.501 } else { 0.539 } / ATLAS_HEIGHT,
+            );
+            let actual = super::meshes(&out)
+                .next()
+                .unwrap()
+                .vertices
+                .iter()
+                .find(|v| v.uv.distance(uv) < 0.00001)
+                .unwrap()
+                .pos;
             let [x, y] = body_landmarks(&out, sex, look, BroodAge::ADULT)[1];
-            assert!(actual.distance(egui::pos2(x,y)) < 0.10, "{sex:?} at {elevation}: {:?}", actual - egui::pos2(x,y));
+            assert!(
+                actual.distance(egui::pos2(x, y)) < 0.10,
+                "{sex:?} at {elevation}: {:?}",
+                actual - egui::pos2(x, y)
+            );
         }
     }
 }
 
 // Use the transverse body stations shared by the inspection and swimming meshes.
 // The caudal tip varies by stock and is not part of standard body length.
-pub(in crate::fish_art) fn body_landmarks(out: &egui::FullOutput, sex: Sex, look: guppy_garden::lineage::Appearance, age: BroodAge) -> [[f32; 2]; 2] {
-    use crate::fish_art::{line_skin::{ATLAS_HEIGHT, ATLAS_WIDTH}, line_motion::projected_caudal_ray, motion};
+pub(in crate::fish_art) fn body_landmarks(
+    out: &egui::FullOutput,
+    sex: Sex,
+    look: guppy_garden::lineage::Appearance,
+    age: BroodAge,
+) -> [[f32; 2]; 2] {
+    use crate::fish_art::{
+        line_motion::projected_caudal_ray,
+        line_skin::{ATLAS_HEIGHT, ATLAS_WIDTH},
+        motion,
+    };
     let mesh = super::meshes(out).next().unwrap();
     let station = |u| {
         let (top, bottom) = motion::body_section(age.source_sex(sex), u);
         let [back, belly] = [top, bottom].map(|v| {
             let uv = egui::pos2(u / ATLAS_WIDTH, v / ATLAS_HEIGHT);
-            mesh.vertices.iter().find(|p| p.uv.distance(uv) < 0.00005)
-                .expect("projected body station").pos
+            mesh.vertices
+                .iter()
+                .find(|p| p.uv.distance(uv) < 0.00005)
+                .expect("projected body station")
+                .pos
         });
         back.lerp(belly, 0.5)
     };
@@ -51,20 +87,31 @@ pub(in crate::fish_art) fn body_landmarks(out: &egui::FullOutput, sex: Sex, look
 fn translucent_pectoral_web_keeps_the_opaque_flank_visible_in_audit_images() {
     use egui::{Color32, Mesh, Pos2, TextureOptions};
     let out = Context::default().run(Default::default(), |ctx| {
-        let skin = ColorImage::new([2, 1], vec![
-            Color32::from_rgb(180, 90, 50),
-            Color32::from_rgba_unmultiplied(30, 80, 160, 96),
-        ]);
+        let skin = ColorImage::new(
+            [2, 1],
+            vec![
+                Color32::from_rgb(180, 90, 50),
+                Color32::from_rgba_unmultiplied(30, 80, 160, 96),
+            ],
+        );
         let texture = ctx.load_texture("audit layers", skin, TextureOptions::NEAREST);
         let mut mesh = Mesh::with_texture(texture.id());
         let area = Rect::from_min_size(Pos2::ZERO, vec2(5., 5.));
         for u in [0.25, 0.75] {
-            mesh.add_rect_with_uv(area, Rect::from_center_size(egui::pos2(u, 0.5), egui::Vec2::ZERO), Color32::WHITE);
+            mesh.add_rect_with_uv(
+                area,
+                Rect::from_center_size(egui::pos2(u, 0.5), egui::Vec2::ZERO),
+                Color32::WHITE,
+            );
         }
         ctx.layer_painter(egui::LayerId::background()).add(mesh);
     });
     let pixel = super::rasterized(&out, [5, 5])[(3, 2)];
-    assert_eq!(pixel.a(), 255, "a transparent membrane over an opaque flank");
+    assert_eq!(
+        pixel.a(),
+        255,
+        "a transparent membrane over an opaque flank"
+    );
     assert!(pixel.r() > pixel.b() && pixel.b() > 60, "{pixel:?}");
 }
 
@@ -79,9 +126,14 @@ fn marlboro_and_red_grass_males_carry_red_above_the_lateral_midline() {
         let (top, bottom) = crate::fish_art::motion::body_section(sex, u);
         let back = super::sample_atlas(&atlas, false, u, top + 0.24 * (bottom - top));
         let belly = super::sample_atlas(&atlas, false, u, top + 0.76 * (bottom - top));
-        assert!(back.r().saturating_sub(back.g()) > 44, "{strain:?} back {back:?}");
-        assert!(belly.r().saturating_sub(belly.g()) + 15 < back.r().saturating_sub(back.g()),
-                "{strain:?} belly {belly:?} back {back:?}");
+        assert!(
+            back.r().saturating_sub(back.g()) > 44,
+            "{strain:?} back {back:?}"
+        );
+        assert!(
+            belly.r().saturating_sub(belly.g()) + 15 < back.r().saturating_sub(back.g()),
+            "{strain:?} belly {belly:?} back {back:?}"
+        );
     }
 }
 
@@ -110,14 +162,22 @@ fn recessive_copies_in_other_background_loci_fade_red_even_with_ee() {
         caudal_red(&full),
         caudal_red(&reduced),
     );
-    assert!(full.pixels.iter().zip(&reduced.pixels).all(|(a, b)| a.a() == b.a()));
+    assert!(
+        full.pixels
+            .iter()
+            .zip(&reduced.pixels)
+            .all(|(a, b)| a.a() == b.a())
+    );
     let eye = |atlas| super::sample_atlas(atlas, false, 0.926, 0.477);
     assert!(eye(&full).a() > 100);
     assert_eq!(eye(&full), eye(&reduced));
     if let Some(dir) = std::env::var_os("GUPPY_COAT_AUDIT_DIR") {
         let dir = std::path::PathBuf::from(dir);
         std::fs::create_dir_all(&dir).unwrap();
-        for (filename, view) in [("grey-background.png", full_view), ("light-background.png", reduced_view)] {
+        for (filename, view) in [
+            ("grey-background.png", full_view),
+            ("light-background.png", reduced_view),
+        ] {
             save(&dir.join(filename), &super::rasterized(&view, [280, 210]));
         }
     }
@@ -130,14 +190,27 @@ fn the_red_locus_heterozygote_renders_between_its_homozygotes() {
         let mut background = saturated;
         background[2] = pair.map(Some);
         let look = marlboro_with_background(background);
-        caudal_red(&super::skin(&super::portrait(&Context::default(), Sex::Sire, look, 0.)))
+        caudal_red(&super::skin(&super::portrait(
+            &Context::default(),
+            Sex::Sire,
+            look,
+            0.,
+        )))
     });
-    assert!(strengths[0] > strengths[1] && strengths[1] > strengths[2], "{strengths:?}");
+    assert!(
+        strengths[0] > strengths[1] && strengths[1] > strengths[2],
+        "{strengths:?}"
+    );
 }
 
 #[test]
 fn incomplete_background_keeps_the_calibrated_coat() {
-    let incomplete = [[Some(true); 2], [Some(true), None], [Some(false); 2], [Some(true); 2]];
+    let incomplete = [
+        [Some(true); 2],
+        [Some(true), None],
+        [Some(false); 2],
+        [Some(true); 2],
+    ];
     let original = marlboro_with_background([[None; 2]; 4]);
     let unconfirmed = marlboro_with_background(incomplete);
     let atlas = |look| super::skin(&super::portrait(&Context::default(), Sex::Sire, look, 0.));
@@ -175,7 +248,12 @@ fn background_modifiers_follow_the_pigmented_layer_as_fry_grow() {
 #[test]
 fn calibrated_founder_palettes_keep_their_appearance_with_the_reference_background() {
     for sex in [Sex::Dam, Sex::Sire] {
-        for strain in [Strain::MoscowBlack, Strain::HalfBlackWhite, Strain::PearlLemon, Strain::PearlGold] {
+        for strain in [
+            Strain::MoscowBlack,
+            Strain::HalfBlackWhite,
+            Strain::PearlLemon,
+            Strain::PearlGold,
+        ] {
             let founder = Genome::founder(strain, sex);
             let mut original = founder.genotype();
             original.background = [[None; 2]; 4];
@@ -202,13 +280,22 @@ fn background_modifiers_reach_the_photographed_scarlet_fin_panels() {
         for ray in [0.2, 0.5, 0.8] {
             for reach in [0.2, 0.5, 0.8] {
                 let uv = |look| {
-                    crate::fish_art::line_skin::show_sail_uv(look, BroodAge::ADULT, dorsal, ray, reach)
-                        .expect("the photographed panel is used for both backgrounds")
+                    crate::fish_art::line_skin::show_sail_uv(
+                        look,
+                        BroodAge::ADULT,
+                        dorsal,
+                        ray,
+                        reach,
+                    )
+                    .expect("the photographed panel is used for both backgrounds")
                 };
                 let pos = uv(full);
                 assert_eq!(pos, uv(softened));
                 let pixel = |atlas: &ColorImage| {
-                    atlas[((pos.x * atlas.width() as f32) as usize, (pos.y * atlas.height() as f32) as usize)]
+                    atlas[(
+                        (pos.x * atlas.width() as f32) as usize,
+                        (pos.y * atlas.height() as f32) as usize,
+                    )]
                 };
                 let (strong, gentle) = (pixel(&full_atlas), pixel(&softened_atlas));
                 assert_eq!(strong.a(), gentle.a());
@@ -216,11 +303,16 @@ fn background_modifiers_reach_the_photographed_scarlet_fin_panels() {
                 peaks[1] = peaks[1].max(red_chroma(gentle));
             }
         }
-        assert!(peaks[0] > peaks[1] + 10, "red fin chroma, dorsal={dorsal}: {peaks:?}");
+        assert!(
+            peaks[0] > peaks[1] + 10,
+            "red fin chroma, dorsal={dorsal}: {peaks:?}"
+        );
     }
 }
 
-fn marlboro_with_background(background: [[Option<bool>; 2]; 4]) -> guppy_garden::lineage::Appearance {
+fn marlboro_with_background(
+    background: [[Option<bool>; 2]; 4],
+) -> guppy_garden::lineage::Appearance {
     let mut fish = Genome::founder(Strain::Marlboro, Sex::Sire).genotype();
     fish.background = background;
     fish.build().unwrap().appearance(Sex::Sire)
@@ -235,7 +327,12 @@ fn marlboro_back_red(atlas: &ColorImage) -> u8 {
     let root = crate::fish_art::tail_root(Sex::Sire);
     let u = root + 0.46 * (1. - root);
     let (top, bottom) = crate::fish_art::motion::body_section(Sex::Sire, u);
-    red_chroma(super::sample_atlas(atlas, false, u, top + 0.24 * (bottom - top)))
+    red_chroma(super::sample_atlas(
+        atlas,
+        false,
+        u,
+        top + 0.24 * (bottom - top),
+    ))
 }
 
 fn caudal_red(atlas: &ColorImage) -> u8 {
@@ -263,18 +360,27 @@ fn wild_double_sword_male_shows_a_yellow_upper_ray_blue_lower_blade_and_clear_we
     for (y, row) in image.pixels.chunks_exact(image.width()).enumerate() {
         for (x, pixel) in row.iter().enumerate() {
             let [r, g, b, a] = pixel.to_srgba_unmultiplied();
-            if a < 100 { continue; }
+            if a < 100 {
+                continue;
+            }
             let along = (x as f32 - joint_x) / unit;
             let relative_y = (y as f32 - joint_y) / unit;
             if (0.09..0.71).contains(&along) && r > 154 && r > g.saturating_add(55) {
                 orange += 1;
             } else if along < -0.07 {
-                if relative_y < -0.05 && r.min(g) > b.saturating_add(32) { yellow += 1; }
-                if relative_y > 0.06 && b > r.saturating_add(24) { blue += 1; }
+                if relative_y < -0.05 && r.min(g) > b.saturating_add(32) {
+                    yellow += 1;
+                }
+                if relative_y > 0.06 && b > r.saturating_add(24) {
+                    blue += 1;
+                }
             }
         }
     }
-    assert!(yellow >= 6 && blue >= 20 && orange < 6, "yellow={yellow}, blue={blue}, orange={orange}");
+    assert!(
+        yellow >= 6 && blue >= 20 && orange < 6,
+        "yellow={yellow}, blue={blue}, orange={orange}"
+    );
 
     let atlas = super::skin(&out);
     let root = crate::fish_art::tail_root(sex);
@@ -284,7 +390,10 @@ fn wild_double_sword_male_shows_a_yellow_upper_ray_blue_lower_blade_and_clear_we
     let (top, bottom) = crate::fish_art::motion::body_section(sex, u);
     let spot = super::sample_atlas(&atlas, false, u, top + 0.28 * (bottom - top));
     let flank = super::sample_atlas(&atlas, false, u, top + 0.64 * (bottom - top));
-    assert!(spot.a() > 200 && spot.r().saturating_add(35) < flank.r(), "{spot:?} vs {flank:?}");
+    assert!(
+        spot.a() > 200 && spot.r().saturating_add(35) < flank.r(),
+        "{spot:?} vs {flank:?}"
+    );
 }
 
 #[test]
@@ -296,18 +405,28 @@ fn yellow_pearl_show_dorsal_is_visible_over_the_yellow_caudal() {
     let colours = |look| {
         let out = Context::default().run(Default::default(), |ctx| {
             let painter = ctx.layer_painter(egui::LayerId::background());
-            inspect_line(&painter, sex, look, pos2(210., 110.), 95.,
-                BroodAge::ADULT, InspectionAngle::default(), 0.);
+            inspect_line(
+                &painter,
+                sex,
+                look,
+                pos2(210., 110.),
+                95.,
+                BroodAge::ADULT,
+                InspectionAngle::default(),
+                0.,
+            );
         });
         let image = super::rasterized(&out, [420, 220]);
-        let [mouth, joint] = body_landmarks(&out, sex, look, BroodAge::ADULT)
-            .map(|[x, y]| pos2(x, y));
+        let [mouth, joint] =
+            body_landmarks(&out, sex, look, BroodAge::ADULT).map(|[x, y]| pos2(x, y));
         let axis = mouth - joint;
         let unit = axis.length_sq();
         let (mut dorsal, mut tail, mut flank) = (0, 0, 0);
         for (index, colour) in image.pixels.iter().enumerate() {
             let [r, g, b, alpha] = colour.to_srgba_unmultiplied();
-            if alpha < 110 { continue; }
+            if alpha < 110 {
+                continue;
+            }
             let pixel = Pos2::new((index % 420) as f32 + 0.5, (index / 420) as f32 + 0.5);
             let relative = pixel - joint;
             let along = relative.dot(axis) / unit;
@@ -316,8 +435,10 @@ fn yellow_pearl_show_dorsal_is_visible_over_the_yellow_caudal() {
             if light && (-0.30..-0.13).contains(&along) && (-0.34..-0.035).contains(&across) {
                 dorsal += 1;
             }
-            if r.min(g) > 138 && r.min(g).saturating_sub(b) > 55
-                && (-0.60..-0.18).contains(&along) && (0.02..0.31).contains(&across)
+            if r.min(g) > 138
+                && r.min(g).saturating_sub(b) > 55
+                && (-0.60..-0.18).contains(&along)
+                && (0.02..0.31).contains(&across)
             {
                 tail += 1;
             }
@@ -330,9 +451,16 @@ fn yellow_pearl_show_dorsal_is_visible_over_the_yellow_caudal() {
 
     let documented = Genome::founder(Strain::YellowPearl, sex).appearance(sex);
     let shown = Origin::Stock(Strain::YellowPearl).appearance(sex);
-    assert_eq!(colours(documented).0, 0, "short archival dorsal over the caudal");
+    assert_eq!(
+        colours(documented).0,
+        0,
+        "short archival dorsal over the caudal"
+    );
     let (dorsal, tail, flank) = colours(shown);
-    assert!(dorsal > 50 && tail > 120 && flank > 60, "dorsal={dorsal}, tail={tail}, flank={flank}");
+    assert!(
+        dorsal > 50 && tail > 120 && flank > 60,
+        "dorsal={dorsal}, tail={tail}, flank={flank}"
+    );
 }
 
 #[test]
@@ -353,7 +481,12 @@ fn visual_audit_exports_every_catalogue_portrait() {
     let mut manifest = Vec::new();
     for (index, &strain) in Strain::ALL.iter().enumerate() {
         let key = format!("{strain:?}");
-        if stocks.as_ref().is_some_and(|list| !list.split(',').any(|s| s == key)) { continue; }
+        if stocks
+            .as_ref()
+            .is_some_and(|list| !list.split(',').any(|s| s == key))
+        {
+            continue;
+        }
         for sex in [Sex::Sire, Sex::Dam] {
             let look = audited_appearance(strain, sex, show_reference);
             let size = (view.x * 0.31)
@@ -366,7 +499,11 @@ fn visual_audit_exports_every_catalogue_portrait() {
                     .with_clip_rect(rect);
                 if overhead || show_reference {
                     use crate::fish_art::{InspectionAngle, inspect_line};
-                    let elevation = if overhead { std::f32::consts::FRAC_PI_2 } else { 0. };
+                    let elevation = if overhead {
+                        std::f32::consts::FRAC_PI_2
+                    } else {
+                        0.
+                    };
                     let angle = InspectionAngle { yaw: 0., elevation };
                     inspect_line(&painter, sex, look, rect.center(), size, age, angle, 0.);
                 } else {
@@ -397,11 +534,13 @@ fn visual_audit_exports_every_catalogue_portrait() {
 #[test]
 fn catalogue_inspection_and_swimming_use_the_expressed_fish_at_each_age() {
     use crate::fish_art::{
-        InspectionAngle, LineView, brood_motion::brood_pose, brood_routes,
-        draw_line_at_age, inspect_line,
+        InspectionAngle, LineView, brood_motion::brood_pose, brood_routes, draw_line_at_age,
+        inspect_line,
     };
     use rand::{SeedableRng, rngs::StdRng};
-    let Ok(dir) = std::env::var("GUPPY_MOTION_AUDIT_DIR") else { return };
+    let Ok(dir) = std::env::var("GUPPY_MOTION_AUDIT_DIR") else {
+        return;
+    };
     let dir = std::path::PathBuf::from(dir);
     std::fs::create_dir_all(&dir).unwrap();
     let rect = Rect::from_min_size(egui::Pos2::ZERO, vec2(240., 144.));
@@ -409,7 +548,10 @@ fn catalogue_inspection_and_swimming_use_the_expressed_fish_at_each_age() {
     let stocks = std::env::var("GUPPY_VISUAL_AUDIT_STRAINS").ok();
     for (index, &strain) in Strain::ALL.iter().enumerate() {
         let key = format!("{strain:?}");
-        if stocks.as_ref().is_some_and(|list| !list.split(',').any(|s| s == key)) {
+        if stocks
+            .as_ref()
+            .is_some_and(|list| !list.split(',').any(|s| s == key))
+        {
             continue;
         }
         for sex in [Sex::Sire, Sex::Dam] {
@@ -418,33 +560,60 @@ fn catalogue_inspection_and_swimming_use_the_expressed_fish_at_each_age() {
             let mut route = brood_routes(1, 0., &mut rng).pop().unwrap();
             let mut strip = ColorImage::filled([960, 144], egui::Color32::TRANSPARENT);
             for frame in 0..4 {
-                let age = if frame == 0 && !show_reference { BroodAge::at_week(5) } else { BroodAge::ADULT };
+                let age = if frame == 0 && !show_reference {
+                    BroodAge::at_week(5)
+                } else {
+                    BroodAge::ADULT
+                };
                 let out = Context::default().run(Default::default(), |ctx| {
-                    let p = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
+                    let p = ctx
+                        .layer_painter(egui::LayerId::background())
+                        .with_clip_rect(rect);
                     if frame < 2 {
                         let angle = if show_reference && frame == 1 {
-                            InspectionAngle { yaw: 0.53, elevation: 0.22 }
-                        } else { InspectionAngle::default() };
+                            InspectionAngle {
+                                yaw: 0.53,
+                                elevation: 0.22,
+                            }
+                        } else {
+                            InspectionAngle::default()
+                        };
                         inspect_line(&p, sex, look, rect.center(), 70., age, angle, 0.);
                     } else {
                         let time = if frame == 2 { 0.3 } else { 1.1 };
                         let (mut pose, depth, effort) = brood_pose(rect, 70., &mut route, time);
                         pose.center = rect.center();
-                        draw_line_at_age(&p, sex, look, pose, LineView::Brood {
-                            depth, dense: false, effort, mouth_target: None, display: 0.,
-                        }, age);
+                        draw_line_at_age(
+                            &p,
+                            sex,
+                            look,
+                            pose,
+                            LineView::Brood {
+                                depth,
+                                dense: false,
+                                effort,
+                                mouth_target: None,
+                                display: 0.,
+                            },
+                            age,
+                        );
                     }
                 });
                 let image = super::rasterized(&out, [240, 144]);
-                assert!(image.pixels.iter().filter(|p| p.a() > 80).count() > 60,
-                        "{strain:?} {sex:?} frame {frame}");
+                assert!(
+                    image.pixels.iter().filter(|p| p.a() > 80).count() > 60,
+                    "{strain:?} {sex:?} frame {frame}"
+                );
                 for (y, row) in image.pixels.chunks_exact(240).enumerate() {
                     let start = y * 960 + frame * 240;
                     strip.pixels[start..start + 240].copy_from_slice(row);
                 }
             }
             let side = if sex == Sex::Sire { "sire" } else { "dam" };
-            save(&dir.join(format!("{index:03}-{strain:?}-{side}.png")), &strip);
+            save(
+                &dir.join(format!("{index:03}-{strain:?}-{side}.png")),
+                &strip,
+            );
             if show_reference && strain == Strain::YellowPearl && sex == Sex::Sire {
                 export_yellow_pearl_fin_states(&dir, look);
             }
@@ -465,10 +634,19 @@ fn export_yellow_pearl_fin_states(dir: &std::path::Path, look: Appearance) {
     // Keep the side view, scale, and stroke phase fixed so only the water flow changes.
     for (column, flow) in flows.into_iter().enumerate() {
         let out = Context::default().run(Default::default(), |ctx| {
-            let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
+            let painter = ctx
+                .layer_painter(egui::LayerId::background())
+                .with_clip_rect(rect);
             let mut pose = Pose::portrait(rect.center(), 145., 1., 0.);
             pose.water_flow = flow;
-            draw_line_at_age(&painter, Sex::Sire, look, pose, LineView::Inspection(0.), BroodAge::ADULT);
+            draw_line_at_age(
+                &painter,
+                Sex::Sire,
+                look,
+                pose,
+                LineView::Inspection(0.),
+                BroodAge::ADULT,
+            );
         });
         let image = super::rasterized(&out, [WIDTH, HEIGHT]);
         for (y, row) in image.pixels.chunks_exact(WIDTH).enumerate() {

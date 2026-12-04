@@ -194,7 +194,7 @@ impl BreedingRoom {
             return false;
         };
         match fish.birth {
-            super::Birth::Designed => true,
+            super::Birth::Designed => !self.is_fsh_import(id),
             super::Birth::Litter(_) => self
                 .birth(id)
                 .is_some_and(|brood| !brood.culled.contains(&id)),
