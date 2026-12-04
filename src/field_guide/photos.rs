@@ -246,7 +246,7 @@ fn fin_comparison(
     }
     ui.label(tr(&photo.caption));
     let choice = take_line(ui, strain);
-    ui.collapsing(pick("Игровая самка", "In-game female"), |ui| {
+    crate::appearance::collapsing_wrapped(ui, pick("Игровая самка", "In-game female"), |ui| {
         portrait(ui, Sex::Dam, 170.);
     });
     choice

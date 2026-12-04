@@ -587,7 +587,7 @@ impl LineSession {
         } else {
             self.forecast_dashboard(ui);
         }
-        ui.collapsing(pick("Выбор родителей и режим аквариума", "Parent selection and aquarium mode"), |ui| {
+        crate::appearance::collapsing_wrapped(ui, pick("Выбор родителей и режим аквариума", "Parent selection and aquarium mode"), |ui| {
             let stored = self.book.family().mating == Mating::Stored;
             crate::appearance::card(ui).show(ui, |ui| {
                 ui.take_available_width();
@@ -725,10 +725,8 @@ impl LineSession {
     fn tank_details(&mut self, ui: &mut Ui, study: Study, t: f32) {
         self.next_step(ui);
         self.maternal_observation(ui, self.book.family().pair[0], t);
-        ui.collapsing(tr("Условия спаривания и прогноз"), |ui| self.mating(ui));
-        ui.collapsing(
-            tr("Как описан опыт в источнике"),
-            |ui| {
+        crate::appearance::collapsing_wrapped(ui, tr("Условия спаривания и прогноз"), |ui| self.mating(ui));
+        crate::appearance::collapsing_wrapped(ui, tr("Как описан опыт в источнике"), |ui| {
                 ui.label(tr(study.evidence()));
                 if study == Study::AustinDumbo {
                     austin_outcross::show_source(ui);
@@ -758,8 +756,7 @@ impl LineSession {
                         crate::media::clip(ui, "BcnC5Hkjads", 332, tr("Отбор · 5:32"), "Blue Grass");
                     });
                 }
-            },
-        );
+            });
         ui.separator();
         if let Some(index) = self.current_brood() {
             self.litter(ui, index, t);

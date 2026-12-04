@@ -71,10 +71,7 @@ pub(super) fn related(ui: &mut Ui, study: Study) {
         _ => return,
     };
     ui.push_id((SOURCE, code), |ui| {
-        ui.collapsing(
-            pick("Ранние наблюдения · отчёт №10", "Earlier footage · Weekly Update #10"),
-            |ui| cross_notes(ui, study),
-        );
+        crate::appearance::collapsing_wrapped(ui, pick("Ранние наблюдения · отчёт №10", "Earlier footage · Weekly Update #10"), |ui| cross_notes(ui, study));
     });
 }
 

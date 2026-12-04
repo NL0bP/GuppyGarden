@@ -564,9 +564,7 @@ fn pedigrees(ui: &mut egui::Ui, controls: &mut egui::Ui, page: &mut GuidePage) -
         for stock in [Strain::BackgroundGrey, Strain::BackgroundClear] {
             chosen = breeder_buttons(ui, stock, true).or(chosen);
         }
-        ui.collapsing(
-            tr("Открыть таблицу 1 Сторожева"),
-            |ui| {
+        crate::appearance::collapsing_wrapped(ui, tr("Открыть таблицу 1 Сторожева"), |ui| {
                 let table = crate::aquarium::texture(
                     ui.painter(),
                     "guppy-background-table",
@@ -577,8 +575,7 @@ fn pedigrees(ui: &mut egui::Ui, controls: &mut egui::Ui, page: &mut GuidePage) -
                     [0, 0, 540, 720],
                     vec2(ui.available_width().min(540.), 720.),
                 ));
-            },
-        );
+            });
     }
     chosen
 }

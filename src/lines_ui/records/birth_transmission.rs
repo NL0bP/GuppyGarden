@@ -2,9 +2,7 @@ use super::*;
 
 impl LineSession {
     pub(super) fn birth_variation_transmission(&mut self, ui: &mut Ui, id: FishId) {
-        egui::CollapsingHeader::new(pick("Передача потомству", "Transmission to offspring"))
-            .id_salt(("birth-variation-transmission", id))
-            .show(ui, |ui| {
+        crate::appearance::collapsing_wrapped_with_id(ui, egui::Id::new(("birth-variation-transmission", id)), pick("Передача потомству", "Transmission to offspring"), |ui| {
                 let Some(summary) = self.book.birth_variation_transmission(id) else {
                     return;
                 };
@@ -34,16 +32,12 @@ impl LineSession {
                     ),
                 );
                 if summary.inherited_offspring > 0 {
-                    egui::CollapsingHeader::new(pick("Кто унаследовал", "Who inherited it"))
-                        .id_salt(("birth-variation-recipients", id))
-                        .show(ui, |ui| self.birth_variation_recipients(ui, id));
+                    crate::appearance::collapsing_wrapped_with_id(ui, egui::Id::new(("birth-variation-recipients", id)), pick("Кто унаследовал", "Who inherited it"), |ui| self.birth_variation_recipients(ui, id));
                 }
-                egui::CollapsingHeader::new(pick(
+                crate::appearance::collapsing_wrapped_with_id(ui, egui::Id::new(("birth-variation-pair-forecast", id)), pick(
                     "Прогноз для текущей пары",
                     "Current pair forecast",
-                ))
-                .id_salt(("birth-variation-pair-forecast", id))
-                .show(ui, |ui| self.birth_variation_pair_forecast(ui, id));
+                ), |ui| self.birth_variation_pair_forecast(ui, id));
             });
     }
 
@@ -123,16 +117,14 @@ impl LineSession {
             ));
             return;
         }
-        egui::CollapsingHeader::new(guppy_garden::localized_format!(
-            "Мальки с двумя копиями сейчас · {count}",
-            "Fry with two copies now · {count}"
-        ))
-        .id_salt((
+        crate::appearance::collapsing_wrapped_with_id(ui, egui::Id::new((
             "birth-variation-brood-two-copies",
             id,
             observation.brood_index,
-        ))
-        .show(ui, |ui| {
+        )), guppy_garden::localized_format!(
+            "Мальки с двумя копиями сейчас · {count}",
+            "Fry with two copies now · {count}"
+        ), |ui| {
             small(
                 ui,
                 pick(

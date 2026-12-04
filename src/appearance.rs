@@ -162,6 +162,40 @@ pub(crate) fn title(text: impl Into<String>, size: f32) -> egui::RichText {
     egui::RichText::new(text).font(title_font(size))
 }
 
+pub(crate) fn collapsing_wrapped<R>(
+    ui: &mut Ui,
+    text: impl Into<egui::WidgetText>,
+    add_contents: impl FnOnce(&mut Ui) -> R,
+) {
+    let text = text.into();
+    let id_salt = egui::Id::new(text.text());
+    collapsing_wrapped_with_id(ui, id_salt, text, add_contents);
+}
+
+pub(crate) fn collapsing_wrapped_with_id<R>(
+    ui: &mut Ui,
+    id_salt: egui::Id,
+    text: impl Into<egui::WidgetText>,
+    add_contents: impl FnOnce(&mut Ui) -> R,
+) {
+    let state = egui::collapsing_header::CollapsingState::load_with_default_open(
+        ui.ctx(),
+        ui.make_persistent_id(id_salt),
+        false,
+    );
+    let text = text.into().text_style(egui::TextStyle::Button);
+    let mut clicked = false;
+    let mut header = state.show_header(ui, |ui| {
+        clicked = ui
+            .add(egui::Label::new(text).wrap().sense(egui::Sense::click()))
+            .clicked();
+    });
+    if clicked {
+        header.toggle();
+    }
+    let _ = header.body(add_contents);
+}
+
 pub(crate) fn configure(ctx: &egui::Context) {
     ctx.options_mut(|options| options.zoom_with_keyboard = false);
     ctx.style_mut(|style| {

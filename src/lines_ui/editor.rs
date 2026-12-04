@@ -272,7 +272,7 @@ fn controls(ui: &mut Ui, spec: &mut GenotypeSpec) {
                 ui.end_row();
             }
         });
-    ui.collapsing(tr("Телосложение и спинной плавник"),|ui|{
+    crate::appearance::collapsing_wrapped(ui, tr("Телосложение и спинной плавник"), |ui|{
         small(ui,tr("Два наследуемых значения на промер. У самок и самцов они проявляются по-разному. Проценты даны от длины корпуса."));
         egui::Grid::new("designer-measures").show(ui,|ui|{
             ui.label(tr("Промер"));ui.label(tr("Копия 1"));ui.label(tr("Копия 2"));ui.end_row();
@@ -328,9 +328,7 @@ fn portrait(ui: &mut Ui, design: &mut Editor, t: f32) {
             look.dorsal_length_pct
         ),
     );
-    ui.collapsing(
-        tr("Проверить выставочную форму"),
-        |ui| {
+    crate::appearance::collapsing_wrapped(ui, tr("Проверить выставочную форму"), |ui| {
             egui::ComboBox::from_id_salt("designer-standard")
                 .selected_text(design.standard.label())
                 .show_ui(ui, |ui| {
@@ -344,6 +342,5 @@ fn portrait(ui: &mut Ui, design: &mut Editor, t: f32) {
                 look,
                 f32::from(look.body_length_mm),
             );
-        },
-    );
+        });
 }

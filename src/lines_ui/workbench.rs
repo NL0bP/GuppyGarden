@@ -428,13 +428,10 @@ impl LineSession {
                 });
             });
         }
-        ui.collapsing(
-            pick("Окрас и рисунок", "Colour and markings"),
-            |ui| {
+        crate::appearance::collapsing_wrapped(ui, pick("Окрас и рисунок", "Colour and markings"), |ui| {
                 ui.label(look.description());
-            },
-        );
-        ui.collapsing(pick("Генотип", "Genotype"), |ui| {
+            });
+        crate::appearance::collapsing_wrapped(ui, pick("Генотип", "Genotype"), |ui| {
             ui.label(fish.genome.genotype_description(fish.sex));
             background_sources::show(ui, fish);
         });

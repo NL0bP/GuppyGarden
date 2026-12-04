@@ -145,17 +145,14 @@ impl Page {
         }
         crate::media::fish_keeping_tips::atlas_reference(ui, stock);
         super::video_reference::pair(ui, super::video_reference::Reference::shot("y4_nitoDnZw", t), stock);
-        ui.collapsing(
-            pick("Признаки игрового самца", "Traits of the male in the game"),
-            |ui| {
+        crate::appearance::collapsing_wrapped(ui, pick("Признаки игрового самца", "Traits of the male in the game"), |ui| {
                 use guppy_garden::{Sex, lineage::Genome};
                 ui.label(
                     Genome::founder(stock, Sex::Sire)
                         .appearance(Sex::Sire)
                         .description(),
                 );
-            },
-        );
+            });
         ui.weak(pick("MS — номер в каталоге автора. Игровая пара подобрана по видимым признакам. Наследование окраса и формы плавников рассчитывает модель игры.", "MS is the code in the filmmaker’s catalogue. The game pair represents visible traits. Colour and fin inheritance follow the game model."));
         super::take_line(ui, stock)
     }

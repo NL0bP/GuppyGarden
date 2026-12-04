@@ -213,7 +213,7 @@ impl SelectionTable {
                     "Ranks candidates by the chance of this formula with the opposite-sex parent in the active pair. ? matches either allele.",
                 ),
             );
-            ui.collapsing(tr("Промеры корпуса и плавника"), |ui| {
+            crate::appearance::collapsing_wrapped(ui, tr("Промеры корпуса и плавника"), |ui| {
                 let dimensions = [
                     (tr("Длина корпуса"), tr(" мм"), 44),
                     (tr("Высота корпуса"), "%", 37),

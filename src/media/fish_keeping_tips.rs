@@ -73,7 +73,7 @@ pub(crate) fn atlas_reference(ui: &mut egui::Ui, stock: Strain) {
 }
 
 pub(crate) fn growth_reference(ui: &mut egui::Ui) {
-    ui.collapsing(growth_title(), growth_chapters);
+    crate::appearance::collapsing_wrapped(ui, growth_title(), growth_chapters);
 }
 
 pub(crate) fn growth_title() -> &'static str {

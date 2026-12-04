@@ -168,7 +168,7 @@ impl LineSession {
                     ui.weak(tr("В выводке возможны два отца. Каждый расчёт показывает результат при указанном отце."));
                     for sire in ids {
                         ui.push_id(sire, |ui| {
-                            ui.collapsing(book.name(sire), |ui| {
+                            crate::appearance::collapsing_wrapped(ui, book.name(sire), |ui| {
                                 if let Some(cell) = compact_prediction(ui, book, source, sire) {
                                     choice = Some(cell);
                                 }

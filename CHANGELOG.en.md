@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 112
+
+- Long collapsible section headings now wrap within their panels throughout the app. This fixes the clipped Pair pedigree title and applies the same layout in Selection, the Journal, the Atlas, and other windows.
+
 ## Build 111
 
 - The live aquarium on Atlas pages now fills the available height in the central area. The rest of the page remains accessible by scrolling.

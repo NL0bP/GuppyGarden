@@ -6,9 +6,7 @@ impl LineSession {
         let Some(female) = self.book.fish(id).filter(|f| f.sex == Sex::Dam) else {
             return;
         };
-        egui::CollapsingHeader::new(pick("Наблюдение перед родами", "Before birth"))
-            .id_salt(("maternal-observation", id))
-            .show(ui, |ui| {
+        crate::appearance::collapsing_wrapped_with_id(ui, egui::Id::new(("maternal-observation", id)), pick("Наблюдение перед родами", "Before birth"), |ui| {
                 let recorded = self.shown_brood
                     .filter(|&i| self.book.broods.get(i).is_some_and(|b| b.dam == id))
                     .or_else(|| self.book.broods.iter().rposition(|b| b.dam == id));

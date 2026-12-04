@@ -681,17 +681,14 @@ impl LineSession {
         if age.is_adult() && fish.sex == Sex::Dam {
             self.maternal_observation(ui, id, t);
         }
-        ui.collapsing(
-            tr("Показать генотип этой рыбы"),
-            |ui| {
+        crate::appearance::collapsing_wrapped(ui, tr("Показать генотип этой рыбы"), |ui| {
                 ui.label(fish.genome.genotype_description(fish.sex));
                 background_sources::show(ui, fish);
                 ui.label(crate::help::blond_inheritance(fish.genome.blond_locus().dose()));
                 advice::raspberry_inheritance(ui, fish);
-            },
-        );
+            });
         if age.is_adult() {
-            ui.collapsing(tr("Сравнить с выставочным стандартом"), |ui| {
+            crate::appearance::collapsing_wrapped(ui, tr("Сравнить с выставочным стандартом"), |ui| {
                 let body_mm = f32::from(measured.body_length_mm);
                 small(ui, &guppy_garden::localized_format!(
                     "Расчётная длина корпуса взрослой рыбы · {body_mm} мм. Это игровой масштаб.",
@@ -833,7 +830,7 @@ impl LineSession {
         }
 
         crate::help::Tip::Families.show(actions);
-        actions.collapsing(pick("Родословная пары", "Pair pedigree"), |ui| {
+        crate::appearance::collapsing_wrapped(actions, pick("Родословная пары", "Pair pedigree"), |ui| {
             kinship::show(ui, &self.book, pair);
             for (id, name) in pair.into_iter().zip(names) {
                 if ui.link(name).clicked() {
@@ -846,7 +843,7 @@ impl LineSession {
     }
 
     fn family_actions(&mut self, ui: &mut Ui) {
-        ui.collapsing(pick("Обмен рыбой и икрой", "Fish and roe exchange"), |ui| self.roe_controls(ui));
+        crate::appearance::collapsing_wrapped(ui, pick("Обмен рыбой и икрой", "Fish and roe exchange"), |ui| self.roe_controls(ui));
         ui.separator();
         ui.label(guppy_garden::localized_format!(
             "Новая ветвь от семьи «{}»",
@@ -1015,7 +1012,7 @@ impl LineSession {
     }
 
     fn journal_statistics(&self, ui: &mut Ui, index: usize) {
-        ui.collapsing(tr("Итоги потомства этих родителей"),|ui|{
+        crate::appearance::collapsing_wrapped(ui, tr("Итоги потомства этих родителей"), |ui|{
             let selected=&self.book.broods[index];
             let mut tally=[[0usize;7];2];
             let mut broods=0;

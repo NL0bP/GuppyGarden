@@ -201,7 +201,7 @@ impl GuidePage {
         if self.topic != Topic::ShowLibrary || !self.show_reports {
             return;
         }
-        ui.collapsing(pick("Осмотреть свою пару перед выставкой","Inspect your pair before a show"), |ui| {
+        crate::appearance::collapsing_wrapped(ui, pick("Осмотреть свою пару перед выставкой","Inspect your pair before a show"), |ui| {
             ui.label(pick("Сравните контур хвоста и распределение окраса у производителей текущей семьи. Здесь показаны измерения вашей пары; официальные места приведены в протоколе выставки.","Compare the tail outlines and colour distribution of your current family’s breeders. The figures below describe your pair. Official placings appear in the show results."));
             ui.columns(2, |cols| {
                 for (col, id) in cols.iter_mut().zip(room.family().pair) {

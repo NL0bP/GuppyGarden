@@ -32,16 +32,13 @@ impl LineSession {
         self.fish_file_preview(ui);
         let mut received = self.book.fsh_imports().rev().peekable();
         if received.peek().is_some() {
-            ui.collapsing(
-                pick("Полученные гуппи", "Received guppies"),
-                |ui| {
+            crate::appearance::collapsing_wrapped(ui, pick("Полученные гуппи", "Received guppies"), |ui| {
                     for id in received {
                         if ui.link(self.book.name(id)).clicked() {
                             self.focus = Some(id);
                         }
                     }
-                },
-            );
+                });
         }
         if !self.book.roe_imports().is_empty() {
             ui.strong(pick("Полученная икра", "Received roe"));
@@ -55,9 +52,7 @@ impl LineSession {
                 source.family(),
                 ids.len()
             );
-            egui::CollapsingHeader::new(title)
-                .id_salt(("roe-import", ids.start))
-                .show(ui, |ui| {
+            crate::appearance::collapsing_wrapped_with_id(ui, egui::Id::new(("roe-import", ids.start)), title, |ui| {
                     for id in ids {
                         if ui.link(self.book.name(id)).clicked() {
                             self.focus = Some(id);
@@ -272,15 +267,12 @@ impl LineSession {
             }
         };
         if let Some(texture) = picture {
-            ui.collapsing(
-                pick("Снимок из файла", "Snapshot from file"),
-                |ui| {
+            crate::appearance::collapsing_wrapped(ui, pick("Снимок из файла", "Snapshot from file"), |ui| {
                     ui.add(
                         egui::Image::from_texture(&texture)
                             .max_width(ui.available_width().min(384.)),
                     );
-                },
-            );
+                });
         }
     }
 

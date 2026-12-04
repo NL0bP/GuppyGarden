@@ -33,7 +33,7 @@ pub(super) fn show(ui: &mut Ui, book: &BreedingRoom, pair: [FishId; 2]) {
         .into()
     };
 
-    ui.collapsing(title, |ui| show_details(ui, book, &ancestry));
+    crate::appearance::collapsing_wrapped(ui, title, |ui| show_details(ui, book, &ancestry));
 }
 
 fn show_details(ui: &mut Ui, book: &BreedingRoom, ancestry: &PairAncestry) {
@@ -108,4 +108,65 @@ fn show_details(ui: &mut Ui, book: &BreedingRoom, ancestry: &PairAncestry) {
         "Проверка показывает только сохранённые связи родословной. Это не коэффициент инбридинга и не прогноз здоровья потомства.",
         "This check only shows relationships in the saved pedigree. It is not an inbreeding coefficient or a prediction of offspring health.",
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{egui, lines_ui::LineSession};
+    use egui::{Context, RawInput, Rect, Shape, pos2, vec2};
+    use guppy_garden::localization::{Language, with_language};
+
+    #[test]
+    fn pair_pedigree_text_fits_a_narrow_family_panel_in_both_languages() {
+        for (language, prefix) in [
+            (Language::Russian, "Родословная пары"),
+            (Language::English, "Pair pedigree"),
+        ] {
+            with_language(language, || {
+                let ctx = Context::default();
+                crate::appearance::configure(&ctx);
+                ctx.memory_mut(|memory| memory.set_everything_is_visible(true));
+                let session = LineSession::load(None, false);
+                let output = ctx.run(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(280., 500.))),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            let bounds = Rect::from_min_size(pos2(0., 0.), vec2(210., 500.));
+                            let mut panel = ui.new_child(egui::UiBuilder::new().max_rect(bounds));
+                            show(&mut panel, &session.book, session.book.family().pair);
+                        });
+                    },
+                );
+                let headings: Vec<_> = output
+                    .shapes
+                    .iter()
+                    .filter_map(|shape| match &shape.shape {
+                        Shape::Text(text) if text.galley.text().starts_with(prefix) => {
+                            Some(text.galley.size().x)
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                assert!(!headings.is_empty(), "pair-pedigree heading is visible");
+                assert!(
+                    headings.iter().all(|width| *width <= 210.),
+                    "heading expands beyond the panel: {headings:?}"
+                );
+                for shape in &output.shapes {
+                    if let Shape::Text(text) = &shape.shape {
+                        assert!(
+                            text.galley.size().x <= 210.,
+                            "text {:?} expands to {} points",
+                            text.galley.text(),
+                            text.galley.size().x
+                        );
+                    }
+                }
+            });
+        }
+    }
 }

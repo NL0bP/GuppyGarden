@@ -14,12 +14,10 @@ impl LineSession {
         let Some(before) = self.book.appearance_before_birth_variation(id) else {
             return;
         };
-        egui::CollapsingHeader::new(pick(
+        crate::appearance::collapsing_wrapped_with_id(ui, egui::Id::new(("birth-appearance-comparison", id)), pick(
             "Сравнить до и после изменения",
             "Compare before and after the change",
-        ))
-        .id_salt(("birth-appearance-comparison", id))
-        .show(ui, |ui| {
+        ), |ui| {
             small(ui, pick(
                 "Исходный вид рассчитан по сохранённой копии гена. В этом возрасте изменение может ещё не проявиться.",
                 "The original appearance is reconstructed from the saved gene copy. The change may not be visible at this age yet.",

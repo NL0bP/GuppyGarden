@@ -194,9 +194,7 @@ impl SelectionTable {
             }
             background_sources::show(ui, fish);
         });
-        ui.collapsing(
-            tr("Хромосомы и наследуемые признаки"),
-            |ui| {
+        crate::appearance::collapsing_wrapped(ui, tr("Хромосомы и наследуемые признаки"), |ui| {
                 ui.columns(2, |cols| {
                     for (ui, subject) in cols.iter_mut().zip(subjects) {
                         if let Some((_, fish, _)) = subject {
@@ -205,8 +203,7 @@ impl SelectionTable {
                     }
                 });
                 small(ui, tr("В записи генотипа ? означает неизвестную копию."));
-            },
-        );
+            });
         let standard = self.filter.standard;
         if let Some(form) = standard {
             comparison_row(
@@ -236,9 +233,7 @@ impl SelectionTable {
                     }
                 },
             );
-            ui.collapsing(
-                tr("Сопоставить промеры с эталоном"),
-                |ui| {
+            crate::appearance::collapsing_wrapped(ui, tr("Сопоставить промеры с эталоном"), |ui| {
                     ui.columns(2, |cols| {
                         for (ui, subject) in cols.iter_mut().zip(measurements) {
                             if let Some((id, _, look)) = subject {
@@ -249,8 +244,7 @@ impl SelectionTable {
                             }
                         }
                     });
-                },
-            );
+                });
         }
         if let Some(id) = remove {
             self.compare(id);
