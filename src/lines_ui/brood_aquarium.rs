@@ -11,10 +11,18 @@ pub(super) struct BroodAquarium {
     backdrop: aquarium::BackdropTransition,
     fish: Vec<FishId>,
     routes: Vec<fish_art::BroodRoute>,
+    fish_transition: Option<FishTransition>,
+    queued_litter: Option<usize>,
     artemia: fish_art::Artemia,
     settings_open: bool,
     playback: Option<Playback>,
     panel: aquarium::ToolbarSlide,
+}
+
+#[derive(Clone, Copy)]
+enum FishTransition {
+    FadingOut { started_at: f32, target: usize },
+    FadingIn { started_at: f32 },
 }
 
 struct Playback {
@@ -38,7 +46,7 @@ impl BroodAquarium {
         if self.playback.is_none() {
             self.backdrop.request(aquarium::Backdrop::FIRST);
             if let Some(first) = book.broods.iter().position(|brood| brood.remaining_count() != 0) {
-                self.show_litter(book, first, time);
+                self.request_litter(book, first, time);
             }
         }
         self.settings_open = false;
@@ -46,16 +54,18 @@ impl BroodAquarium {
     }
 
     fn advance(&mut self, book: &BreedingRoom, time: f32) {
-        let Some(playback) = &mut self.playback else {
-            return;
-        };
-        if time >= playback.next_brood {
-            playback.next_brood = time + playback.settings.brood_seconds as f32;
+        self.advance_fish_transition(book, time);
+        let next_brood = self.playback.as_ref().filter(|playback| time >= playback.next_brood)
+            .map(|playback| playback.settings.brood_seconds as f32);
+        if let Some(seconds) = next_brood {
+            if let Some(playback) = &mut self.playback {
+                playback.next_brood = time + seconds;
+            }
             let count = book.broods.len();
             if let Some(index) = (1..count).map(|offset| (self.index + offset) % count)
                 .find(|&index| book.broods[index].remaining_count() != 0)
             {
-                self.show_litter(book, index, time);
+                self.request_litter(book, index, time);
             }
         }
     }
@@ -69,7 +79,7 @@ impl BroodAquarium {
         }
     }
 
-    fn show_litter(&mut self, book: &BreedingRoom, index: usize, time: f32) {
+    fn set_litter(&mut self, book: &BreedingRoom, index: usize, time: f32) {
         self.index = index;
         self.artemia = Default::default();
         self.fish.clear();
@@ -79,6 +89,75 @@ impl BroodAquarium {
             time,
             &mut rand::rng(),
         );
+    }
+
+    fn requested_litter(&self) -> usize {
+        match self.fish_transition {
+            Some(FishTransition::FadingOut { target, .. }) => target,
+            Some(FishTransition::FadingIn { .. }) => self.queued_litter.unwrap_or(self.index),
+            None => self.index,
+        }
+    }
+
+    fn request_litter(&mut self, book: &BreedingRoom, target: usize, time: f32) {
+        match self.fish_transition {
+            Some(FishTransition::FadingOut { started_at, .. }) => {
+                self.fish_transition = Some(FishTransition::FadingOut { started_at, target });
+                return;
+            }
+            Some(FishTransition::FadingIn { .. }) => {
+                self.queued_litter = (target != self.index).then_some(target);
+                return;
+            }
+            None => {}
+        }
+        if target == self.index {
+            return;
+        }
+        if self.routes.is_empty() {
+            self.set_litter(book, target, time);
+            self.begin_arrival(time);
+            return;
+        }
+        for route in &mut self.routes {
+            route.begin_fade_out(time, fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS);
+        }
+        self.fish_transition = Some(FishTransition::FadingOut { started_at: time, target });
+    }
+
+    fn begin_arrival(&mut self, time: f32) {
+        if self.routes.is_empty() {
+            self.fish_transition = None;
+            return;
+        }
+        for route in &mut self.routes {
+            route.begin_fade_in(time, fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS);
+        }
+        self.fish_transition = Some(FishTransition::FadingIn { started_at: time });
+    }
+
+    fn advance_fish_transition(&mut self, book: &BreedingRoom, time: f32) {
+        let Some(transition) = self.fish_transition else {
+            return;
+        };
+        let duration = fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS;
+        match transition {
+            FishTransition::FadingOut { started_at, target } if time >= started_at + duration => {
+                self.set_litter(book, target, time);
+                self.queued_litter = None;
+                self.begin_arrival(time);
+            }
+            FishTransition::FadingIn { started_at } if time >= started_at + duration => {
+                for route in &mut self.routes {
+                    route.finish_arrival();
+                }
+                self.fish_transition = None;
+                if let Some(target) = self.queued_litter.take() {
+                    self.request_litter(book, target, time);
+                }
+            }
+            _ => {}
+        }
     }
 
     fn toolbar(
@@ -127,12 +206,13 @@ impl BroodAquarium {
             playback.next_background = time + playback.settings.background_seconds as f32;
         }
         if book.broods.len() > 1 {
-            let mut index = self.index;
+            let mut index = self.requested_litter();
+            let previous = index;
             crate::navigation::picker(ui, "aquarium-brood", &mut index, book.broods.len(), |i| {
                 guppy_garden::localized_format!("Выводок №{}", "Brood #{}", i + 1)
             });
-            if index != self.index {
-                self.show_litter(book, index, time);
+            if index != previous {
+                self.request_litter(book, index, time);
                 if let Some(playback) = &mut self.playback {
                     playback.next_brood = time + playback.settings.brood_seconds as f32;
                 }
@@ -228,6 +308,8 @@ impl LineSession {
             backdrop: aquarium::BackdropTransition::new(backdrop),
             fish,
             routes,
+            fish_transition: None,
+            queued_litter: None,
             artemia: Default::default(),
             settings_open: false,
             playback: None,
@@ -270,9 +352,17 @@ impl LineSession {
         }
         let painter = ui.painter_at(available);
         view.advance_background(t, |backdrop| aquarium::prepare_background(&painter, available, backdrop));
-        let backdrop = view.backdrop.current();
+        let backdrop = view.backdrop.visible();
         self.previous_backdrop = Some(backdrop);
         let (feeding_levels, scenery) = aquarium::full_water(&painter, available, t, backdrop);
+        let dim = view.backdrop.dim(t);
+        if dim > 0. {
+            painter.rect_filled(
+                available,
+                0.,
+                bevy_egui::egui::Color32::from_black_alpha((dim * 255.).round() as u8),
+            );
+        }
         let fish = view.fish.iter().map(|&id| {
             let fish = self.book.fish(id).unwrap();
             (fish.sex, fish.look())
@@ -415,6 +505,8 @@ mod tests {
             backdrop: aquarium::BackdropTransition::new(aquarium::Backdrop::choose(None, &mut rng)),
             fish: book.broods[2].remaining_ids().collect(),
             routes: fish_art::brood_routes(24, 100., &mut rng),
+            fish_transition: None,
+            queued_litter: None,
             artemia: Default::default(),
             settings_open: true,
             playback: None,
@@ -437,11 +529,12 @@ mod tests {
                 aquarium.backdrop.current().number(),
                 seconds / 2 % aquarium::Backdrop::COUNT + 1
             );
-            assert_eq!(aquarium.index, seconds / 7 % 3);
-            assert_eq!(
-                aquarium.routes.len(),
-                usize::from(book.broods[aquarium.index].count)
-            );
+            let target = seconds / 7 % 3;
+            assert_eq!(aquarium.requested_litter(), target);
+            assert_eq!(aquarium.routes.len(), aquarium.fish.len());
+            if !matches!(aquarium.fish_transition, Some(FishTransition::FadingOut { .. })) {
+                assert_eq!(aquarium.routes.len(), usize::from(book.broods[target].count));
+            }
         }
         assert_eq!(book.active, initial_family);
     }

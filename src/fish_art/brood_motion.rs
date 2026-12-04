@@ -133,6 +133,13 @@ pub struct BroodRoute {
     bitten_at: u32,
     bite_position: Vec3,
     bite_velocity: Vec3,
+    transit: Option<RouteTransition>,
+}
+
+#[derive(Clone, Copy)]
+enum RouteTransition {
+    FadeOut { started_at: f32, duration: f32 },
+    FadeIn { started_at: f32, duration: f32 },
 }
 
 fn angle_delta(from: f32, to: f32) -> f32 {
@@ -202,6 +209,7 @@ impl BroodRoute {
             bitten_at: 0,
             bite_position: Vec3::ZERO,
             bite_velocity: Vec3::ZERO,
+            transit: None,
             pushing: seed & 1 == 0,
             bout_until: 10 + (seed % 35) as u32,
             preferred_height: None,
@@ -494,6 +502,49 @@ impl BroodRoute {
     }
 
     fn sample(&mut self, time: f32) -> Swimmer {
+        self.normal_sample(time)
+    }
+
+    fn transition_opacity(&self, time: f32) -> f32 {
+        let Some(transit) = self.transit else {
+            return 1.;
+        };
+        let (started_at, duration, fade_in) = match transit {
+            RouteTransition::FadeOut {
+                started_at,
+                duration,
+            } => (started_at, duration, false),
+            RouteTransition::FadeIn {
+                started_at,
+                duration,
+            } => (started_at, duration, true),
+        };
+        let progress = ((time - started_at) / duration.max(0.001)).clamp(0., 1.);
+        let eased = progress * progress * (3. - 2. * progress);
+        if fade_in { eased } else { 1. - eased }
+    }
+
+    pub(crate) fn begin_fade_out(&mut self, time: f32, duration: f32) {
+        self.transit = Some(RouteTransition::FadeOut {
+            started_at: time,
+            duration,
+        });
+    }
+
+    pub(crate) fn begin_fade_in(&mut self, time: f32, duration: f32) {
+        self.transit = Some(RouteTransition::FadeIn {
+            started_at: time,
+            duration,
+        });
+    }
+
+    pub(crate) fn finish_arrival(&mut self) {
+        if matches!(self.transit, Some(RouteTransition::FadeIn { .. })) {
+            self.transit = None;
+        }
+    }
+
+    fn normal_sample(&mut self, time: f32) -> Swimmer {
         // Use fixed simulation steps and interpolate for the display refresh rate.
         let frame = self.frame(time);
         let completed = frame as u32;
@@ -733,12 +784,14 @@ fn swim_school(
                 .or_else(|| route.leaving_prey(tank, tick)),
         };
         let fish_size = vec2(4.2, 2.4) * pose.size;
+        let mut fish_painter = if feeding_outside_swim_area {
+            painter.clone()
+        } else {
+            water_painter.clone()
+        };
+        fish_painter.multiply_opacity(route.transition_opacity(time));
         let placement = resident.paint(
-            if feeding_outside_swim_area {
-                painter
-            } else {
-                &water_painter
-            },
+            &fish_painter,
             pose,
             LineView::Brood {
                 depth,

@@ -17,6 +17,8 @@ mod skin;
 #[cfg(test)]
 mod tests;
 
+pub(crate) const AQUARIUM_GROUP_TRANSITION_SECONDS: f32 = 1.2;
+
 pub use brood_motion::{
     Artemia, BroodRoute, BroodSkin, ParentAquarium, StockAquarium, brood_routes, brood_swim_at_age,
 };

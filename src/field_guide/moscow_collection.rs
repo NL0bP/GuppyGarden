@@ -406,10 +406,19 @@ struct MoscowAquarium {
     atlas_mixed: bool,
     backdrop: BackdropTransition,
     routes: Vec<BroodRoute>,
+    fish_transition: Option<FishTransition>,
+    queued_fish: Option<(usize, usize, bool)>,
+    population_synced: bool,
     artemia: Artemia,
     editing_settings: bool,
     playback: Option<Playback>,
     panel: crate::aquarium::ToolbarSlide,
+}
+
+#[derive(Clone, Copy)]
+enum FishTransition {
+    FadingOut { started_at: f32, target: (usize, usize) },
+    FadingIn { started_at: f32 },
 }
 
 impl MoscowAquarium {
@@ -425,6 +434,9 @@ impl MoscowAquarium {
             atlas_mixed: false,
             backdrop: BackdropTransition::new(backdrop),
             routes: Vec::new(),
+            fish_transition: None,
+            queued_fish: None,
+            population_synced: false,
             artemia: Artemia::default(),
             editing_settings: false,
             playback: None,
@@ -458,39 +470,130 @@ impl MoscowAquarium {
         self.artemia = Artemia::default();
     }
 
+    fn requested_fish(&self) -> (usize, usize) {
+        match self.fish_transition {
+            Some(FishTransition::FadingOut { target, .. }) => target,
+            Some(FishTransition::FadingIn { .. }) => self
+                .queued_fish
+                .map_or((self.index, self.group), |(index, group, _)| (index, group)),
+            None => (self.index, self.group),
+        }
+    }
+
+    fn request_fish(
+        &mut self,
+        book: &BreedingRoom,
+        index: usize,
+        group: usize,
+        time: f32,
+        force: bool,
+    ) {
+        let target = (index, group);
+        match self.fish_transition {
+            Some(FishTransition::FadingOut { started_at, .. }) => {
+                self.fish_transition = Some(FishTransition::FadingOut { started_at, target });
+                return;
+            }
+            Some(FishTransition::FadingIn { .. }) => {
+                self.queued_fish = (force || target != (self.index, self.group))
+                    .then_some((index, group, force));
+                return;
+            }
+            None => {}
+        }
+        if !force && target == (self.index, self.group) {
+            return;
+        }
+        if self.routes.is_empty() {
+            self.show_fish(book, index, group, time);
+            self.begin_arrival(time);
+            return;
+        }
+        for route in &mut self.routes {
+            route.begin_fade_out(time, crate::fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS);
+        }
+        self.fish_transition = Some(FishTransition::FadingOut { started_at: time, target });
+    }
+
+    fn begin_arrival(&mut self, time: f32) {
+        if self.routes.is_empty() {
+            self.fish_transition = None;
+            return;
+        }
+        for route in &mut self.routes {
+            route.begin_fade_in(time, crate::fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS);
+        }
+        self.fish_transition = Some(FishTransition::FadingIn { started_at: time });
+    }
+
+    fn advance_fish_transition(&mut self, book: &BreedingRoom, time: f32) {
+        let Some(transition) = self.fish_transition else {
+            return;
+        };
+        let duration = crate::fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS;
+        match transition {
+            FishTransition::FadingOut { started_at, target } if time >= started_at + duration => {
+                self.show_fish(book, target.0, target.1, time);
+                self.queued_fish = None;
+                self.begin_arrival(time);
+            }
+            FishTransition::FadingIn { started_at } if time >= started_at + duration => {
+                for route in &mut self.routes {
+                    route.finish_arrival();
+                }
+                self.fish_transition = None;
+                if let Some((index, group, force)) = self.queued_fish.take() {
+                    self.request_fish(book, index, group, time, force);
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn start(&mut self, book: &BreedingRoom, settings: ScreensaverSettings, time: f32) {
         self.update_population(book, settings, time);
         if self.playback.is_none() && self.index != CATALOGUE {
-            self.show_fish(book, CATALOGUE, self.group, time);
+            self.request_fish(book, CATALOGUE, self.group, time, false);
         }
         self.playback = Some(Playback::new(settings.normalized(), time));
     }
 
     fn update_population(&mut self, book: &BreedingRoom, settings: ScreensaverSettings, time: f32) {
+        let animate_change = self.population_synced;
+        self.population_synced = true;
         let count = settings.normalized().atlas_fish_count as usize;
         let population_changed = self.atlas_sex != settings.atlas_sex || self.catalogue.fish_count() != count;
         if !population_changed && self.atlas_mixed == settings.atlas_mixed {
             return;
         }
         let enable_mix = settings.atlas_mixed && !self.atlas_mixed;
-        if population_changed {
-            self.group = self.catalogue.set_population(book, settings.atlas_sex, count, self.group);
-        }
+        let group = if population_changed {
+            self.catalogue.set_population(book, settings.atlas_sex, count, self.group)
+        } else {
+            self.group
+        };
         self.atlas_sex = settings.atlas_sex;
         self.atlas_mixed = settings.atlas_mixed;
-        self.show_fish(book, if enable_mix { CATALOGUE } else { self.index }, self.group, time);
+        let index = if enable_mix { CATALOGUE } else { self.index };
+        if animate_change {
+            self.request_fish(book, index, group, time, true);
+        } else {
+            self.show_fish(book, index, group, time);
+        }
         if let Some(playback) = &mut self.playback {
             playback.next_group = time + playback.settings.brood_seconds as f32;
         }
     }
 
     fn advance(&mut self, book: &BreedingRoom, time: f32) {
-        let Some(playback) = &mut self.playback else {
-            return;
-        };
-        if time >= playback.next_group {
-            playback.next_group = time + playback.settings.brood_seconds as f32;
-            self.show_fish(book, CATALOGUE, (self.group + 1) % self.group_count(), time);
+        self.advance_fish_transition(book, time);
+        let next_group = self.playback.as_ref().filter(|playback| time >= playback.next_group)
+            .map(|playback| playback.settings.brood_seconds as f32);
+        if let Some(seconds) = next_group {
+            if let Some(playback) = &mut self.playback {
+                playback.next_group = time + seconds;
+            }
+            self.request_fish(book, CATALOGUE, (self.group + 1) % self.group_count(), time, false);
         }
     }
 
@@ -519,7 +622,15 @@ impl MoscowAquarium {
         {
             playback.next_background = time + playback.settings.background_seconds as f32;
         }
-        let (levels, scenery) = full_water(&painter, available, time, self.backdrop.current());
+        let (levels, scenery) = full_water(&painter, available, time, self.backdrop.visible());
+        let dim = self.backdrop.dim(time);
+        if dim > 0. {
+            painter.rect_filled(
+                available,
+                0.,
+                egui::Color32::from_black_alpha((dim * 255.).round() as u8),
+            );
+        }
         // Keep the different textures of mixed tanks and saved broods in the cache.
         let brood = self.catalogue.first_brood_group().is_some_and(|first| self.group >= first);
         let skin = if self.index == CATALOGUE && (self.atlas_mixed || brood) {
@@ -606,8 +717,9 @@ impl MoscowAquarium {
         if self.backdrop.picker(ui) && let Some(playback) = &mut self.playback {
             playback.next_background = time + playback.settings.background_seconds as f32;
         }
-        let mut index = self.index;
-        let mut group = self.group;
+        let (selected_index, selected_group) = self.requested_fish();
+        let mut index = selected_index;
+        let mut group = selected_group;
         if self.atlas_mixed {
             if ui.button(pick("Другой набор", "Another mix")).clicked() {
                 group = (group + 1) % self.group_count();
@@ -644,8 +756,8 @@ impl MoscowAquarium {
                 }
             }
         }
-        if index != self.index || group != self.group {
-            self.show_fish(book, index, group, time);
+        if index != selected_index || group != selected_group {
+            self.request_fish(book, index, group, time, false);
             if let Some(playback) = &mut self.playback {
                 playback.next_group = time + playback.settings.brood_seconds as f32;
             }
@@ -741,7 +853,10 @@ mod tests {
         assert_eq!(view.group_count(), Strain::ALL.len());
         let first = view.fish.clone();
         for (group, &strain) in Strain::ALL.iter().enumerate() {
-            view.advance(&book, group as f32 * interval);
+            let switch_at = group as f32 * interval;
+            view.advance(&book, switch_at);
+            view.advance(&book, switch_at + crate::fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS);
+            view.advance(&book, switch_at + 2. * crate::fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS);
             assert_eq!(view.group, group);
             assert_eq!(view.fish.len(), TANK_SIZE);
             assert_eq!(view.routes.len(), TANK_SIZE);
@@ -749,7 +864,10 @@ mod tests {
             let male = Genome::founder(strain, Sex::Sire).appearance(Sex::Sire);
             assert!(view.fish.iter().all(|&(sex, look)| look == [female, male][sex.slot()]));
         }
-        view.advance(&book, view.group_count() as f32 * interval);
+        let switch_at = view.group_count() as f32 * interval;
+        view.advance(&book, switch_at);
+        view.advance(&book, switch_at + crate::fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS);
+        view.advance(&book, switch_at + 2. * crate::fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS);
         assert_eq!(view.group, 0);
         assert_eq!(view.fish, first);
     }
@@ -760,11 +878,16 @@ mod tests {
         let mut view = MoscowAquarium::new(0, &book, Backdrop::FIRST, 0.);
         let settings = ScreensaverSettings::default();
         view.start(&book, settings, 0.);
+        view.advance(&book, crate::fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS);
+        view.advance(&book, 2. * crate::fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS);
         assert_eq!(view.index, CATALOGUE);
         assert_eq!(view.fish[0], (Sex::Sire, Genome::founder(Strain::ALL[0], Sex::Sire).appearance(Sex::Sire)));
 
         view.show_fish(&book, 0, 0, 1.);
-        view.advance(&book, settings.brood_seconds as f32);
+        let switch_at = settings.brood_seconds as f32;
+        view.advance(&book, switch_at);
+        view.advance(&book, switch_at + crate::fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS);
+        view.advance(&book, switch_at + 2. * crate::fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS);
         assert_eq!(view.index, CATALOGUE);
         assert_eq!(view.group, 1);
     }
@@ -833,7 +956,10 @@ mod tests {
             (book.broods[latest].ids(), first + 2),
             (book.broods[branch].ids(), first + 3),
         ].into_iter().enumerate() {
-            view.advance(&book, (page + 1) as f32 * settings.brood_seconds as f32);
+            let switch_at = (page + 1) as f32 * settings.brood_seconds as f32;
+            view.advance(&book, switch_at);
+            view.advance(&book, switch_at + crate::fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS);
+            view.advance(&book, switch_at + 2. * crate::fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS);
             assert_eq!(view.group, expected_group);
             let expected: Vec<_> = ids.map(|id| {
                 let fish = book.fish(id).unwrap();
@@ -841,7 +967,10 @@ mod tests {
             }).collect();
             assert_eq!(view.fish, expected);
         }
-        view.advance(&book, 5. * settings.brood_seconds as f32);
+        let switch_at = 5. * settings.brood_seconds as f32;
+        view.advance(&book, switch_at);
+        view.advance(&book, switch_at + crate::fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS);
+        view.advance(&book, switch_at + 2. * crate::fish_art::AQUARIUM_GROUP_TRANSITION_SECONDS);
         assert_eq!(view.group, 0);
     }
 }

@@ -393,16 +393,39 @@ impl Backdrop {
 
 pub(super) struct BackdropTransition {
     current: Backdrop,
+    visible: Backdrop,
     requested: Option<Backdrop>,
+    phase: Option<BackdropPhase>,
+}
+
+#[derive(Clone, Copy)]
+enum BackdropPhase {
+    FadeOut { started_at: f32 },
+    FadeIn { started_at: f32 },
 }
 
 impl BackdropTransition {
     pub(super) fn new(current: Backdrop) -> Self {
-        Self { current, requested: None }
+        Self { current, visible: current, requested: None, phase: None }
     }
 
     pub(super) fn current(&self) -> Backdrop {
         self.current
+    }
+
+    pub(super) fn visible(&self) -> Backdrop {
+        self.visible
+    }
+
+    pub(super) fn dim(&self, time: f32) -> f32 {
+        const FADE_SECONDS: f32 = 0.35;
+        let Some(phase) = &self.phase else {
+            return 0.;
+        };
+        match phase {
+            BackdropPhase::FadeOut { started_at } => ((time - started_at) / FADE_SECONDS).clamp(0., 1.),
+            BackdropPhase::FadeIn { started_at } => (1. - (time - started_at) / FADE_SECONDS).clamp(0., 1.),
+        }
     }
 
     pub(super) fn request(&mut self, backdrop: Backdrop) {
@@ -429,6 +452,23 @@ impl BackdropTransition {
         prepare: impl FnOnce(Backdrop) -> bool,
     ) -> bool {
         const PRELOAD_SECONDS: f32 = 3.0;
+        const FADE_SECONDS: f32 = 0.35;
+
+        let transition_active = match self.phase {
+            Some(BackdropPhase::FadeOut { started_at }) if time >= started_at + FADE_SECONDS => {
+                self.visible = self.current;
+                self.phase = Some(BackdropPhase::FadeIn { started_at: started_at + FADE_SECONDS });
+                true
+            }
+            Some(BackdropPhase::FadeOut { .. }) => true,
+            Some(BackdropPhase::FadeIn { started_at }) if time < started_at + FADE_SECONDS => true,
+            Some(BackdropPhase::FadeIn { .. }) => {
+                self.phase = None;
+                false
+            }
+            None => false,
+        };
+
         let target = self.requested.map(|backdrop| (backdrop, time)).or_else(|| {
             automatic_at
                 .filter(|&switch_at| time + PRELOAD_SECONDS >= switch_at)
@@ -437,11 +477,16 @@ impl BackdropTransition {
         let Some((backdrop, switch_at)) = target else {
             return false;
         };
-        if !prepare(backdrop) || time < switch_at {
+        if backdrop == self.current {
+            return false;
+        }
+        let prepared = prepare(backdrop);
+        if transition_active || !prepared || time < switch_at {
             return false;
         }
         self.current = backdrop;
         self.requested = None;
+        self.phase = Some(BackdropPhase::FadeOut { started_at: time });
         true
     }
 }

@@ -2,6 +2,11 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 109
+
+- The prepared background fades to black before changing scenes in both fullscreen aquariums. The transition works for manual selection and the timed cycle.
+- When a brood or Atlas group changes, its fish fade out and the next set fades in at its aquarium positions. The transition works for manual selection and the timed cycle; repeated requests keep the latest selection.
+
 ## Build 108
 
 - Inspection, Selection and the show comparison measure the model from the side with its fins spread. The Inspection card reports the dorsal fin colour and the position of its tip relative to the caudal base.

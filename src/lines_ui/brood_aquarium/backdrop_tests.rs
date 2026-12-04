@@ -118,8 +118,10 @@ fn backdrop_arrow_keeps_the_previous_fullscreen_texture_until_the_new_jpeg_is_re
     }
 
     finish_loading();
-    let frame = screen.frame(0.6, vec![]);
-    let current = screen.background(&frame);
+    let fade_out = screen.frame(0.6, vec![]);
+    assert_eq!(screen.background(&fade_out), previous);
+    let fade_in = screen.frame(0.95, vec![]);
+    let current = screen.background(&fade_in);
     assert_eq!(current.1, [1366, 768]);
     assert_ne!(current.0, previous.0);
 }
@@ -157,8 +159,10 @@ fn screensaver_keeps_the_previous_fullscreen_texture_until_the_new_jpeg_is_ready
     }
 
     finish_loading();
-    let frame = screen.frame(1.6, vec![]);
-    let current = screen.background(&frame);
+    let fade_out = screen.frame(1.6, vec![]);
+    assert_eq!(screen.background(&fade_out), previous);
+    let fade_in = screen.frame(1.95, vec![]);
+    let current = screen.background(&fade_in);
     assert_eq!(current.1, [1366, 768]);
     assert_ne!(current.0, previous.0);
 }
