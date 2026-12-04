@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 114
+
+- Selected clearer video frames showing the full fish for every Dat Guppy sample.
+
 ## Build 113
 
 - Enlarged the fish portraits in the current and starting pair cards in Experiments, giving each model more room and making it easier to inspect.
