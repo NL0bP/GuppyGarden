@@ -36,7 +36,12 @@ pub enum BirthVariation {
 }
 
 impl BirthVariation {
-    const ALL: [Self; 4] = [Self::TailLength, Self::DorsalTint, Self::TailNotch, Self::FlankSpot];
+    const ALL: [Self; 4] = [
+        Self::TailLength,
+        Self::DorsalTint,
+        Self::TailNotch,
+        Self::FlankSpot,
+    ];
 
     const fn mutation(self) -> Mutation {
         match self {

@@ -39,7 +39,11 @@ fn no_estimates(copies: &[Pair<bool>; 4]) -> bool {
 pub(super) struct Background {
     #[serde(rename = "background")]
     copies: [Pair<Option<bool>>; 4],
-    #[serde(rename = "background_estimates", default = "unestimated", skip_serializing_if = "no_estimates")]
+    #[serde(
+        rename = "background_estimates",
+        default = "unestimated",
+        skip_serializing_if = "no_estimates"
+    )]
     estimated: [Pair<bool>; 4],
 }
 
@@ -65,13 +69,21 @@ impl Background {
             Strain::PearlGold => Self::estimate([0, 2, 0, 2]),
             Strain::PearlGrey => Self::estimate([0; 4]),
             // Khoo fig. 1C–D and V_yGPiStv1M 05:05/05:13 identify the wild phenotype.
-            Strain::Wild | Strain::WildDoubleSword | Strain::WildLowerSword => Self::estimate([0; 4]),
-            _ => Self { copies: [Pair(None, None); 4], estimated: UNESTIMATED },
+            Strain::Wild | Strain::WildDoubleSword | Strain::WildLowerSword => {
+                Self::estimate([0; 4])
+            }
+            _ => Self {
+                copies: [Pair(None, None); 4],
+                estimated: UNESTIMATED,
+            },
         }
     }
 
     fn estimate(doses: [u8; 4]) -> Self {
-        Self { estimated: [Pair(true, true); 4], ..Self::known(doses) }
+        Self {
+            estimated: [Pair(true, true); 4],
+            ..Self::known(doses)
+        }
     }
 
     fn alleles(self, locus: usize) -> Pair<(Option<bool>, bool)> {
@@ -98,7 +110,9 @@ impl Background {
     }
 
     pub(super) fn has_estimates_at(self, locus: usize) -> bool {
-        self.estimated.get(locus).is_some_and(|pair| pair.0 || pair.1)
+        self.estimated
+            .get(locus)
+            .is_some_and(|pair| pair.0 || pair.1)
     }
 
     pub(super) fn valid(self) -> bool {
@@ -116,7 +130,10 @@ impl Background {
         Self {
             copies: std::array::from_fn(|i| {
                 let Pair((dam, dam_estimate), (sire, sire_estimate)) = self.alleles(i);
-                Pair(dam.filter(|_| !dam_estimate), sire.filter(|_| !sire_estimate))
+                Pair(
+                    dam.filter(|_| !dam_estimate),
+                    sire.filter(|_| !sire_estimate),
+                )
             }),
             estimated: UNESTIMATED,
         }
@@ -142,7 +159,10 @@ impl Background {
             estimated: std::array::from_fn(|i| {
                 let [dam, sire] = values[i];
                 let [dam_estimate, sire_estimate] = estimates[i];
-                Pair(dam.is_some() && dam == dam_estimate, sire.is_some() && sire == sire_estimate)
+                Pair(
+                    dam.is_some() && dam == dam_estimate,
+                    sire.is_some() && sire == sire_estimate,
+                )
             }),
         }
     }
