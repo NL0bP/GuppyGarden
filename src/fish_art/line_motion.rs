@@ -856,7 +856,13 @@ struct DorsalRows {
     root_first: bool,
 }
 
-fn dorsal(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, shape: &Caudal) -> DorsalRows {
+fn dorsal(
+    mesh: &mut Mesh,
+    depths: &mut Vec<f32>,
+    fish: &FishPose<'_>,
+    sex: Sex,
+    shape: &Caudal,
+) -> DorsalRows {
     if shape.look.show_reference {
         show_reference::dorsal(mesh, depths, fish, sex, shape);
         return DorsalRows { nodes: NODES.len(), root_first: true };
@@ -1043,28 +1049,14 @@ pub(super) fn paint(
     // The painter supplies the row or inspector bounds. Using the more distant edge
     // keeps the natural size when the other edge scrolls behind the viewport.
     let clip = p.clip_rect();
-    let (half_width, half_height) = if portrait {
-        (
-            (pose.center.x - clip.left()).max(clip.right() - pose.center.x),
-            (pose.center.y - clip.top()).max(clip.bottom() - pose.center.y),
-        )
-    } else {
-        (clip.width() * 0.48, clip.height() * 0.46)
-    };
+    let (half_width, half_height) = portrait_extents(&pose, clip, portrait);
     let turning = pose.yaw.sin().powi(2);
     let swept_white = if !look.show_reference && look.fin_folds.swept_sail > 0 {
         look.line_pigments.white_dorsal
-    } else { 0 };
-    let (stroke, fold) = if elevation.is_some() {
-        (0., 0.)
-    } else if let Some(effort) = effort {
-        let stroke = 0.09 + 0.85 * smooth(0.12, 0.90, effort);
-        (stroke * (1. - 0.30 * turning), 0.34)
-    } else if portrait {
-        (0.31, 0.61)
     } else {
-        (0.70 - 0.38 * turning, 0.61)
+        0
     };
+    let (stroke, fold) = swim_stroke(elevation.is_some(), effort, portrait, turning);
     let fish = FishPose {
         pose: &pose,
         spine: Spine::new(&pose, stroke, 0.19 + shape.base * 0.24, display),
@@ -1079,8 +1071,12 @@ pub(super) fn paint(
         display,
         light,
         maternal_week,
-        rotation: effort.filter(|_| reference_tail.is_none()).map(|_| egui::emath::Rot2::from_angle(pose.pitch * pose.yaw.cos())),
+        rotation: effort
+            .filter(|_| reference_tail.is_none())
+            .map(|_| egui::emath::Rot2::from_angle(pose.pitch * pose.yaw.cos())),
         elevation: elevation.map(f32::sin_cos),
+        // Partial swept-sail white needs per-triangle depth sorting; a fully tucked
+        // sail uses a fixed broadside layer order instead.
         depth_order: elevation.is_some() || (swept_white > 0 && swept_white < 255),
         reference_tail,
         neutral: false,
@@ -1092,8 +1088,9 @@ pub(super) fn paint(
     mesh.indices
         .reserve((RAYS - 1) * (NODES.len() - 1) * 6 + STATIONS.len() * 72 + 600);
     let near = if pose.yaw.cos() >= 0. { 1. } else { -1. };
+    let has_pelvic = sex == Sex::Dam || shape.look.pelvic_scale_pct != 100;
     pectoral(&mut mesh, &mut depths, &fish, sex, &shape, -near);
-    if sex == Sex::Dam || shape.look.pelvic_scale_pct != 100 {
+    if has_pelvic {
         pelvic_fin(&mut mesh, &mut depths, &fish, &shape, sex, -near);
     }
     ribbon::paint(&mut mesh, &mut depths, &fish, sex, &shape, -near);
@@ -1115,10 +1112,12 @@ pub(super) fn paint(
     }
     body(&mut mesh, &mut depths, &fish, sex, &shape);
     if sail_near && !tucked {
-        if !tail_first { tail(&mut mesh, &mut depths, &fish, sex, &shape); }
+        if !tail_first {
+            tail(&mut mesh, &mut depths, &fish, sex, &shape);
+        }
         dorsal(&mut mesh, &mut depths, &fish, sex, &shape);
     }
-    if sex == Sex::Dam || shape.look.pelvic_scale_pct != 100 {
+    if has_pelvic {
         pelvic_fin(&mut mesh, &mut depths, &fish, &shape, sex, near);
     }
     ribbon::paint(&mut mesh, &mut depths, &fish, sex, &shape, near);
@@ -1127,14 +1126,7 @@ pub(super) fn paint(
         tail(&mut mesh, &mut depths, &fish, sex, &shape);
     }
     if fish.depth_order {
-        debug_assert_eq!(mesh.vertices.len(), depths.len());
-        // The same textured fins and flanks are drawn from far to near.
-        let mut triangles: Vec<_> = mesh.triangles()
-            .map(|[a, b, c]| (depths[a as usize] + depths[b as usize] + depths[c as usize], [a, b, c]))
-            .collect();
-        triangles.sort_by(|a, b| a.0.total_cmp(&b.0));
-        mesh.indices.clear();
-        mesh.indices.extend(triangles.into_iter().flat_map(|(_, triangle)| triangle));
+        sort_mesh_by_depth(&mut mesh, &depths);
     }
     // The opaque lip is at this body station in both source photographs.
     let mut mouth = fish.mouth(sex, &shape);
@@ -1142,13 +1134,9 @@ pub(super) fn paint(
         // In the inspector a turn projects part of the fish's axial length
         // into the vertical dimension. Keep the centre of rotation fixed.
         // half_height/width include the scrolled-off portion of the inspector.
-        let bounds = mesh.calc_bounds();
-        let span = (pose.center - bounds.min).max(bounds.max - pose.center);
-        let scale = (0.96 * half_width / span.x).min(0.96 * half_height / span.y);
+        let scale = inspector_fit_scale(&mesh, pose.center, half_width, half_height);
         if scale < 1. {
-            for v in &mut mesh.vertices {
-                v.pos = pose.center + (v.pos - pose.center) * scale;
-            }
+            scale_mesh_around(&mut mesh, pose.center, scale);
             mouth = pose.center + (mouth - pose.center) * scale;
         }
     }
@@ -1156,11 +1144,7 @@ pub(super) fn paint(
     // Start from the cruising pose that fits the tank. A partial feeding
     // anchor can then blend back to that same pose after a bite at the glass.
     if !portrait && !mouth_target.is_some_and(|(_, amount)| amount >= 1.) {
-        let bounds = mesh.calc_bounds();
-        let offset = vec2(
-            (clip.left() - bounds.left()).max(0.) - (bounds.right() - clip.right()).max(0.),
-            (clip.top() - bounds.top()).max(0.) - (bounds.bottom() - clip.bottom()).max(0.),
-        );
+        let offset = clip_offset(&mesh, clip);
         if offset != Vec2::ZERO {
             mesh.translate(offset);
             mouth += offset;
@@ -1172,8 +1156,14 @@ pub(super) fn paint(
         let at = shape.base + (src - tail_root(sex)) * shape.body_scale;
         let (top, bottom) = motion::body_section(sex, src);
         let belly = fish.project(
-            at, shape.body_y(Caudal::body_anchor(sex, top, bottom), bottom, shape.depth_scale(sex, src)),
-            0., fish.spine.sample(at),
+            at,
+            shape.body_y(
+                Caudal::body_anchor(sex, top, bottom),
+                bottom,
+                shape.depth_scale(sex, src),
+            ),
+            0.,
+            fish.spine.sample(at),
         );
         let offset = rect.min + rect.size() * vec2(0.57, 0.47) - belly;
         mesh.translate(offset);
@@ -1220,4 +1210,66 @@ pub(super) fn paint(
         mouth,
         center: pose.center + (mouth - natural_mouth),
     }
+}
+
+fn portrait_extents(pose: &Pose, clip: egui::Rect, portrait: bool) -> (f32, f32) {
+    if portrait {
+        (
+            (pose.center.x - clip.left()).max(clip.right() - pose.center.x),
+            (pose.center.y - clip.top()).max(clip.bottom() - pose.center.y),
+        )
+    } else {
+        (clip.width() * 0.48, clip.height() * 0.46)
+    }
+}
+
+fn swim_stroke(elevated: bool, effort: Option<f32>, portrait: bool, turning: f32) -> (f32, f32) {
+    if elevated {
+        (0., 0.)
+    } else if let Some(effort) = effort {
+        let stroke = 0.09 + 0.85 * smooth(0.12, 0.90, effort);
+        (stroke * (1. - 0.30 * turning), 0.34)
+    } else if portrait {
+        (0.31, 0.61)
+    } else {
+        (0.70 - 0.38 * turning, 0.61)
+    }
+}
+
+fn sort_mesh_by_depth(mesh: &mut Mesh, depths: &[f32]) {
+    debug_assert_eq!(mesh.vertices.len(), depths.len());
+    // The same textured fins and flanks are drawn from far to near.
+    let mut triangles: Vec<_> = mesh
+        .triangles()
+        .map(|[a, b, c]| {
+            (
+                depths[a as usize] + depths[b as usize] + depths[c as usize],
+                [a, b, c],
+            )
+        })
+        .collect();
+    triangles.sort_by(|a, b| a.0.total_cmp(&b.0));
+    mesh.indices.clear();
+    mesh.indices
+        .extend(triangles.into_iter().flat_map(|(_, triangle)| triangle));
+}
+
+fn inspector_fit_scale(mesh: &Mesh, center: Pos2, half_width: f32, half_height: f32) -> f32 {
+    let bounds = mesh.calc_bounds();
+    let span = (center - bounds.min).max(bounds.max - center);
+    (0.96 * half_width / span.x).min(0.96 * half_height / span.y)
+}
+
+fn scale_mesh_around(mesh: &mut Mesh, center: Pos2, scale: f32) {
+    for v in &mut mesh.vertices {
+        v.pos = center + (v.pos - center) * scale;
+    }
+}
+
+fn clip_offset(mesh: &Mesh, clip: egui::Rect) -> Vec2 {
+    let bounds = mesh.calc_bounds();
+    vec2(
+        (clip.left() - bounds.left()).max(0.) - (bounds.right() - clip.right()).max(0.),
+        (clip.top() - bounds.top()).max(0.) - (bounds.bottom() - clip.bottom()).max(0.),
+    )
 }

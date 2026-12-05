@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 116
+
+- Refactored 3D fish model assembly (`line_motion`): layout/motion calculations and mesh depth sorting extracted into helpers with no behavior change.
+
 ## Build 115
 
 - Genotype editor redesign: adult fish sample in a dedicated frame next to the controls, compact allele combo boxes, tightened background loci and sex chromosomes grids.
