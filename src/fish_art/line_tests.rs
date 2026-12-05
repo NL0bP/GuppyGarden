@@ -5,7 +5,7 @@ use bevy_egui::egui::{
 use guppy_garden::{
     Sex,
     lineage::{
-        Appearance, CARPET, GOLD_PEDUNCLE, Genome, HALF_BLACK, MACULATUS, MALINKA, PEARL, STREAKS,
+        Appearance, CARPET, DorsalForm, GOLD_PEDUNCLE, Genome, HALF_BLACK, MACULATUS, MALINKA, PEARL, STREAKS,
         Strain, TailForm, VAR,
     },
 };
@@ -169,6 +169,7 @@ fn stock() -> Appearance {
         fin_folds: Default::default(),
         grass: None,
         body: [122, 131, 139],
+        head_color: None,
         body_accent: None,
         half_black_strength: 255,
         cover_pigments: Default::default(),
@@ -177,8 +178,11 @@ fn stock() -> Appearance {
         albino_caudal_print: None,
         silverado_red: false,
         fin: [76, 160, 150],
+        tail_color: None,
         fin_accent: None,
         dorsal: None,
+        anal_color: None,
+        pelvic_color: None,
         dorsal_tint: 0,
         flank_spot: None,
         pectoral: None,
@@ -186,6 +190,7 @@ fn stock() -> Appearance {
         narrow_dumbo_copies: 0,
         ornaments: 0,
         tail_form: TailForm::Triangle,
+        dorsal_form: DorsalForm::Natural,
         tail_length: 62,
         tail_length_delta: 0,
         tail_angle: 68,

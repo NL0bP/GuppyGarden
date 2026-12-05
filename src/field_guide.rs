@@ -3,7 +3,7 @@ use guppy_garden::localization::{pick, text as tr};
 use guppy_garden::{
     Sex,
     breeding_room::Study,
-    lineage::{Appearance, Strain, TailForm, VisualMeasure},
+    lineage::{Appearance, Strain, TailForm},
 };
 
 pub(super) type BreederChoice = (Strain, Sex);
@@ -91,56 +91,6 @@ pub(super) fn standard_hint(target: TailForm) -> String {
         ));
     }
     hint
-}
-
-pub(super) fn standard_measure_reference(target: TailForm, measure: VisualMeasure) -> String {
-    let standard = &STANDARDS[standard_row(target)];
-    let reference = match measure {
-        VisualMeasure::BodyLength => guppy_garden::localized_format!(
-            "Длина корпуса · {} мм",
-            "Body length · {} mm",
-            target.show_body_mm()
-        ),
-        VisualMeasure::BodyDepth => guppy_garden::localized_format!(
-            "Высота корпуса · в описании не указана",
-            "Body depth · not specified in the description"
-        ),
-        VisualMeasure::TailLength => guppy_garden::localized_format!(
-            "Длина хвоста · {}",
-            "Tail length · {}",
-            standard.length.description("%")
-        ),
-        VisualMeasure::TailAngle => standard.opening.map_or_else(
-            || guppy_garden::localized_format!(
-                "Угол раскрытия · числовая норма не указана",
-                "Opening angle · no numeric value specified"
-            ),
-            |opening| {
-                guppy_garden::localized_format!(
-                    "Угол раскрытия · {}",
-                    "Opening angle · {}",
-                    opening.description("°")
-                )
-            },
-        ),
-        VisualMeasure::DorsalHeight => guppy_garden::localized_format!(
-            "Высота спинного · {}",
-            "Dorsal height · {}",
-            tr(standard.dorsal)
-        ),
-        VisualMeasure::DorsalLength => guppy_garden::localized_format!(
-            "Длина спинного · {}",
-            "Dorsal length · {}",
-            tr(standard.dorsal)
-        ),
-        VisualMeasure::AnalScale
-        | VisualMeasure::PectoralScale
-        | VisualMeasure::PelvicScale => guppy_garden::localized_format!(
-            "В описании стандарта не указано",
-            "Not specified in the standard description"
-        ),
-    };
-    guppy_garden::localized_format!("Стандарт · {}", "Standard · {}", reference)
 }
 
 pub(super) fn standard_comparison(
@@ -539,6 +489,7 @@ impl GuidePage {
         self.moscow_collection.start_fullscreen(book, settings, 0.);
     }
 
+    #[cfg(target_arch = "wasm32")]
     pub(super) fn moscow_compressor_playing(&self) -> bool {
         self.moscow_collection.compressor_playing()
     }

@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 117
+
+- Code review/cleanup: fixed bin test compilation (`Appearance` in `line_tests`), removed unused functions/import and `dead_code` warnings; synced outdated UI/format tests with current code.
+
 ## Build 116
 
 - Refactored 3D fish model assembly (`line_motion`): layout/motion calculations and mesh depth sorting extracted into helpers with no behavior change.

@@ -353,6 +353,7 @@ impl Page {
         self.fullscreen = None;
     }
 
+    #[cfg(target_arch = "wasm32")]
     pub(super) fn compressor_playing(&self) -> bool {
         self.fullscreen
             .as_ref()

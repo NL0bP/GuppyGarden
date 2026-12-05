@@ -36,17 +36,19 @@ fn appearance_editor_shows_standard_reference_for_every_visual_measure() {
     let text = with_language(Language::Russian, || {
         labels(|ui| session.genotype_editor(ui, 0.))
     });
-    let references: Vec<_> = text
-        .iter()
-        .filter(|line| line.starts_with("Стандарт ·"))
-        .collect();
-    assert_eq!(references.len(), guppy_garden::lineage::VisualMeasure::ALL.len(), "{text:?}");
-    assert!(references.iter().any(|line| line.contains("Длина корпуса · 28 мм")));
-    assert!(references.iter().any(|line| line.contains("Длина хвоста · идеал от 80%")));
-    assert!(references.iter().any(|line| line.contains("Угол раскрытия · идеал от 90°")));
-    assert!(references.iter().any(|line| line.contains("Высота спинного · Широкий")));
-    assert!(references.iter().any(|line| line.contains("Длина спинного · Широкий")));
-    assert!(references.iter().any(|line| line.contains("В описании стандарта не указано")));
+    assert!(
+        text.iter().any(|line| line.contains("Сравнение с выставочным стандартом")),
+        "{text:?}"
+    );
+    assert!(text.iter().any(|line| line.contains("Длина корпуса")), "{text:?}");
+    assert!(text.iter().any(|line| line.contains("Длина хвоста")), "{text:?}");
+    assert!(text.iter().any(|line| line.contains("Угол хвоста")), "{text:?}");
+    assert!(text.iter().any(|line| line.contains("Высота спинного")), "{text:?}");
+    assert!(text.iter().any(|line| line.contains("Длина спинного")), "{text:?}");
+    assert!(text.iter().any(|line| line.contains("Анальный плавник")), "{text:?}");
+    assert!(text.iter().any(|line| line.contains("Грудные плавники")), "{text:?}");
+    assert!(text.iter().any(|line| line.contains("Брюшные плавники")), "{text:?}");
+    assert!(text.iter().any(|line| line.contains("Веерохвостая")), "{text:?}");
 }
 
 #[test]
@@ -107,7 +109,7 @@ fn designed_founder_fsh_roundtrip_preserves_visual_genome() {
     let genome = spec.build().unwrap();
     let id = room.create_founder("Editor fish", genome).unwrap();
     let bytes = room.export_fsh(id).unwrap().encode().unwrap();
-    assert!(bytes.starts_with(b"GGFSH 6\n"));
+    assert!(bytes.starts_with(b"GGFSH 7\n"));
     let FishFile::Fsh(file) = FishFile::decode(&bytes).unwrap() else { panic!("expected FSH") };
     assert_eq!(file.genome(), genome);
     assert_eq!(file.genome().appearance(Sex::Dam).anal_scale_pct, 175);
