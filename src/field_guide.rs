@@ -220,6 +220,8 @@ fn standard_comparison_with_tip(
         dimension(look.dorsal_length_pct),
         dimension(look.dorsal_height_pct)
     ));
+    ui.label(format!("{} {}", tr("Форма спинного плавника ·"), look.dorsal_form.label()));
+    ui.weak(format!("{} {}", tr("В описании стандарта ·"), tr(form.dorsal)));
     dorsal_tip_comparison(ui, target, look.tail_length, body_mm, dorsal_tip_pct);
     ui.weak(tr("Предварительный осмотр применим к обоим полам. Длины сравниваются в боковой проекции взрослой игровой рыбы."));
 }

@@ -1,4 +1,5 @@
 use super::{BG, aquarium, egui, field_guide, fish_art, small, storage};
+use editor::EditorMode;
 use crate::birth_scene::{BirthPlayer, BirthScene};
 use egui::{RichText, Ui, vec2};
 use guppy_garden::localization::{Language, language, text as tr};
@@ -435,6 +436,18 @@ impl LineSession {
                 ui.horizontal_wrapped(|ui| {
                     ui.selectable_value(&mut self.editing, false, tr("Найти и сравнить рыб"));
                     ui.selectable_value(&mut self.editing, true, tr("Редактор генотипа"));
+                    ui.separator();
+                    ui.label(tr("Режим"));
+                    ui.selectable_value(
+                        &mut self.editor.mode,
+                        EditorMode::Appearance,
+                        tr("Внешность"),
+                    );
+                    ui.selectable_value(
+                        &mut self.editor.mode,
+                        EditorMode::Genotype,
+                        tr("Генотип"),
+                    );
                 });
                 ui.separator();
                 if self.editing {

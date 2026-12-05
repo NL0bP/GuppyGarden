@@ -135,9 +135,37 @@ pub enum DorsalForm {
     BlueGrassFan,
     HalfBlackSail,
     SilverLow,
+    Pointed,
+    BroadBlunt,
+    LongRounded,
+    Halfmoon,
+    CurvedPointed,
+    ShortRounded,
 }
 
 impl DorsalForm {
+    /// Shapes based on the photo references supplied for Guppy Garden.
+    pub const PHOTO_TEMPLATES: &'static [Self; 7] = &[
+        Self::Natural,
+        Self::CompactRound,
+        Self::TallFan,
+        Self::PhoenixRibbon,
+        Self::BlueGrassFan,
+        Self::HalfBlackSail,
+        Self::SilverLow,
+    ];
+
+    /// Simplified editor silhouettes. These are useful presets, not official
+    /// standalone IKGH categories.
+    pub const EDITOR_SILHOUETTES: &'static [Self; 6] = &[
+        Self::Pointed,
+        Self::BroadBlunt,
+        Self::LongRounded,
+        Self::Halfmoon,
+        Self::CurvedPointed,
+        Self::ShortRounded,
+    ];
+
     pub const ALL: &'static [Self] = &[
         Self::Natural,
         Self::CompactRound,
@@ -146,6 +174,12 @@ impl DorsalForm {
         Self::BlueGrassFan,
         Self::HalfBlackSail,
         Self::SilverLow,
+        Self::Pointed,
+        Self::BroadBlunt,
+        Self::LongRounded,
+        Self::Halfmoon,
+        Self::CurvedPointed,
+        Self::ShortRounded,
     ];
 
     pub fn label(self) -> &'static str {
@@ -157,6 +191,12 @@ impl DorsalForm {
             Self::BlueGrassFan => tr("Веер · Blue Grass"),
             Self::HalfBlackSail => tr("Высокий парус · HB Blue Grass"),
             Self::SilverLow => tr("Длинный низкий"),
+            Self::Pointed => tr("Заострённый"),
+            Self::BroadBlunt => tr("Широкий с тупым концом"),
+            Self::LongRounded => tr("Удлинённый округлый"),
+            Self::Halfmoon => tr("Парусообразный"),
+            Self::CurvedPointed => tr("Изогнутое остриё"),
+            Self::ShortRounded => tr("Короткий округлый"),
         }
     }
 
@@ -168,18 +208,40 @@ impl DorsalForm {
         let ellipse = (1. - x * x).max(0.).sqrt();
         let broad = (1. - x * x * x * x).max(0.).sqrt();
         let sail = (1. - x * x * x * x * x * x).max(0.).sqrt();
+        let pointed = |apex: f32, q: f32| {
+            if q <= apex {
+                q / apex
+            } else {
+                (1. - q) / (1. - apex)
+            }
+            .clamp(0., 1.)
+        };
         match self {
             Self::Natural => 1.,
             Self::CompactRound => 0.03 + 0.88 * ellipse,
             Self::TallFan => 0.06 + 0.94 * broad,
             Self::PhoenixRibbon => {
                 let peak = 0.29;
-                let side = if q < peak { q / peak } else { (q - peak) / (1. - peak) };
+                let side = if q < peak {
+                    q / peak
+                } else {
+                    (q - peak) / (1. - peak)
+                };
                 0.025 + 0.95 * (1. - side * side).max(0.).sqrt()
             }
             Self::BlueGrassFan => 0.08 + 0.78 * broad,
             Self::HalfBlackSail => 0.06 + 0.98 * sail,
             Self::SilverLow => 0.20 + 0.34 * ellipse,
+            Self::Pointed => 0.025 + 0.975 * pointed(0.28, q),
+            Self::BroadBlunt => {
+                let rise = (q / 0.20).min(1.);
+                let fall = ((1. - q) / 0.26).min(1.);
+                0.04 + 0.96 * rise.min(fall)
+            }
+            Self::LongRounded => 0.13 + 0.48 * broad,
+            Self::Halfmoon => 0.025 + 0.975 * sail,
+            Self::CurvedPointed => 0.025 + 0.975 * pointed(0.20, q).powf(0.72),
+            Self::ShortRounded => 0.025 + 0.78 * ellipse,
         }
     }
 
@@ -189,6 +251,7 @@ impl DorsalForm {
             Self::PhoenixRibbon => 0.24,
             Self::HalfBlackSail => 0.08,
             Self::SilverLow => 0.10,
+            Self::CurvedPointed => 0.22,
             _ => 0.,
         }
     }
@@ -202,6 +265,12 @@ impl DorsalForm {
             Self::BlueGrassFan => [55, 88, 52, 0, 75],
             Self::HalfBlackSail => [78, 100, 40, 8, 63],
             Self::SilverLow => [55, 54, 45, 10, 25],
+            Self::Pointed => [28, 100, 25, 0, 20],
+            Self::BroadBlunt => [72, 100, 70, 0, 65],
+            Self::LongRounded => [55, 60, 50, 0, 88],
+            Self::Halfmoon => [82, 100, 72, 0, 90],
+            Self::CurvedPointed => [68, 96, 20, 22, 38],
+            Self::ShortRounded => [24, 78, 22, 0, 85],
         }
     }
 

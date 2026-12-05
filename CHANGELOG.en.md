@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 115
+
+- Genotype editor redesign: adult fish sample in a dedicated frame next to the controls, compact allele combo boxes, tightened background loci and sex chromosomes grids.
+
 ## Build 114
 
 - Selected clearer video frames showing the full fish for every Dat Guppy sample.
