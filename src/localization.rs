@@ -4,17 +4,17 @@ use std::sync::LazyLock;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Language {
-    #[default]
     Russian,
+    #[default]
     English,
 }
 
 impl Language {
     pub fn from_code(code: &str) -> Self {
-        if code == "en" {
-            Self::English
-        } else {
+        if code == "ru" {
             Self::Russian
+        } else {
+            Self::English
         }
     }
 
@@ -27,7 +27,7 @@ impl Language {
 }
 
 thread_local! {
-    static LANGUAGE: Cell<Language> = const { Cell::new(Language::Russian) };
+    static LANGUAGE: Cell<Language> = const { Cell::new(Language::English) };
 }
 
 pub fn language() -> Language {

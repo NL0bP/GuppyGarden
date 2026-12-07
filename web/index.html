@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-video-source="local">
+<html lang="en" data-video-source="local">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -54,7 +54,7 @@
     const resourceLink = document.getElementById('resource-link');
     const youtubeClips = document.documentElement.dataset.videoSource === 'youtube';
     const returnButton = document.getElementById('return-to-game');
-    const languageKey = 'guppy-garden/language';
+    const languageKey = 'guppy-garden/language-v2';
     const messages = {
       ru: {
         title: 'Питомник гуппи', loading: 'Загружаем аквариум…',
@@ -67,9 +67,9 @@
         presentation: 'Game walkthrough', watch: 'Watch this moment on YouTube',
       },
     };
-    let language = 'ru';
+    let language = 'en';
     const urlLanguage = new URL(location.href).searchParams.get('lang');
-    try { language = localStorage.getItem(languageKey) === 'en' ? 'en' : 'ru'; } catch {}
+    try { language = localStorage.getItem(languageKey) === 'ru' ? 'ru' : 'en'; } catch {}
     if (urlLanguage === 'ru' || urlLanguage === 'en') language = urlLanguage;
     const applyLanguage = code => {
       language = code === 'en' ? 'en' : 'ru';

@@ -1,125 +1,54 @@
-# Питомник гуппи
+# Guppy Garden
 
-Игра на Rust и Bevy о селекции гуппи по потомству. Работает в браузере и отдельным приложением Windows. В «Селекции линий» можно составить пару из разных линий, исследовать выводок и продолжить разведение от конкретного сына или дочери.
+A Rust/Bevy game about guppy breeding and genetics. Runs in the browser and as a standalone Windows application. In **Line Breeding** you can pair fish from different lines, explore their offspring, and continue breeding from specific sons or daughters.
 
-При запуске открывается аквариум берлинцев в разделе **Атлас → Московские гуппи · 2023**. Для работы с сохранённой парой откройте **Селекцию**.
+When you start the game, you see a Berlin aquarium in the **Atlas → Moscow Guppies 2023** section. To work with a saved pair, open **Breeding**.
 
-Документация по окраске, наследованию и обменным файлам собрана в [справочнике по селекции](docs/guppy-colour-genetics.ru.md). Оригинальные материалы можно найти через [указатель локальной коллекции](references/README.md).
+Documentation on coloration, inheritance, and exchange files is collected in the [selection guide](docs/guppy-colour-genetics.en.md). Original materials can be found through the [local collection index](references/README.md).
 
-## Что нового в сборке 117
+**Русская версия: [README.ru.md](README.ru.md)**
 
-- Ревью/чистка кода: починена компиляция bin-тестов, убраны неиспользуемые функции/импорт и предупреждения; устаревшие UI/форматные тесты синхронизированы с текущим кодом.
+## What's New in Build 117
 
-## Что нового в сборке 116
+- Code review/cleanup: fixed bin test compilation (`Appearance` in `line_tests`), removed unused functions/imports and `dead_code` warnings; synced outdated UI/format tests with current code.
 
-- Рефакторинг формирования 3D-модели рыбки (`line_motion`): расчёт компоновки/движения и сортировка меша по глубине вынесены в отдельные функции без изменения поведения.
+## What's New in Build 116
 
-## Что нового в сборке 115
+- Refactored 3D fish model assembly (`line_motion`): layout/motion calculations and mesh depth sorting extracted into helpers with no behavior change.
 
-- Редизайн редактора генотипа: образец взрослой рыбы вынесен в отдельную рамку рядом с contrôleру, пары аллелей заменены на компактные комбобоксы, фоновые локусы и половые хромосомы сжаты.
+## What's New in Build 115
 
-[История изменений на русском](CHANGELOG.ru.md) · [English changelog](CHANGELOG.en.md)
+- Genotype editor redesign: adult fish sample in a dedicated frame next to the controls, compact allele combo boxes, tightened background loci and sex chromosomes grids.
 
-## Играть в браузере
+## Play in Browser
 
-[Играть онлайн на GitHub Pages](https://nl0bp.github.io/GuppyGarden/?screensaver=1). Сохранения хранятся в браузере для этого адреса. Ссылки на видео в Атласе ведут к нужному моменту оригинального ролика.
+[Play online on GitHub Pages (English)](https://nl0bp.github.io/GuppyGarden/?lang=en&screensaver=1). Saves are stored in the browser for this address. Links to videos in the Atlas lead to the relevant moment of the original video.
 
-Готовую локальную сборку распакуйте целиком, включая папку `media`, и запустите **start-local.cmd**. Нужен Python 3. Для запуска из каталога исходников используйте **play.cmd** после сборки. Оба файла открывают игру в браузере по адресу [127.0.0.1:8765](http://127.0.0.1:8765/).
+Download a ready local build, unzip the whole folder including the `media` folder, and run **start-local.cmd**. Python 3 is required. To run from the source directory use **play.cmd** after building. Both open the game in the browser at [127.0.0.1:8765](http://127.0.0.1:8765/).
 
-Для прямого запуска заставки добавьте `--screensaver` к команде запуска `guppy-garden.exe` или откройте ссылку при запущенном локальном сервере. В браузере **F11** разворачивает окно, **Esc** возвращает в Атлас. [Заставка на локальном сервере](http://127.0.0.1:8765/?screensaver=1)
+To launch the screensaver directly, add `--screensaver` to the `guppy-garden.exe` command or open the link while the local server is running. In the browser **F11** toggles fullscreen, **Esc** returns to the Atlas. [Screensaver on local server](http://127.0.0.1:8765/?screensaver=1)
 
-Кнопка **Помощь** или **F1** открывает справку по текущему разделу. Если вы впервые занимаетесь селекцией, выберите **Генетика с нуля**. Раскройте **Подсказку** рядом с выбранной парой, чтобы увидеть прогноз, или нажмите клетку таблицы Менделя и проследите путь обеих родительских копий. **Esc** возвращает к игре. Справку можно читать и печатать в отдельной вкладке. [Справка в браузере](http://127.0.0.1:8765/help.html) · [Текст отдельным файлом](docs/Help.ru.md)
+The **Help** button or **F1** opens help for the current section. If you're new to breeding, choose **Genetics from Scratch**. Expand the **Hint** next to the selected pair to see the forecast, or click a Mendelian table cell to trace both parental copies' paths. **Esc** returns to the game. Help can be read and printed in a separate tab. [Help in browser](http://127.0.0.1:8765/help.html) · [Text as separate file](docs/Help.en.md)
 
-Видеогид «Первые шаги» показывает, как настроить аквариум, получить первый выводок и осмотреть рыб. В озвученной версии также показаны фильтры «Только самцы» и «Только самки». [С русской озвучкой и субтитрами](docs/presentation/media/guppy-garden-quick-start-ru-voice.mp4) · [Только с субтитрами](docs/presentation/media/guppy-garden-quick-start-ru.mp4) · [Quick Start — English voice and captions](docs/presentation/media/guppy-garden-quick-start-en-voice.mp4)
+The "First Steps" video guide shows how to set up an aquarium, get the first litter, and examine fish. The voiced version also shows the "Males Only" and "Females Only" filters. [With Russian voice and subtitles](docs/presentation/media/guppy-garden-quick-start-ru-voice.mp4) · [Only with subtitles](docs/presentation/media/guppy-garden-quick-start-ru.mp4) · [Quick Start — English voice and captions](docs/presentation/media/guppy-garden-quick-start-en-voice.mp4)
 
-Как передать весь выводок, отмеченных мальков или одну гуппи и где найти их после обмена, показано в ролике «Обмен икрой и рыбками». [С русской озвучкой и субтитрами](docs/presentation/media/guppy-exchange-ru.mp4) · [Fish and Roe Exchange — English voice and captions](docs/presentation/media/guppy-exchange-en.mp4)
+How to transfer a whole litter, marked fry, or a single guppy and where to find them after exchange is shown in the "Egg and Fish Exchange" video. [With Russian voice and subtitles](docs/presentation/media/guppy-exchange-ru.mp4) · [Fish and Roe Exchange — English voice and captions](docs/presentation/media/guppy-exchange-en.mp4)
 
-## Начать с «Гольфстрима»
+## Getting Started with "Gulf Stream"
 
-1. В новом питомнике уже выбраны самка московской синей линии и перламутровый жёлтый самец. Нажмите **Скрестить пару**. Малёк получает аллели от своих родителей. По умолчанию карточка показывает взрослый облик.
-2. Нажмите на имя малька для осмотра. У понравившейся дочери выберите **Оставить в пару**, а под аквариумом — **Дочь F1 × Мальборо**. Эта кнопка использует выбранную дочь. Если все мальки оказались самцами, получите ещё один выводок от исходной пары.
-3. Снова нажмите **Скрестить пару**. В **Журнале** откройте малька из нового выводка. Через карточку матери можно дойти до обоих исходных производителей. В **Семьях** можно завести параллельную ветвь или добавить производителя из другой линии.
+1. A new nursery already has a Moscow Blue female and a Pearly Yellow male selected. Click **Cross Pair**. Fry receive alleles from their parents. By default the card shows the adult appearance.
+2. Click on a fry's name to inspect. For a favorite daughter, choose **Keep in Pair**, and below the aquarium — **Daughter F1 × Marlboro**. This button uses the selected daughter. If all fry turn out male, get another litter from the original pair.
+3. Click **Cross Pair** again. In the **Journal** open a fry from the new litter. Through the mother's card you can trace back to both original founders. In **Families** you can start a parallel branch or add a producer from another line.
 
-Обычный игровой выводок содержит 18–32 малька. Рядом с кнопкой скрещивания можно задать численность вплоть до 120. **Весь выводок** показывает каждую рыбу в сетке на всю ширину окна. Передвигайте ползунок возраста и отмечайте мальков, чей окрас хотите проследить до взрослого возраста. **Аквариум на весь экран** показывает, как плавают рыбы выбранного выводка. Длина корпуса, его высота, размер спинного и пропорции хвостового плавника наследуются по количественной игровой модели.
+A typical game litter contains 18–32 fry. Next to the cross button you can set the count up to 120. **Whole Litter** shows every fish in a grid across the full window width. Move the age slider and mark fry whose coloration you want to track to adult age. **Fullscreen Aquarium** shows the selected litter's fish swimming. Body length, body height, dorsal fin size, and tail fin proportions are inherited via the quantitative game model.
 
-На экране **Скрещивание** и в карточке взрослой самки откройте **Наблюдение перед родами**. Сравните брюшко в начале и на выбранной неделе, затем перейдите к записанному выводку этой самки. В **Опытах** выберите **Откуда берётся оранжевый цвет?**, задайте два рациона и проследите, как проявляются пятна на боках одного самца.
+On the **Crossing** screen and in an adult female's card, open **Pre-Birth Observation**. Compare the belly at the start and at a chosen week, then proceed to the recorded litter of that female. In **Experiments**, choose **Where Does Orange Color Come From?**, set two rationes, and trace how spots manifest on the sides of a male.
 
-## Генотип, фенотип и отбор
+## Genotype, Phenotype, and Selection
 
-- **Отбор → Редактор генотипа** даёт выбрать пол, обе копии `blond`, фоновые локусы M/G/E/X и факторы на половых хромосомах. Рыба рядом показывает получившийся фенотип. В разделе **Телосложение и спинной плавник** доступны обе наследуемые копии каждого промера. Можно начать с имеющейся рыбы через **Осмотр → Взять генотип за основу**. Кнопка **Создать и поставить в пару** добавляет в родословную нового именованного основателя.
-- **Отбор → Найти и сравнить рыб** помогает искать по видимым признакам и носительству, сравнивать двух особей и подбирать производителей под выставочный стандарт. Проценты размеров плавников относятся к длине корпуса без хвоста.
-- **Таблица Менделя** показывает решётку Пеннета для действующей пары. Для уже родившихся мальков нажмите **Таблица для выводка**. В ней можно сопоставить ожидаемые доли генотипов и фенотипов с фактическими числами. Малый выводок может отклоняться от теоретического соотношения.
+- **Selection → Genotype Editor** lets you choose sex, both `blond` copies, background loci M/G/E/X, and factors on sex chromosomes. The fish next to it shows the resulting phenotype. In the **Body Build and Dorsal Fin** section, both inherited copies of each measurement are available. You can start from an existing fish via **Inspect → Take Genotype as Basis**. The **Create and Put in Pair** button adds a new named founder to the pedigree.
+- **Selection → Find and Compare Fish** helps search by visible traits and carrier status, compare two individuals, and pick producers for the show standard. Fin size percentages refer to body length excluding the tail.
 
-В **Опытах** есть семейные сценарии и отдельный опыт с рационом. В **Атласе** доступны подписанные изображения из коллекции, родословные, исходные числа наблюдений и 13 выставочных форм хвоста. У доступной в игре линии кнопки **Взять самку** и **Взять самца** добавляют рыбу в активную пару. В карточке рыбы можно сравнить её силуэт и пропорции с выбранным стандартом. [Материалы коллекции](docs/guppy-collection-guide.ru.md)
+---
 
-У `blond`, спинного пятна `maculatus`, хвоста `Var` и «малинки» действуют свои правила наследования. Откройте **Условия спаривания и прогноз** для своей пары. Там же можно выбрать групповое спаривание или повторный помёт. В журнале записываются известные и возможные родители. Для декоративных линий, известных по фотографиям, оттенки, форма, рисунок и прочность хвоста передаются по приближённой модели. В каждом опыте указано, что наблюдали авторы. [Источники и результаты скрещиваний](docs/guppy-breeding-sources.ru.md)
-
-## Учебный опыт blond
-
-Откройте **Опыты → Опыт blond**, чтобы определить носителя по потомству. Кнопка **Все опыты** возвращает к каталогу. **Перенести семью в селекцию линий** добавляет основателей и выводки в общую коллекцию под названием «Семья из опыта blond». У перенесённых рыб сохраняются обе копии `blond` и известная родословная. Другим признакам задан исходный игровой облик дикого типа.
-
-В учебном журнале одна запись соответствует шести малькам. **Получить 24 малька** добавляет четыре выводка от выбранной пары, **Все потомки** открывает общую сетку рыб из записанных выводков.
-
-1. В аквариуме светлая самка Лагуна и два серых самца, Янтарь и Риф. Только один из самцов несёт аллель `blond`. Его генотип задаётся при создании питомника и сохраняется между запусками.
-2. Нажмите **Скрестить пару**. В списке под аквариумом смените самца, оставив ту же самку, и получите второй выводок. В журнале у каждого выводка указаны мать, отец, поколение и число серых и светлых мальков.
-3. Если у серого самца родился хотя бы один светлый малёк, отец передал ему аллель `b`. Рядом с его именем появится кнопка перехода к этому выводку. По условию опыта носитель среди двух исходных самцов один, поэтому теперь известен и генотип второго. Если пока рождались только серые мальки, повторите скрещивание. Итоги проверок со светлыми самками накапливаются отдельно для Янтаря и Рифа.
-4. Выберите светлых самца и самку щелчком по их карточкам и скрестите. От такой пары все мальки унаследуют светлый фон. Кнопки **Раньше** и **Позже** позволяют взять рыбу из любого предыдущего выводка. В журнале останется номер первого выводка от двух светлых родителей.
-
-В опыте известны оба родителя каждого малька. Красные плавники — общий признак оформления этой игровой линии. Светлый и серый фон различимы по туловищу. Размер выводка принят равным шести, молодь сразу доступна для отбора. Основатели относятся к поколению 0. Номер поколения потомка на единицу больше, чем у родителя с бо́льшим номером поколения.
-
-## Наследование
-
-Каждый малёк получает по одному аллелю от матери и от отца. Обычный аллель обозначен `+`, рецессивный `blond` обозначен `b`. Светлый фон проявляется при `b/b` у обоих полов. Серые рыбы могут иметь генотип `+/+` или `+/b`.
-
-| Родительские генотипы | Серый фон | Светлый фон |
-| --- | ---: | ---: |
-| `+/+ × b/b` | 100%, все носители | 0% |
-| `+/b × b/b` | 50%, все носители | 50% |
-| `+/b × +/b` | 75% | 25% |
-| `b/b × b/b` | 0% | 100% |
-
-Проценты относятся к каждому мальку. При `+/b × b/b` вероятность шести серых подряд составляет 1/64. В опыте Goodrich, Hine и Lesher от светлой самки и серого самца-носителя получили 82 малька дикого фона и 80 светлых. [Материалы по селекции и ссылки на первоисточники](docs/guppy-breeding-sources.ru.md)
-
-## Сохранения
-
-В браузере журнал хранится в локальном хранилище профиля для адреса `http://127.0.0.1:8765/`. Открывайте тот же адрес в том же профиле браузера, чтобы продолжить игру. У приложения Windows своё сохранение.
-
-В Windows журнал линий хранится в `%LOCALAPPDATA%\GuppyGarden\GuppyGarden\data\lines.json`, учебный опыт — в соседнем `blond.json`. Пары, семейные ветви и выводки сохраняются после действий игрока. Для отдельного питомника можно указать другой каталог переменной окружения `GUPPY_GARDEN_DATA_DIR` перед запуском.
-
-Если найдено сохранение первого прототипа `garden.json`, в разделе **Опыты** появится **Старый аквариум**. Там действуют исходные правила трёх цветов, хвоста и крапа.
-
-## Сборка и запуск
-
-Для пересборки веб-версии нужны Python 3.11+, цель Rust `wasm32-unknown-unknown` и `wasm-bindgen-cli` версии, указанной в `Cargo.lock`. Команда собирает Rust в конфигурации Release и формирует готовую раздачу в `target/web`.
-
-```powershell
-python web/build.py
-```
-
-GitHub Actions публикует онлайн-сборку из `main`. Та же команда с `--pages` создаёт файлы сайта в `target/pages` для локальной проверки.
-
-GitHub Pages и локальный ZIP берут номер выпуска из английского журнала изменений. Команда `python -m web.release_version` сверяет его с русским журналом и проверяет, что в README перечислены не более трёх последних сборок.
-
-Для самостоятельной сборки с локальными видео Fish Keeping Tips скопируйте их из готового архива в `web/media` с сохранением подпапок. Имена перечислены в [списке локальных фрагментов](web/media/local-clips.json). Сборка из репозитория проходит и без этих восьми файлов.
-
-Для запуска из каталога проекта требуется Rust и системный линкер.
-
-```powershell
-cargo run --locked --profile dev
-```
-
-Для визуальной проверки наследуемых пятен и выемок запустите отдельный тестовый питомник.
-
-```powershell
-cargo run --locked --profile dev --features variation-preview --bin guppy-garden -- --variation-preview
-```
-
-В тестовом питомнике шанс нового изменения повышен с 2% до 50% на малька. Нажмите **Скрестить пару**, откройте выводок и переключите возраст на **Взрослые**. Сравните рыб одного пола в боковом виде. Питомник живёт до закрытия окна и открывается пустым при каждом запуске. Сохранение и экспорт рыбы и икры в этом режиме недоступны. Опция включается только в настольной сборке Debug с указанным флагом. Другие настольные сборки с аргументом `--variation-preview` завершаются с кодом 2 до открытия данных питомника.
-
-Постоянные тесты запускаются той же сборочной конфигурацией.
-
-```powershell
-cargo test --locked --profile dev
-```
-
-Запуск Bevy и платформенные функции находятся в `src/main.rs`. Приложение и переходы между разделами определены в `src/app.rs`, история экранов — в `src/navigation.rs`. Каталог и учебные аквариумы находятся в `src/experiments`, экраны селекции — в `src/lines_ui`. Правила наследования линий находятся в `src/lineage`, семейный учёт — в `src/breeding_room.rs`, справочник — в `src/field_guide`. Исходные текстуры и фотографии находятся в `assets`, рендер рыб — в `src/fish_art`. Форматы сохранений описаны в `src/storage.rs`.
+*This project is a work in progress. Contributions and feedback are welcome.*

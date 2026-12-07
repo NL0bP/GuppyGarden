@@ -19,7 +19,7 @@ def release_number(project: Path) -> int:
     if russian[0] != current:
         raise ValueError(f"CHANGELOG.ru.md: expected Build {current}, found {russian[0]}")
 
-    overview = build_headings(project / "README.md", "Что нового в сборке|В сборке")
+    overview = build_headings(project / "README.md", "Что нового в сборке|В сборке|What's New in Build|Build")
     if len(overview) > 3:
         raise ValueError("README.md: keep at most three build descriptions")
     if overview != english[:len(overview)] or overview != russian[:len(overview)]:
