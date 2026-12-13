@@ -43,6 +43,7 @@ fn beginner_pair_tip_links_to_the_lesson_and_the_same_pairs_table_in_both_langua
 
 #[test]
 fn birth_scene_plays_after_cross_and_replays_the_selected_record_without_breeding_again() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let mut game = Nursery::open_in(None);
     game.lines.open_tab(crate::lines_ui::Tab::Tank);
@@ -99,6 +100,7 @@ fn blond_birth_finishes_in_english_and_can_be_replayed_without_changing_the_broo
 
 #[test]
 fn full_screen_keeps_the_journal_brood_and_returns_to_the_same_record() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let dir = tempfile::tempdir().unwrap();
     let ctx = egui::Context::default();
     let mut game = Nursery::open_in(Some(dir.path()));
@@ -193,6 +195,7 @@ fn comparing_a_mothers_weeks_opens_her_recorded_brood_without_breeding_again() {
 
 #[test]
 fn compact_brood_portraits_use_most_of_the_available_card_width() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let dir = tempfile::tempdir().unwrap();
     let ctx = egui::Context::default();
     let mut game = Nursery::open_in(Some(dir.path()));
@@ -238,6 +241,7 @@ fn the_actual_ui_font_contains_the_symbols_in_genetic_formulas_and_family_charts
 
 #[test]
 fn open_help_from_the_nursery_and_return_with_escape_without_changing_either_family() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let dir = tempfile::tempdir().unwrap();
     let mut game = Nursery::open_in(Some(dir.path()));
     let ctx = egui::Context::default();
@@ -261,9 +265,14 @@ fn open_help_from_the_nursery_and_return_with_escape_without_changing_either_fam
 }
 
 fn inspect_dam(ctx: &egui::Context, game: &mut Nursery) {
+    inspect_parent(ctx, game, Sex::Dam);
+}
+
+fn inspect_parent(ctx: &egui::Context, game: &mut Nursery, sex: Sex) {
+    let id = game.lines.book.family().pair[sex.slot()];
+    let name = game.lines.book.name(id);
     let dam = game.lines.book.family().pair[Sex::Dam.slot()];
-    let name = game.lines.book.name(dam);
-    let caption = format!("{} · {name}", Sex::Dam.label());
+    let caption = format!("{} · {}", Sex::Dam.label(), game.lines.book.name(dam));
     let output = scroll_to_action(ctx, game, &caption, 0, render_app);
     let caption_center = output.shapes.iter().find_map(|entry| match &entry.shape {
         egui::Shape::Text(text) if text.galley.text() == caption => {
@@ -281,7 +290,8 @@ fn inspect_dam(ctx: &egui::Context, game: &mut Nursery) {
         }
         _ => None,
     }).unwrap_or_else(|| panic!("no portrait stage contains visible caption {caption:?} at {caption_center:?}"));
-    let point = Pos2::new(stage.left() + stage.width() * 0.25, stage.center().y);
+    let fraction = if sex == Sex::Dam { 0.25 } else { 0.75 };
+    let point = Pos2::new(stage.left() + stage.width() * fraction, stage.center().y);
     frame(ctx, game, vec![Event::PointerMoved(point)]);
     click_at(ctx, game, point, render_app);
     let inspected = frame(ctx, game, Vec::new());
@@ -290,6 +300,22 @@ fn inspect_dam(ctx: &egui::Context, game: &mut Nursery) {
         "click at {point:?} did not open the inspector, stage {stage:?}, caption {caption:?}"
     );
     assert!(visible_text(&inspected, |s| s == name), "inspector heading must name {name}");
+}
+
+#[test]
+fn blender_surface_profiles_switch_without_editing_the_male() {
+    let ctx = egui::Context::default();
+    let mut game = Nursery::open_in(None);
+    game.lines.open_tab(crate::lines_ui::Tab::Tank);
+    let id = game.lines.book.family().pair[Sex::Sire.slot()];
+    let genome = game.lines.book.fish(id).unwrap().genome.clone();
+    inspect_parent(&ctx, &mut game, Sex::Sire);
+    for (label, active) in [("Try fan", true), ("Try delta", true), ("Try delta", false)] {
+        click_with(&ctx, &mut game, label, render_app);
+        let out = app_frame(&ctx, &mut game, Vec::new(), render_app);
+        assert_eq!(visible_text(&out, |s| s.contains("Measurements and genetics")), active);
+        assert_eq!(game.lines.book.fish(id).unwrap().genome, genome);
+    }
 }
 
 #[test]
@@ -315,11 +341,16 @@ fn inspection_turns_the_same_fish_to_show_both_sides() {
         head > tail
     };
     inspect_dam(&ctx, &mut game);
+    game.language = Language::Russian;
     let initial_direction = faces_right(&mut game);
     press(&mut game, "Развернуть на 180°");
     assert_ne!(faces_right(&mut game), initial_direction);
     press(&mut game, "Развернуть на 180°");
     assert_eq!(faces_right(&mut game), initial_direction);
+    press(&mut game, "Спереди");
+    press(&mut game, "Сверху");
+    press(&mut game, "Снизу");
+    press(&mut game, "Вид сбоку");
     game.language = Language::English;
     press(&mut game, "Turn 180°");
     assert_ne!(faces_right(&mut game), initial_direction);
@@ -329,6 +360,7 @@ fn inspection_turns_the_same_fish_to_show_both_sides() {
 
 #[test]
 fn editing_a_parent_creates_a_named_founder_and_its_visible_phenotype_without_mutating_ancestry() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let dir = tempfile::tempdir().unwrap();
     let ctx = egui::Context::default();
     let mut game = Nursery::open_in(Some(dir.path()));
@@ -338,7 +370,15 @@ fn editing_a_parent_creates_a_named_founder_and_its_visible_phenotype_without_mu
     let original = game.lines.book.fish(id).unwrap().genome;
     inspect_dam(&ctx, &mut game);
     press(&mut game, "Взять генотип за основу");
-    press(&mut game, "Генотип");
+    let blond = original.genotype().blond;
+    let current = match blond {
+        [false, false] => "+/+",
+        [false, true] => "+/b",
+        [true, false] => "b/+",
+        [true, true] => panic!("expected a non-blond dam"),
+    };
+    press(&mut game, current);
+    frame(&ctx, &mut game, vec![]);
     press(&mut game, "b/b");
     let preview = app_frame(&ctx, &mut game, Vec::new(), render_app);
     assert!(
@@ -363,6 +403,7 @@ fn editing_a_parent_creates_a_named_founder_and_its_visible_phenotype_without_mu
 
 #[test]
 fn brood_overview_reaches_the_last_of_48_fish_and_opens_that_litters_mendel_table() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let dir = tempfile::tempdir().unwrap();
     let mut game = Nursery::open_in(Some(dir.path()));
     game.lines.open_tab(crate::lines_ui::Tab::Tank);
@@ -438,6 +479,7 @@ fn brood_overview_reaches_the_last_of_48_fish_and_opens_that_litters_mendel_tabl
 }
 #[test]
 fn help_opens_the_presentation_and_can_switch_the_game_to_english() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let mut game = Nursery::open_in(None);
     let original = game.lines.book.family().pair;
@@ -485,6 +527,7 @@ fn help_opens_the_presentation_and_can_switch_the_game_to_english() {
 
 #[test]
 fn direct_screensaver_start_opens_the_atlas_without_controls_and_escape_returns() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let mut game = Nursery::open_in(None);
     assert!(!game.lines.fullscreen_aquarium_open());
@@ -506,7 +549,38 @@ fn direct_screensaver_start_opens_the_atlas_without_controls_and_escape_returns(
 }
 
 #[test]
+fn atlas_editor_opens_from_the_main_toolbar_and_protects_the_draft_on_back() {
+    let ctx = egui::Context::default();
+    crate::appearance::configure(&ctx);
+    ctx.style_mut(|style| style.animation_time = 0.);
+    let mut game = Nursery::open_in(None);
+    game.language = Language::Russian;
+    let initial = game.lines.location();
+    click_label(&ctx, &mut game, "Редактировать модель");
+    let editing = game.lines.location();
+    assert!(editing != initial);
+    click_label(&ctx, &mut game, "Плавники");
+    let controls = frame(&ctx, &mut game, vec![]);
+    for label in ["Раскрытие брюшных, %", "Длина спинного, %"] {
+        assert!(controls.shapes.iter().any(|entry| {
+            matches!(&entry.shape, egui::Shape::Text(t)
+                if t.galley.text() == label && entry.clip_rect.contains_rect(
+                    egui::Rect::from_min_size(t.pos, t.galley.size())))
+        }), "clipped fin control {label}");
+    }
+    click_label(&ctx, &mut game, "Взять цвета");
+    assert!(labels(&ctx, &mut game).iter().any(|label| label == "Есть изменения"));
+    click_history_arrow(&ctx, &mut game, "←");
+    click_label(&ctx, &mut game, "Остаться");
+    assert!(game.lines.location() == editing);
+    click_label(&ctx, &mut game, "Сохранить модель");
+    click_label(&ctx, &mut game, "К атласу");
+    assert!(game.lines.location() == initial);
+}
+
+#[test]
 fn atlas_fullscreen_returns_to_the_section_it_was_opened_from() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let mut game = Nursery::open_in(None);
     open_test_panel(&ctx, &mut game, "РАЗДЕЛЫ АТЛАСА");
@@ -534,6 +608,7 @@ fn atlas_fullscreen_returns_to_the_section_it_was_opened_from() {
 
 #[test]
 fn screen_history_restores_atlas_tabs_and_replaces_the_forward_path_after_a_new_visit() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let mut game = Nursery::open_in(None);
     let press = |game: &mut Nursery, label| click_with(&ctx, game, label, render_app);
@@ -570,6 +645,7 @@ fn screen_history_restores_atlas_tabs_and_replaces_the_forward_path_after_a_new_
 
 #[test]
 fn blond_is_listed_with_the_other_experiments_and_uses_the_shared_navigation() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let mut game = Nursery::open_in(None);
     let press = |game: &mut Nursery, text| click_with(&ctx, game, text, render_app);
@@ -600,6 +676,7 @@ fn blond_is_listed_with_the_other_experiments_and_uses_the_shared_navigation() {
 
 #[test]
 fn desktop_toolbar_starts_open_and_keeps_its_manual_state_during_navigation() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let mut game = Nursery::open_in(None);
     let menu_visible = |output: FullOutput| output.shapes.iter().any(|entry| {
@@ -658,6 +735,7 @@ fn compact_toolbar_keeps_its_collapse_button_on_the_brand_row() {
 
 #[test]
 fn main_toolbar_aligns_the_logo_and_tab_buttons() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     for width in [1000., 1500.] {
         let ctx = egui::Context::default();
         ctx.set_fonts(game_fonts());
@@ -689,6 +767,7 @@ fn main_toolbar_aligns_the_logo_and_tab_buttons() {
 
 #[test]
 fn wide_toolbar_stays_above_the_atlas_tip_when_pinned_or_hovered() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     ctx.set_fonts(game_fonts());
     appearance::configure(&ctx);
@@ -743,6 +822,7 @@ fn wide_toolbar_stays_above_the_atlas_tip_when_pinned_or_hovered() {
 
 #[test]
 fn each_main_screen_starts_with_named_collapsed_panels() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let mut game = Nursery::open_in(None);
     for (section, left, right) in [
@@ -761,6 +841,7 @@ fn each_main_screen_starts_with_named_collapsed_panels() {
 
 #[test]
 fn screen_history_returns_to_blond_offspring_without_repeating_the_cross() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let mut game = Nursery::open_in(None);
     let press = |game: &mut Nursery, label| click_with(&ctx, game, label, render_app);
@@ -780,6 +861,7 @@ fn screen_history_returns_to_blond_offspring_without_repeating_the_cross() {
 
 #[test]
 fn reset_progress_clears_all_game_saves_only_after_confirmation() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let dir = tempfile::tempdir().unwrap();
     let lines = dir.path().join("lines.json");
     let blond = storage::file_in(dir.path(), ColorModel::Blond);
@@ -841,6 +923,7 @@ fn reset_progress_clears_all_game_saves_only_after_confirmation() {
 
 #[test]
 fn reset_progress_requires_the_write_lock_and_resumes_after_a_storage_error() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let dir = tempfile::tempdir().unwrap();
     let lines = dir.path().join("lines.json");
     let blond = storage::file_in(dir.path(), ColorModel::Blond);

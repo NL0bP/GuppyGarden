@@ -4,7 +4,7 @@ use std::io;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 #[cfg(windows)]
-pub(super) use native::choose;
+pub(in crate::lines_ui) use native::{choose, choose_photo};
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) use native::{read, save};
 
@@ -31,12 +31,20 @@ mod browser {
     #[wasm_bindgen]
     extern "C" {
         #[wasm_bindgen(catch, js_namespace = window, js_name = chooseGuppyRoe)]
-        fn choose_file(max_bytes: usize, callback: &JsValue) -> Result<(), JsValue>;
+        fn choose_file(max_bytes: usize, callback: &JsValue, accept: &str) -> Result<(), JsValue>;
         #[wasm_bindgen(catch, js_namespace = window, js_name = downloadGuppyRoe)]
         fn download_file(name: &str, bytes: &[u8]) -> Result<(), JsValue>;
     }
 
     pub(crate) fn choose(ctx: &egui::Context) -> PendingRead {
+        begin_read(ctx, FishFile::MAX_BYTES, ".fsh,.fish,.roe")
+    }
+
+    pub(crate) fn choose_photo(ctx: &egui::Context, max_bytes: usize) -> PendingRead {
+        begin_read(ctx, max_bytes, ".png,.jpg,.jpeg")
+    }
+
+    fn begin_read(ctx: &egui::Context, max_bytes: usize, accept: &str) -> PendingRead {
         let pending = Arc::new(Mutex::new(None));
         let result = pending.clone();
         let ctx = ctx.clone();
@@ -50,7 +58,7 @@ mod browser {
             *result.lock().unwrap() = Some(outcome);
             ctx.request_repaint();
         });
-        match choose_file(FishFile::MAX_BYTES, callback.as_ref()) {
+        match choose_file(max_bytes, callback.as_ref(), accept) {
             Ok(()) => callback.forget(),
             Err(_) => *pending.lock().unwrap() = Some(Err(ReadError::Failed)),
         }
@@ -85,4 +93,4 @@ mod browser {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub(super) use browser::{PendingRead, choose, save, take_result};
+pub(in crate::lines_ui) use browser::{PendingRead, choose, choose_photo, save, take_result};

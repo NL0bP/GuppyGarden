@@ -9,6 +9,8 @@ mod line_skin;
 pub(super) use line_skin::orange::DietPortraits;
 #[cfg(test)]
 mod line_tests;
+#[cfg(test)]
+pub(crate) use line_tests::audit::studio_portrait;
 mod motion;
 mod pelvic;
 mod reference_motion;
@@ -201,6 +203,11 @@ pub(super) struct InspectionAngle {
 }
 
 impl InspectionAngle {
+    pub(super) const LEFT: Self = Self { yaw: std::f32::consts::PI, elevation: 0. };
+    pub(super) const FRONT: Self = Self { yaw: std::f32::consts::FRAC_PI_2, elevation: 0. };
+    pub(super) const TOP: Self = Self { yaw: 0., elevation: std::f32::consts::FRAC_PI_2 };
+    pub(super) const BOTTOM: Self = Self { yaw: 0., elevation: -std::f32::consts::FRAC_PI_2 };
+
     pub(super) fn turn_around(&mut self) {
         use std::f32::consts::{PI, TAU};
         self.yaw = (self.yaw + PI).rem_euclid(TAU);
@@ -211,6 +218,19 @@ impl InspectionAngle {
         self.yaw = (self.yaw - delta.x * 0.012).rem_euclid(TAU);
         self.elevation = (self.elevation + delta.y * 0.012).clamp(-FRAC_PI_2, FRAC_PI_2);
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Outline {
+    Fan,
+    Delta,
+}
+
+pub(super) fn inspect_outline(
+    painter: &Painter, look: guppy_garden::lineage::Appearance, center: Pos2,
+    angle: InspectionAngle, time: f32, form: Outline,
+) {
+    line_motion::outline::inspect(painter, look, center, angle, time, form);
 }
 
 pub(super) fn inspect_line(

@@ -193,6 +193,10 @@ pub(super) struct Page {
 }
 
 impl Page {
+    pub(super) fn reference(&self) -> super::video_reference::Reference<'static> {
+        super::video_reference::Reference::shot(SOURCE, EXAMPLES[self.selected].second)
+    }
+
     pub(super) fn aquarium_stock(&self) -> Strain {
         EXAMPLES[self.selected].strain
     }
@@ -288,7 +292,7 @@ impl Page {
         let timestamp = format!("{:02}:{:02}", seconds / 60, seconds % 60);
         crate::media::clip(ui, SOURCE, seconds, &format!("{} · {timestamp}", tr("Фрагмент ролика")), sample.strain.label());
         let picked = super::take_line(ui, sample.strain);
-        super::video_reference::pair(ui, super::video_reference::Reference::shot(SOURCE, seconds), sample.strain);
+        super::video_reference::pair(ui, self.reference(), sample.strain);
         picked
     }
 }

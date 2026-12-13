@@ -38,6 +38,10 @@ pub(super) struct Page {
 }
 
 impl Page {
+    pub(super) fn reference(&self) -> super::video_reference::Reference<'static> {
+        super::video_reference::Reference::shot("y4_nitoDnZw", FISH[self.selected].seconds)
+    }
+
     pub(super) fn aquarium_stock(&self) -> Option<Strain> {
         let fish = &FISH[self.selected];
         match (fish.code, self.alternate) {
@@ -102,7 +106,7 @@ impl Page {
                 "Guppies in a planted aquarium",
             ));
             ui.label(pick("В MS65 автор показывает общую группу гуппи и кормление с поверхности. У отдельных рыб нет подписей. Для выбора производителей откройте один из эпизодов MS1–MS59.", "MS65 shows a mixed group of guppies feeding at the surface. Individual fish are unlabelled. Choose a breeder from one of the MS1–MS59 entries."));
-            super::video_reference::Reference::shot("y4_nitoDnZw", t).paint(ui, 275.);
+            self.reference().paint(ui, 275.);
             return None;
         };
         let alternative = match fish.code {
@@ -144,14 +148,9 @@ impl Page {
             _ => {}
         }
         crate::media::fish_keeping_tips::atlas_reference(ui, stock);
-        super::video_reference::pair(ui, super::video_reference::Reference::shot("y4_nitoDnZw", t), stock);
+        super::video_reference::pair(ui, self.reference(), stock);
         crate::appearance::collapsing_wrapped(ui, pick("Признаки игрового самца", "Traits of the male in the game"), |ui| {
-                use guppy_garden::{Sex, lineage::Genome};
-                ui.label(
-                    Genome::founder(stock, Sex::Sire)
-                        .appearance(Sex::Sire)
-                        .description(),
-                );
+                ui.label(crate::atlas_models::stock(stock, guppy_garden::Sex::Sire).description());
             });
         ui.weak(pick("MS — номер в каталоге автора. Игровая пара подобрана по видимым признакам. Наследование окраса и формы плавников рассчитывает модель игры.", "MS is the code in the filmmaker’s catalogue. The game pair represents visible traits. Colour and fin inheritance follow the game model."));
         super::take_line(ui, stock)

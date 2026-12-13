@@ -258,6 +258,7 @@ const TOP_FIVE: [(Entry, u16); 5] = [
 
 const MOSAIC_URL: &str = "-FPw93qhC5Y";
 const CHART_URL: &str = "klP2yg95bkY";
+const TOP_FIVE_URL: &str = "fh8WeX0-9Ew";
 
 #[derive(Default)]
 pub(super) struct Page {
@@ -270,6 +271,29 @@ pub(super) fn title() -> &'static str {
 }
 
 impl Page {
+    pub(super) fn editor_photo(&self) -> Option<image::RgbImage> {
+        let selection = self.selected[self.chart];
+        if self.chart == 2 {
+            return Reference::shot(TOP_FIVE_URL, TOP_FIVE[selection].1).editor_photo();
+        }
+        // Pixel bounds measured on the three embedded portrait posters.
+        // Their labelled fish are arranged in catalogue order, left to right.
+        let (source, x, y, w, h) = match self.chart {
+            0 => {
+                let edges = [4, 74, 143, 211, 281, 357];
+                let col = selection % 5;
+                (MOSAIC_URL, edges[col], [187, 347][selection / 5], edges[col + 1] - edges[col], 55)
+            }
+            1 => (CHART_URL, [7, 95, 183, 271][selection % 4],
+                  [167, 240, 311, 381, 452][selection / 4], 85, 52),
+            3 => (ariyan::SOURCE, (selection % 4) as u32 * 90,
+                  [51, 142, 231, 321, 411, 501][selection / 4], 90, 65),
+            _ => return None,
+        };
+        let image = Reference::chart(source, 0, None).editor_photo()?;
+        Some(image::imageops::crop_imm(&image, x, y, w, h).to_image())
+    }
+
     pub(super) fn aquarium_stock(&self) -> Strain {
         if self.chart == 2 {
             TOP_FIVE[self.selected[2]].0.stock
@@ -307,7 +331,7 @@ impl Page {
             return super::video_strains::entry(
                 ui,
                 (e.stock, *seconds, e.ru, e.en),
-                "fh8WeX0-9Ew",
+                TOP_FIVE_URL,
             );
         }
         let (entries, url) = match self.chart {
@@ -339,6 +363,15 @@ mod tests {
         Sex,
         lineage::{Genome, GenotypeSpec},
     };
+
+    #[test]
+    fn atlas_editor_crops_the_selected_poster_cell_but_keeps_individual_shots() {
+        let mut page = Page { chart: 0, selected: [9, 19, 4, 22] };
+        for (index, dims) in [(76, 55), (85, 52), (360, 640), (90, 65)].into_iter().enumerate() {
+            page.chart = index;
+            assert_eq!(page.editor_photo().unwrap().dimensions(), dims);
+        }
+    }
 
     #[test]
     fn chart_captions_resolve_to_registered_editable_stocks_and_share_aliases() {

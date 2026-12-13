@@ -18,7 +18,12 @@ pub(crate) fn read(path: &Path) -> io::Result<Vec<u8>> {
 
 #[cfg(windows)]
 pub(crate) fn save(name: &str, bytes: &[u8]) -> io::Result<Option<String>> {
-    let Some(path) = windows::select(Some(name))? else {
+    let (filter, extension) = if name.ends_with(".fsh") {
+        ("Guppy Garden (*.fsh)\0*.fsh\0\0", "fsh\0")
+    } else {
+        ("Guppy Garden (*.roe)\0*.roe\0\0", "roe\0")
+    };
+    let Some(path) = windows::select(Some(name), filter, extension)? else {
         return Ok(None);
     };
     let directory = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
@@ -48,7 +53,20 @@ pub(crate) fn save(name: &str, bytes: &[u8]) -> io::Result<Option<String>> {
 
 #[cfg(windows)]
 pub(crate) fn choose() -> io::Result<Option<std::path::PathBuf>> {
-    windows::select(None)
+    windows::select(
+        None,
+        "Guppy Garden / El-Fish (*.fsh;*.fish;*.roe)\0*.fsh;*.fish;*.roe\0\0",
+        "\0",
+    )
+}
+
+#[cfg(windows)]
+pub(crate) fn choose_photo() -> io::Result<Option<std::path::PathBuf>> {
+    windows::select(
+        None,
+        "PNG / JPEG (*.png;*.jpg;*.jpeg)\0*.png;*.jpg;*.jpeg\0\0",
+        "\0",
+    )
 }
 
 #[cfg(windows)]
@@ -57,15 +75,11 @@ mod windows {
     use std::{ffi::OsString, os::windows::ffi::OsStringExt, path::PathBuf};
     use windows_sys::Win32::UI::{Controls::Dialogs::*, Input::KeyboardAndMouse::GetActiveWindow};
 
-    pub(super) fn select(suggested_name: Option<&str>) -> io::Result<Option<PathBuf>> {
-        let (filter, extension) = match suggested_name {
-            Some(name) if name.ends_with(".fsh") => ("Guppy Garden (*.fsh)\0*.fsh\0\0", "fsh\0"),
-            Some(_) => ("Guppy Garden (*.roe)\0*.roe\0\0", "roe\0"),
-            None => (
-                "Guppy Garden / El-Fish (*.fsh;*.fish;*.roe)\0*.fsh;*.fish;*.roe\0\0",
-                "\0",
-            ),
-        };
+    pub(super) fn select(
+        suggested_name: Option<&str>,
+        filter: &str,
+        extension: &str,
+    ) -> io::Result<Option<PathBuf>> {
         let filter: Vec<u16> = filter.encode_utf16().collect();
         let extension: Vec<u16> = extension.encode_utf16().collect();
         let mut path = vec![0_u16; 32_768];

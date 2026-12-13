@@ -528,6 +528,7 @@ fn adult_body_and_dorsal_ranges_include_the_endpoints_and_combine_with_other_fil
 
 #[test]
 fn result_buttons_compare_named_specimens_and_use_the_actual_selected_parent_and_inspector() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let mut session = LineSession::load(None, false);
     let first = session
         .book

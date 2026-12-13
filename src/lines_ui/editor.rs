@@ -2,20 +2,19 @@ use super::*;
 use guppy_garden::lineage::{Appearance, BodyMeasure, ColorRegion, DorsalForm, GenotypeSpec, VisualMeasure};
 use guppy_garden::localization::text as tr;
 
+mod markings;
+mod photo;
+mod photo_io;
+mod silhouette;
+mod studio;
+pub(super) use studio::AtlasEditor;
+
 pub(super) struct Editor {
     pub(super) spec: GenotypeSpec,
     strain: Strain,
     name: String,
     copied: Option<FishId>,
     pub(super) standard: TailForm,
-    pub(super) mode: EditorMode,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
-pub(super) enum EditorMode {
-    #[default]
-    Appearance,
-    Genotype,
 }
 
 impl Default for Editor {
@@ -27,7 +26,6 @@ impl Default for Editor {
             name: tr("Моя линия").into(),
             copied: None,
             standard: TailForm::Round,
-            mode: EditorMode::Appearance,
         }
     }
 }
@@ -47,10 +45,6 @@ impl LineSession {
     }
 
     pub(super) fn genotype_editor(&mut self, ui: &mut Ui, t: f32) {
-        if self.editor.mode == EditorMode::Appearance {
-            self.appearance_editor(ui, t);
-            return;
-        }
         ui.heading(tr("Генотип и фенотип основателя"));
         crate::help::Tip::Genotype.show(ui);
         small(
@@ -73,14 +67,14 @@ impl LineSession {
                 ))
                 .clicked()
             {
-                self.editor.spec =
-                    GenotypeSpec::from_strain(self.editor.strain, self.editor.spec.sex);
+                self.editor.spec = self.catalogue.spec(self.editor.strain, self.editor.spec.sex);
                 self.editor.copied = None;
             }
             if ui.button(tr("Взять только оформление"))
                 .on_hover_text(tr("Скопировать покров, форму и телосложение. Выбранные аллели blond, фона и половых хромосом сохраняются."))
                 .clicked() {
-                self.editor.spec.use_strain_appearance(self.editor.strain);
+                let source = self.catalogue.spec(self.editor.strain, self.editor.spec.sex);
+                self.editor.spec.use_appearance_of(&source);
                 self.editor.copied = None;
             }
             let pair = self.book.family().pair;
@@ -126,204 +120,11 @@ impl LineSession {
                 ))
                 .clicked()
             {
-                let result = self
-                    .editor
-                    .spec
-                    .build()
-                    .and_then(|genome| self.book.create_founder(&self.editor.name, genome));
-                match result {
-                    Ok(id) => {
-                        self.select(id);
-                        self.tab = Tab::Tank;
-                        self.focus = None;
-                    }
-                    Err(e) => self.feedback = e.into(),
+                if let Err(e) = self.save_editor_founder() {
+                    self.feedback = e.into();
                 }
             }
         });
-    }
-
-    fn appearance_editor(&mut self, ui: &mut Ui, t: f32) {
-        let Ok(current_genome) = self.editor.spec.build() else {
-            ui.label(tr("Проверьте сочетание половых хромосом."));
-            return;
-        };
-        let sex = self.editor.spec.sex;
-        let current_look = current_genome.appearance(sex);
-        let mut reference_spec = GenotypeSpec::from_strain(Strain::BackgroundGrey, sex);
-        reference_spec.set_tail_form(self.editor.standard);
-        let Ok(reference_genome) = reference_spec.build() else {
-            ui.label(tr("Проверьте сочетание половых хромосом."));
-            return;
-        };
-        let reference_look = reference_genome.appearance(sex);
-        ui.horizontal(|ui| {
-            ui.heading(tr("Редактор внешности рыбки"));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(tr("Применить шаблон")).clicked() {
-                    self.editor.spec.use_strain_appearance(self.editor.strain);
-                }
-                egui::ComboBox::from_id_salt("appearance-editor-strain")
-                    .selected_text(self.editor.strain.label())
-                    .show_ui(ui, |ui| {
-                        super::records::strain_options(ui, &mut self.editor.strain)
-                    });
-                ui.label(tr("Шаблон рисунка"));
-                ui.separator();
-                for (sex, title) in [(Sex::Dam, tr("Самка")), (Sex::Sire, tr("Самец"))] {
-                    if ui.selectable_label(self.editor.spec.sex == sex, title).clicked() {
-                        self.editor.spec.set_sex(sex);
-                    }
-                }
-                ui.label(tr("Пол"));
-            });
-        });
-        ui.add_space(4.);
-        ui.columns(2, |cols| {
-            fish_portrait(&mut cols[0], sex, &current_look, tr("Редактируемая рыбка"), t);
-            fish_portrait(&mut cols[1], sex, &reference_look, tr("Эталон (стандарт хвоста)"), t);
-        });
-        ui.add_space(8.);
-ui.columns(3, |columns| {
-            // Левая колонка: размеры (первые 5) + форма хвоста
-            let ui = &mut columns[0];
-            ui.label(RichText::new(tr("Размер и форма")).strong());
-            let left_measures = [
-                VisualMeasure::BodyLength,
-                VisualMeasure::BodyDepth,
-                VisualMeasure::TailLength,
-                VisualMeasure::TailAngle,
-                VisualMeasure::DorsalHeight,
-            ];
-            for measure in left_measures {
-                let mut value = displayed_measure(&self.editor.spec, measure);
-                let range = displayed_range(&self.editor.spec, measure);
-                ui.horizontal(|ui| {
-                    ui.label(measure.label());
-                    if ui.add(egui::Slider::new(&mut value, range.clone()).text("")).changed() {
-                        set_displayed_measure(&mut self.editor.spec, measure, value);
-                    }
-                    ui.add(egui::DragValue::new(&mut value).range(range).speed(0.1));
-                });
-            }
-            ui.add_space(4.);
-            ui.horizontal(|ui| {
-                ui.label(tr("Форма хвоста"));
-                let current = self
-                    .editor
-                    .spec
-                    .build()
-                    .ok()
-                    .map(|g| g.appearance(self.editor.spec.sex).tail_form)
-                    .unwrap_or(TailForm::Round);
-                egui::ComboBox::from_id_salt("appearance-tail-form")
-                    .selected_text(current.label())
-                    .show_ui(ui, |ui| {
-                        for &form in TailForm::ALL {
-                            if ui.selectable_label(current == form, form.label()).clicked() {
-                                self.editor.spec.set_tail_form(form);
-                            }
-                        }
-                    });
-            });
-
-            // Средняя колонка: размеры (следующие 4) + формы/стандарт
-            let ui = &mut columns[1];
-            ui.label(RichText::new(tr("Размер и форма")).strong());
-            let right_measures = [
-                VisualMeasure::DorsalLength,
-                VisualMeasure::AnalScale,
-                VisualMeasure::PectoralScale,
-                VisualMeasure::PelvicScale,
-            ];
-            for measure in right_measures {
-                let mut value = displayed_measure(&self.editor.spec, measure);
-                let range = displayed_range(&self.editor.spec, measure);
-                ui.horizontal(|ui| {
-                    ui.label(measure.label());
-                    if ui.add(egui::Slider::new(&mut value, range.clone()).text("")).changed() {
-                        set_displayed_measure(&mut self.editor.spec, measure, value);
-                    }
-                    ui.add(egui::DragValue::new(&mut value).range(range).speed(0.1));
-                });
-            }
-            ui.add_space(4.);
-            ui.horizontal(|ui| {
-                ui.label(tr("Форма спинного плавника"));
-                let dorsal = self
-                    .editor
-                    .spec
-                    .build()
-                    .ok()
-                    .map(|g| g.appearance(self.editor.spec.sex).dorsal_form)
-                    .unwrap_or(DorsalForm::Natural);
-                egui::ComboBox::from_id_salt("appearance-dorsal-form")
-                    .selected_text(dorsal.label())
-                    .show_ui(ui, |ui| {
-                        for &form in DorsalForm::EDITOR_SILHOUETTES {
-                            if dorsal_form_option(ui, dorsal, form) {
-                                self.editor.spec.set_dorsal_form(form);
-                            }
-                        }
-                    });
-            });
-            ui.horizontal(|ui| {
-                ui.label(tr("Стандарт выставки"));
-                egui::ComboBox::from_id_salt("appearance-standard")
-                    .selected_text(self.editor.standard.label())
-                    .show_ui(ui, |ui| {
-                        for &form in TailForm::ALL {
-                            ui.selectable_value(&mut self.editor.standard, form, form.label());
-                        }
-                    });
-            });
-
-            // Правая колонка: цвета
-            let ui = &mut columns[2];
-            ui.label(RichText::new(tr("Цвета по области")).strong());
-            let current_look = self
-                .editor
-                .spec
-                .build()
-                .ok()
-                .map(|genome| genome.appearance(self.editor.spec.sex));
-            for region in ColorRegion::ALL {
-                let mut color = current_look
-                    .map(|look| look.region_color(region))
-                    .unwrap_or([170, 170, 170]);
-                ui.horizontal(|ui| {
-                    ui.label(region.label());
-                    if ui.color_edit_button_srgb(&mut color).changed() {
-                        self.editor.spec.set_region_color(region, color);
-                    }
-                });
-            }
-            ui.add_space(6.);
-            ui.horizontal(|ui| {
-                ui.label(tr("Имя"));
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.editor.name)
-                        .char_limit(48)
-                        .desired_width(175.),
-                );
-            });
-            if ui.button(tr("Создать и поставить в пару")).clicked() {
-                match self.save_editor_founder() {
-                    Ok(_) => {}
-                    Err(e) => self.feedback = e.into(),
-                }
-            }
-        });
-        ui.add_space(6.);
-        ui.label(RichText::new(tr("Сравнение с выставочным стандартом")).strong());
-        let Ok(genome) = self.editor.spec.build() else {
-            ui.label(tr("Проверьте сочетание половых хромосом."));
-            return;
-        };
-        let look = genome.appearance(sex);
-        field_guide::standard_comparison(ui, self.editor.standard, look, f32::from(look.body_length_mm));
-        ui.add_space(4.);
-        ui.add_space(4.);
     }
 
     pub(super) fn save_editor_founder(&mut self) -> Result<FishId, &'static str> {
@@ -401,6 +202,14 @@ pub(super) fn displayed_measure(spec: &GenotypeSpec, measure: VisualMeasure) -> 
         VisualMeasure::AnalScale => look.anal_scale_pct,
         VisualMeasure::PectoralScale => look.pectoral_scale_pct,
         VisualMeasure::PelvicScale => look.pelvic_scale_pct,
+        VisualMeasure::HeadLength => look.head_length_pct,
+        VisualMeasure::HeadDepth => look.head_depth_pct,
+        VisualMeasure::HeadWidth => look.head_width_pct,
+        VisualMeasure::BodyWidth => look.body_width_pct,
+        VisualMeasure::Peduncle => look.peduncle_pct,
+        VisualMeasure::AnalSpread => look.anal_spread_pct,
+        VisualMeasure::PectoralSpread => look.pectoral_spread_pct,
+        VisualMeasure::PelvicSpread => look.pelvic_spread_pct,
     }
 }
 
@@ -415,13 +224,24 @@ fn displayed_at(spec: &GenotypeSpec, measure: VisualMeasure, allele: u8) -> u8 {
 
 fn displayed_range(spec: &GenotypeSpec, measure: VisualMeasure) -> std::ops::RangeInclusive<u8> {
     let range = measure.range();
+    if direct_measure(measure) { return range; }
     let first = displayed_at(spec, measure, *range.start());
     let last = displayed_at(spec, measure, *range.end());
     first.min(last)..=first.max(last)
 }
 
+fn direct_measure(measure: VisualMeasure) -> bool {
+    use VisualMeasure::*;
+    matches!(measure, HeadLength | HeadDepth | HeadWidth | BodyWidth | Peduncle |
+        AnalScale | PectoralScale | PelvicScale | AnalSpread | PectoralSpread | PelvicSpread)
+}
+
 pub(super) fn set_displayed_measure(spec: &mut GenotypeSpec, measure: VisualMeasure, target: u8) {
     let range = measure.range();
+    if direct_measure(measure) {
+        let _ = spec.set_visual_measure(measure, target.clamp(*range.start(), *range.end()));
+        return;
+    }
     let mut best = (*range.start(), u8::MAX);
     for allele in range {
         let visible = displayed_at(spec, measure, allele);

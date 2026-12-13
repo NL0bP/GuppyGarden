@@ -8,6 +8,7 @@ use serde_json::json;
 
 #[test]
 fn yellow_pearl_has_show_measurements_in_preview_and_inspection() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let sex = Sex::Sire;
     let origin = Origin::Stock(Strain::YellowPearl);
     let genome = Genome::founder(Strain::YellowPearl, sex);
@@ -95,6 +96,7 @@ fn both_sexes_of_a_show_form_have_its_tail_and_dorsal_geometry() {
 
 #[test]
 fn description_reports_the_effective_dorsal_colour_including_the_caudal_fallback() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let sex = Sex::Sire;
     let wild = Genome::founder(Strain::Wild, sex).appearance(sex);
     assert!(wild.dorsal_pigment().is_none());

@@ -111,6 +111,7 @@ fn orange_diet_compares_only_after_weeks_of_feeding_and_keeps_the_pedigree() {
 
 #[test]
 fn orange_diet_lights_and_poses_match_side_by_side_and_on_a_phone() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let mut game = Nursery::open_in(None);
     choose_experiment(&ctx, &mut game, "Откуда берётся оранжевый цвет?");

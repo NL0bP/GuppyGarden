@@ -2,6 +2,13 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 118
+
+- The Atlas now offers Edit model. Compare a fish with a matching photo or video still when available, or open a PNG or JPEG. Mark the outline to fit proportions and sample colours.
+- Rotate adult guppies to check their shape from different angles. Wider adjustment ranges cover head dimensions, body width and fin spread. Place up to six individual spots. The “···” menu includes a 3D toggle.
+- Save females and males separately for each strain. Edits appear in Atlas cards, aquariums and the screensaver. Select the edited fish for pairing to use it in breeding. Existing nursery fish and their offspring keep their genomes.
+- Exchange extended measurements and spots in .fsh 8 and .roe 7 files. Earlier versions remain readable.
+
 ## Build 117
 
 - Code review/cleanup: fixed bin test compilation (`Appearance` in `line_tests`), removed unused functions/import and `dead_code` warnings; synced outdated UI/format tests with current code.

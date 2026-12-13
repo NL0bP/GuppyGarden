@@ -84,10 +84,10 @@
     };
     applyLanguage(language);
     window.reloadGuppyPage = () => window.location.reload();
-    window.chooseGuppyRoe = (maxBytes, done) => {
+    window.chooseGuppyRoe = (maxBytes, done, accept = '.fsh,.fish,.roe') => {
       const input = document.createElement('input');
       input.type = 'file';
-      input.accept = '.fsh,.fish,.roe';
+      input.accept = accept;
       input.hidden = true;
       const finish = (status, bytes = new Uint8Array(0)) => {
         if (!input.isConnected) return;

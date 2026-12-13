@@ -19,6 +19,7 @@ mod scarlet;
 mod grass;
 mod show_fins;
 mod show_sails;
+mod decoration;
 mod translucency;
 use show_fins::{Finish, Veins};
 use translucency::{Material, ReferenceDye, Tissue};
@@ -61,6 +62,8 @@ struct Pigment {
     blond: bool,
     small: bool,
     age: BroodAge,
+    spots: [Option<guppy_garden::lineage::DecorativeSpot>; 6],
+    dorsal_map: decoration::DorsalMap,
 }
 
 impl Pigment {
@@ -172,6 +175,8 @@ fn pigments(sex: Sex, look: Appearance, small: bool, age: BroodAge) -> Pigment {
         blond: look.blond,
         small,
         age,
+        spots: if uncoloured { [None; 6] } else { look.spots },
+        dorsal_map: decoration::DorsalMap::select(&look, uncoloured),
     }
 }
 
@@ -187,7 +192,22 @@ pub(super) fn texture_at_age(
     if let Some(existing) = ctx.data_mut(|d| d.get_temp_mut_or_default::<Cache>(store).get(key)) {
         return existing;
     }
-    let source = template(sex, small);
+    let image = atlas(sex, key);
+    let pixels = image.pixels.len();
+    let texture = Arc::new(ctx.load_texture("guppy lineage", image, TextureOptions::LINEAR));
+    ctx.data_mut(|d| {
+        let cache = d.get_temp_mut_or_default::<Cache>(store);
+        if let Some(existing) = cache.get(key) {
+            return existing;
+        }
+        cache.insert(key, texture.clone(), pixels);
+        texture
+    })
+}
+
+fn atlas(sex: Sex, key: Pigment) -> ColorImage {
+    let age = key.age;
+    let source = template(sex, key.small);
     let mut image = source.color(key);
     if let Some(sail) = key.show_sail {
         sail.pack(&mut image, key.fin, key.dorsal.unwrap_or(key.fin), key.cover_pigments);
@@ -211,7 +231,7 @@ pub(super) fn texture_at_age(
         }
     });
     super::fins::pack_pectoral(&mut image, sex, source.width, source.height, pectoral.map(tint), white_caudal);
-    if sex == Sex::Dam {
+    if sex == Sex::Dam || age.is_adult() {
         let base = mix(mix([143, 157, 167], key.fin, 36), [103, 191, 245], white_caudal);
         pelvic::pack(
             &mut image,
@@ -221,17 +241,11 @@ pub(super) fn texture_at_age(
             0.48 + 0.52 * age.fins(),
         );
     }
+    for spot in key.spots.into_iter().flatten() {
+        decoration::paint(&mut image, source, sex, &key, spot);
+    }
     age.enlarge_eye(&mut image, sex, source.width, source.height);
-    let pixels = image.pixels.len();
-    let texture = Arc::new(ctx.load_texture("guppy lineage", image, TextureOptions::LINEAR));
-    ctx.data_mut(|d| {
-        let cache = d.get_temp_mut_or_default::<Cache>(store);
-        if let Some(existing) = cache.get(key) {
-            return existing;
-        }
-        cache.insert(key, texture.clone(), pixels);
-        texture
-    })
+    image
 }
 
 // These masks are independent of a fish's genes. Preparing them once per photograph

@@ -47,11 +47,38 @@ impl<'a> Reference<'a> {
         }
     }
 
+    fn frame(&self) -> Option<(usize, &'static [u8])> {
+        let &[start, end] = index().get(self.source)?.get(&self.second)?;
+        Some((start, FRAMES.get(start..end)?))
+    }
+
+    fn uv(&self) -> Rect {
+        self.crop.map_or(
+            Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
+            |[x0, y0, x1, y1]| {
+                Rect::from_min_max(
+                    pos2(f32::from(x0) / 400., f32::from(y0) / 225.),
+                    pos2(f32::from(x1) / 400., f32::from(y1) / 225.),
+                )
+            },
+        )
+    }
+
+    pub(super) fn editor_photo(&self) -> Option<image::RgbImage> {
+        let (_, bytes) = self.frame()?;
+        let frame = image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg).ok()?;
+        if self.crop.is_none() {
+            return Some(frame.into_rgb8());
+        }
+        let uv = self.uv();
+        let x = |v: f32| (v * frame.width() as f32).round() as u32;
+        let y = |v: f32| (v * frame.height() as f32).round() as u32;
+        let (left, top) = (x(uv.left()), y(uv.top()));
+        Some(frame.crop_imm(left, top, x(uv.right()) - left, y(uv.bottom()) - top).into_rgb8())
+    }
+
     pub(super) fn paint(&self, ui: &mut egui::Ui, height: f32) {
-        let Some(&[start, end]) = index()
-            .get(self.source)
-            .and_then(|frames| frames.get(&self.second))
-        else {
+        let Some((start, bytes)) = self.frame() else {
             return;
         };
         ui.strong(self.label);
@@ -69,7 +96,7 @@ impl<'a> Reference<'a> {
             .map(|(_, texture)| texture)
             .unwrap_or_else(|| {
                 let image = image::load_from_memory_with_format(
-                    &FRAMES[start..end],
+                    bytes,
                     image::ImageFormat::Jpeg,
                 )
                 .expect("bundled video still")
@@ -82,15 +109,7 @@ impl<'a> Reference<'a> {
                 ctx.data_mut(|d| d.insert_temp(key, (start, texture.clone())));
                 texture
             });
-        let uv = self.crop.map_or(
-            Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
-            |[x0, y0, x1, y1]| {
-                Rect::from_min_max(
-                    pos2(f32::from(x0) / 400., f32::from(y0) / 225.),
-                    pos2(f32::from(x1) / 400., f32::from(y1) / 225.),
-                )
-            },
-        );
+        let uv = self.uv();
         let image = texture.size_vec2() * uv.size();
         let space = (size - vec2(12., 12.)).max(vec2(1., 1.));
         let scale = (space.x / image.x).min(space.y / image.y);

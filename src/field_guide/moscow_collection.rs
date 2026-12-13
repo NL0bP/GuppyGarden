@@ -234,7 +234,10 @@ fn tank_fish(index: usize) -> impl ExactSizeIterator<Item = (Sex, Appearance)> {
             [Sex::Sire, Sex::Dam].map(|sex| (sex, Genome::founder(strain, sex).appearance(sex)))
         })
     });
-    let looks = &LOOKS[index];
+    // Keep only factory appearances in the process-wide cache.
+    let looks = LOOKS[index].map(|(sex, default)| {
+        (sex, crate::atlas_models::custom(LINES[index].strain, sex).unwrap_or(default))
+    });
     (0..TANK_SIZE).map(move |i| looks[usize::from(i % 3 == 1)])
 }
 
@@ -266,6 +269,11 @@ impl Default for Page {
 }
 
 impl Page {
+    pub(super) fn editor_source(&self) -> (Strain, super::video_reference::Reference<'static>) {
+        let line = &LINES[self.selected];
+        (line.strain, super::video_reference::Reference::shot(SOURCE, line.seconds))
+    }
+
     pub(super) fn show(&mut self, ui: &mut egui::Ui, controls: &mut egui::Ui) -> Option<super::BreederChoice> {
         controls.label(pick("Линия из ролика", "Strain from the video"));
         super::panels::picker(controls, "moscow-lines", &mut self.selected, LINES.len(), |i| LINES[i].name());
@@ -818,6 +826,42 @@ impl MoscowAquarium {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn atlas_editor_tracks_the_selected_moscow_line_and_its_still() {
+        let mut page = Page::default();
+        let (_, before) = page.editor_source();
+        page.selected = 0;
+        let (stock, after) = page.editor_source();
+        assert_eq!(stock, Strain::MoscowFiligree);
+        assert!(after.editor_photo().unwrap() != before.editor_photo().unwrap());
+    }
+
+    #[test]
+    fn atlas_models_update_the_line_and_catalogue_without_sticking_in_the_tank_cache() {
+        let strain = LINES[0].strain;
+        let group = Strain::ALL.iter().position(|&s| s == strain).unwrap();
+        let original: Vec<_> = tank_fish(0).collect();
+        let mut spec = Genome::founder(strain, Sex::Sire).genotype();
+        spec.set_body_color([79, 205, 178]);
+        let edited = spec.build().unwrap().appearance(Sex::Sire);
+        assert_ne!(original[0].1, edited);
+
+        let mut models = crate::atlas_models::Catalogue::load(None, false);
+        models.write(strain, Sex::Sire, Some(spec)).unwrap();
+        models.enter(|| {
+            let expected: Vec<_> = original.iter().map(|&(sex, look)| {
+                (sex, if sex == Sex::Sire { edited } else { look })
+            }).collect();
+            assert_eq!(tank_fish(0).collect::<Vec<_>>(), expected);
+            let book = BreedingRoom::default();
+            let mut view = MoscowAquarium::new(0, &book, Backdrop::FIRST, 0.);
+            assert_eq!(view.fish, expected);
+            view.show_fish(&book, CATALOGUE, group, 1.);
+            assert_eq!(view.fish, expected);
+        });
+        assert_eq!(tank_fish(0).collect::<Vec<_>>(), original);
+    }
 
     #[test]
     fn direct_screensaver_start_plays_the_catalogue_with_the_saved_options() {

@@ -186,12 +186,51 @@ fn native_fsh_rejects_bad_snapshot_and_wrong_version() {
     let genome = distinctive_genome();
     assert!(FshExchange::new("A", genome, Some(b"not a PNG")).is_err());
     assert!(matches!(
-        FishFile::decode(b"GGFSH 7\n{}"),
+        FishFile::decode(b"GGFSH 9\n{}"),
         Err(RoeError::Version)
     ));
     let mut png = sample_png();
     png.truncate(png.len() - 5);
     assert!(FshExchange::new("A", genome, Some(&png)).is_err());
+}
+
+#[test]
+fn extended_shape_spots_roundtrip_without_custom_dimensions() {
+    use guppy_garden::lineage::{ColorRegion, DecorativeSpot};
+    let mut spec = Genome::founder(Strain::Wild, Sex::Sire).genotype();
+    for (i, region) in ColorRegion::ALL.into_iter().skip(1).enumerate() {
+        let spot = DecorativeSpot {
+            region,
+            center: [10 * i as u8, 40],
+            radii: [6, 9],
+            rgb: [233, 255, 170],
+        };
+        assert!(spec.set_spot(i, Some(spot)));
+    }
+    let genome = spec.build().unwrap();
+    let mut bytes = FshExchange::new("Spots", genome, None).unwrap().encode().unwrap();
+    assert!(bytes.starts_with(b"GGFSH 8\n"));
+    let FishFile::Fsh(file) = FishFile::decode(&bytes).unwrap() else { panic!("expected FSH") };
+    assert_eq!(file.genome(), genome);
+    bytes[6] = b'7';
+    assert!(matches!(FishFile::decode(&bytes), Err(RoeError::Version)));
+}
+
+#[test]
+fn extended_shape_fsh_roundtrips_and_rejects_downgraded_headers() {
+    use guppy_garden::lineage::VisualMeasure;
+    let stock = Genome::founder(Strain::Wild, Sex::Sire);
+    for measure in VisualMeasure::ALL {
+        let mut spec = stock.genotype();
+        spec.set_visual_measure(measure, *measure.range().end()).unwrap();
+        let edited = spec.build().unwrap();
+        let mut bytes = FshExchange::new("Studio", edited, None).unwrap().encode().unwrap();
+        assert!(bytes.starts_with(b"GGFSH 8\n"), "{measure:?}");
+        let FishFile::Fsh(file) = FishFile::decode(&bytes).unwrap() else { panic!("expected FSH") };
+        assert_eq!(file.genome(), edited);
+        bytes[6] = b'7';
+        assert!(matches!(FishFile::decode(&bytes), Err(RoeError::Version)));
+    }
 }
 
 #[test]

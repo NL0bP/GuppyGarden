@@ -128,6 +128,7 @@ fn backdrop_arrow_keeps_the_previous_fullscreen_texture_until_the_new_jpeg_is_re
 
 #[test]
 fn screensaver_keeps_the_previous_fullscreen_texture_until_the_new_jpeg_is_ready() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let mut screen = BroodScreen::new();
     let finish_loading = screen.hold_next_background();
     screen.session.brood_aquarium.as_mut().unwrap().start(

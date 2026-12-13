@@ -90,7 +90,7 @@ fn file_decoder_distinguishes_legacy_wrong_version_and_invalid_content() {
         RoeError::LegacyElFish
     );
     assert_eq!(
-        RoeExchange::decode(b"GGROE 6\n{}").unwrap_err(),
+        RoeExchange::decode(b"GGROE 8\n{}").unwrap_err(),
         RoeError::Version
     );
     assert_eq!(
@@ -105,4 +105,61 @@ fn file_decoder_distinguishes_legacy_wrong_version_and_invalid_content() {
         RoeExchange::decode(&vec![0; RoeExchange::MAX_BYTES + 1]).unwrap_err(),
         RoeError::TooLarge
     );
+}
+
+#[test]
+fn extended_shape_spots_survive_a_full_roe_exchange() {
+    use guppy_garden::{Sex, lineage::{ColorRegion, DecorativeSpot, Genome, Strain}};
+    let mut room = BreedingRoom::default();
+    room.set_nursery_owner("Spots").unwrap();
+    for sex in [Sex::Dam, Sex::Sire] {
+        let mut spec = Genome::founder(Strain::Wild, sex).genotype();
+        for i in 0..6 {
+            let spot = DecorativeSpot {
+                region: ColorRegion::Pectoral,
+                center: [100, 100],
+                radii: [60, 60],
+                rgb: if sex == Sex::Dam { [255; 3] } else { [155; 3] },
+            };
+            assert!(spec.set_spot(i, Some(spot)));
+        }
+        let id = room.create_founder("Photo", spec.build().unwrap()).unwrap();
+        room.select(id).unwrap();
+    }
+    let index = room.cross_with_count(120, &mut StdRng::seed_from_u64(23)).unwrap();
+    let mut bytes = room.export_roe(index, false).unwrap().encode().unwrap();
+    assert!(bytes.starts_with(b"GGROE 7\n"));
+    let mut recipient = BreedingRoom::default();
+    let imported = recipient.import_roe(RoeExchange::decode(&bytes).unwrap()).unwrap();
+    assert_eq!(imported.len(), 120);
+    for id in imported {
+        let fish = recipient.fish(id).unwrap();
+        assert!(fish.look().spots.iter().all(|spot| spot.unwrap().rgb == [205; 3]));
+    }
+    bytes[6] = b'6';
+    assert_eq!(RoeExchange::decode(&bytes).unwrap_err(), RoeError::Version);
+}
+
+#[test]
+fn extended_shape_roe_carries_both_parental_copies() {
+    use guppy_garden::{Sex, lineage::{Genome, Strain, VisualMeasure}};
+    let mut room = BreedingRoom::default();
+    room.set_nursery_owner("Studio").unwrap();
+    for (sex, width) in [(Sex::Dam, 60), (Sex::Sire, 140)] {
+        let mut spec = Genome::founder(Strain::Wild, sex).genotype();
+        spec.set_visual_measure(VisualMeasure::HeadWidth, width).unwrap();
+        let id = room.create_founder("Photo", spec.build().unwrap()).unwrap();
+        room.select(id).unwrap();
+    }
+    let index = room.cross_with_count(3, &mut StdRng::seed_from_u64(42)).unwrap();
+    let mut bytes = room.export_roe(index, false).unwrap().encode().unwrap();
+    assert!(bytes.starts_with(b"GGROE 7\n"));
+    let mut recipient = BreedingRoom::default();
+    for id in recipient.import_roe(RoeExchange::decode(&bytes).unwrap()).unwrap() {
+        let genome = recipient.fish(id).unwrap().genome;
+        assert_eq!(genome.genotype().visual_measure(VisualMeasure::HeadWidth), [60, 140]);
+        assert_eq!(genome.appearance(genome.sex()).head_width_pct, 100);
+    }
+    bytes[6] = b'6';
+    assert_eq!(RoeExchange::decode(&bytes).unwrap_err(), RoeError::Version);
 }

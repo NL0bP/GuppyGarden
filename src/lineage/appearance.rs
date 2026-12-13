@@ -9,7 +9,8 @@ pub(crate) use variation::FinCopyChange;
 use variation::FinVariation;
 pub use variation::{BirthVariation, FlankSpot, TailNotch};
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ColorRegion {
     Head,
     Body,
@@ -18,6 +19,46 @@ pub enum ColorRegion {
     Anal,
     Pectoral,
     Pelvic,
+}
+
+/// Center and radii are percentages of the selected region's local dimensions.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct DecorativeSpot {
+    pub region: ColorRegion,
+    pub center: [u8; 2],
+    pub radii: [u8; 2],
+    pub rgb: [u8; 3],
+}
+
+impl DecorativeSpot {
+    fn valid(self) -> bool {
+        self.center.into_iter().all(|n| n <= 100)
+            && self.radii.into_iter().all(|n| (1..=60).contains(&n))
+    }
+
+    fn express(Pair(maternal, paternal): Pair<Option<Self>>) -> Option<Self> {
+        match (maternal, paternal) {
+            (Some(a), Some(b)) if a.region == b.region => Some(Self {
+                region: a.region,
+                center: std::array::from_fn(|i| mean(Pair(a.center[i], b.center[i]))),
+                radii: std::array::from_fn(|i| mean(Pair(a.radii[i], b.radii[i]))),
+                rgb: mean_rgb(a.rgb, b.rgb),
+            }),
+            // Different regions use different coordinates. Display the maternal
+            // spot in this case, retaining both copies for later generations.
+            _ => maternal.or(paternal),
+        }
+    }
+}
+
+type SpotLoci = [Pair<Option<DecorativeSpot>>; 6];
+
+fn empty_spots() -> SpotLoci {
+    [Pair(None, None); 6]
+}
+
+fn no_spots(spots: &SpotLoci) -> bool {
+    *spots == empty_spots()
 }
 
 impl ColorRegion {
@@ -313,6 +354,15 @@ impl CoverPigments {
 /// Adult colour and geometry used by the renderer and specimen comparisons.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct Appearance {
+    pub spots: [Option<DecorativeSpot>; 6],
+    pub head_length_pct: u8,
+    pub head_depth_pct: u8,
+    pub head_width_pct: u8,
+    pub body_width_pct: u8,
+    pub peduncle_pct: u8,
+    pub anal_spread_pct: u8,
+    pub pectoral_spread_pct: u8,
+    pub pelvic_spread_pct: u8,
     pub anal_scale_pct: u8,
     pub pectoral_scale_pct: u8,
     pub pelvic_scale_pct: u8,
@@ -853,6 +903,8 @@ impl FinDetails {
 /// have no measured segregation ratios in the reference photographs.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Selection {
+    #[serde(default = "empty_spots", skip_serializing_if = "no_spots")]
+    spots: SpotLoci,
     body: Pair<Option<[u8; 3]>>,
     fin: Pair<[u8; 3]>,
     contrast: Pair<u8>,
@@ -893,6 +945,10 @@ pub(super) struct Selection {
 }
 
 impl Selection {
+    pub(super) fn has_spots(&self) -> bool {
+        !no_spots(&self.spots)
+    }
+
     pub(super) fn tail_measure(self, angle: bool) -> [u8; 2] {
         let pair = if angle { self.angle } else { self.length };
         [pair.0, pair.1]
@@ -952,6 +1008,7 @@ impl Selection {
             && grass == reference_grass
             && self.workshop_coat == reference.workshop_coat
             && self.fin_variation == reference.fin_variation
+            && self.spots == reference.spots
             && self.dorsal_form == reference.dorsal_form
             && self.explicit_tail_form == reference.explicit_tail_form
             && self.fin_details.region_colors == reference.fin_details.region_colors
@@ -1107,6 +1164,7 @@ impl Selection {
             Locus(allele, allele)
         };
         let mut traits = Self {
+            spots: empty_spots(),
             body: Pair::same(body),
             fin: Pair::same(fin),
             contrast: Pair(82, 100),
@@ -1343,6 +1401,14 @@ impl Selection {
                 self.workshop_coat.cross(sire.workshop_coat, rng)
             },
             fin_variation: self.fin_variation.cross(sire.fin_variation, rng),
+            spots: std::array::from_fn(|i| {
+                let (a, b) = (self.spots[i], sire.spots[i]);
+                if a.0 == a.1 && b.0 == b.1 {
+                    Pair(a.0, b.0)
+                } else {
+                    a.cross(b, rng)
+                }
+            }),
         }
     }
 
@@ -1359,6 +1425,9 @@ impl Selection {
             && self.angle.inherited(dam.angle, sire.angle)
             && self.edge.inherited(dam.edge, sire.edge)
             && self.quality.inherited(dam.quality, sire.quality)
+            && self.spots.iter().enumerate().all(|(i, spot)| {
+                spot.inherited(dam.spots[i], sire.spots[i])
+            })
             && self
                 .fin_variation
                 .possible_child(dam.fin_variation, sire.fin_variation, recorded)
@@ -1429,10 +1498,10 @@ impl Selection {
         .all(|x| x <= 100)
             && [self.length.0, self.length.1]
                 .into_iter()
-                .all(|x| (20..=110).contains(&x))
+                .all(|x| VisualMeasure::TailLength.range().contains(&x))
             && [self.angle.0, self.angle.1]
                 .into_iter()
-                .all(|x| (20..=120).contains(&x))
+                .all(|x| VisualMeasure::TailAngle.range().contains(&x))
             && [self.edge.0, self.edge.1]
                 .into_iter()
                 .all(|x| (-1..=1).contains(&x))
@@ -1446,6 +1515,9 @@ impl Selection {
             && self.surface_patterns.into_iter().all(valid_locus)
             && self.regional_markings.into_iter().all(valid_locus)
             && self.fin_variation.valid()
+            && self.spots.iter().all(|p| {
+                p.0.is_none_or(DecorativeSpot::valid) && p.1.is_none_or(DecorativeSpot::valid)
+            })
     }
 
     fn cover_pigments(self, background: Background) -> CoverPigments {
@@ -1467,6 +1539,33 @@ impl Selection {
         CoverPigments::relative_to(background, Background::founder(reference))
     }
 
+    // Keep the mapping shared by the editor and phenotype expression.
+    fn motif_loci(&mut self) -> impl Iterator<Item = (u32, &mut Locus)> {
+        MOTIFS
+            .into_iter()
+            .zip(&mut self.markings)
+            .chain(FIN_MOTIFS.into_iter().zip(&mut self.fin_details.markings))
+            .chain(
+                VIDEO_MOTIFS
+                    .into_iter()
+                    .zip(&mut self.fin_details.video_markings),
+            )
+            .chain(POPULAR_MOTIFS.into_iter().zip(&mut self.popular_markings))
+            .chain([
+                (CROWNTAIL, &mut self.crown[0]),
+                (SPARSE_TAIL_SPOTS, &mut self.tail_spots[0]),
+            ])
+            .chain(FIN_EXTENSIONS.into_iter().zip(&mut self.extensions))
+            .chain(SURFACE_PATTERNS.into_iter().zip(&mut self.surface_patterns))
+            .chain(REGIONAL_MOTIFS.into_iter().zip(&mut self.regional_markings))
+    }
+
+    fn pattern_flags(mut self) -> u32 {
+        self.motif_loci()
+            .filter(|(_, locus)| locus.dose() > 0)
+            .fold(0, |flags, (bit, _)| flags | bit)
+    }
+
     pub(super) fn express(
         self,
         sex: Sex,
@@ -1481,28 +1580,7 @@ impl Selection {
             dorsal_length_pct,
         ]: [u8; 4],
     ) -> Appearance {
-        for (bit, locus) in MOTIFS
-            .into_iter()
-            .zip(self.markings)
-            .chain(FIN_MOTIFS.into_iter().zip(self.fin_details.markings))
-            .chain(
-                VIDEO_MOTIFS
-                    .into_iter()
-                    .zip(self.fin_details.video_markings),
-            )
-            .chain(POPULAR_MOTIFS.into_iter().zip(self.popular_markings))
-            .chain([
-                (CROWNTAIL, self.crown[0]),
-                (SPARSE_TAIL_SPOTS, self.tail_spots[0]),
-            ])
-            .chain(FIN_EXTENSIONS.into_iter().zip(self.extensions))
-            .chain(SURFACE_PATTERNS.into_iter().zip(self.surface_patterns))
-            .chain(REGIONAL_MOTIFS.into_iter().zip(self.regional_markings))
-        {
-            if locus.dose() > 0 {
-                ornaments |= bit;
-            }
-        }
+        ornaments |= self.pattern_flags();
         ornaments = regional::specimen_ornaments(self.body, self.fin, sex, ornaments);
         match grass {
             Some(GrassColour::Red | GrassColour::Blue) => ornaments |= GRASS_STIPPLE,
@@ -1794,7 +1872,7 @@ impl Selection {
         let tail_angle = dim(self.angle, 92 - u16::from(berlin_dose) * 7);
         let tail_angle =
             (u16::from(tail_angle) + (37 * red_sword_dose).div_ceil(2) + white_mosaic_dose * 14)
-                .min(120) as u8;
+                .min(if sex == Sex::Sire { 122 } else { 120 }) as u8;
         let [
             base_tail_length,
             tail_angle,
@@ -1901,6 +1979,15 @@ impl Selection {
         let head_color = self.fin_details.region_colors.resolve(ColorRegion::Head, body);
         let dorsal_form = DorsalForm::intermediate(self.dorsal_form.0, self.dorsal_form.1);
         Appearance {
+            spots: self.spots.map(DecorativeSpot::express),
+            head_length_pct: 100,
+            head_depth_pct: 100,
+            head_width_pct: 100,
+            body_width_pct: 100,
+            peduncle_pct: 100,
+            anal_spread_pct: 100,
+            pectoral_spread_pct: 100,
+            pelvic_spread_pct: 100,
             anal_scale_pct: 100,
             pectoral_scale_pct: 100,
             pelvic_scale_pct: 100,
@@ -1999,6 +2086,41 @@ impl Appearance {
 }
 
 impl super::GenotypeSpec {
+    /// Replace both copies of one spot. Passing None clears only this slot.
+    pub fn set_spot(&mut self, index: usize, spot: Option<DecorativeSpot>) -> bool {
+        let Some(slot) = self.selection.spots.get_mut(index) else {
+            return false;
+        };
+        if !spot.is_none_or(DecorativeSpot::valid) {
+            return false;
+        }
+        *slot = Pair::same(spot);
+        true
+    }
+
+    /// Inherited motifs before sex, strain and background modify their expression.
+    pub fn pattern_flags(&self) -> u32 {
+        self.selection.pattern_flags()
+    }
+
+    /// Set both copies of a single decorative locus. Other loci are untouched.
+    pub fn set_pattern(&mut self, bit: u32, enabled: bool) -> bool {
+        let Some((_, locus)) = self.selection.motif_loci().find(|&(flag, _)| flag == bit) else {
+            return false;
+        };
+        *locus = Locus::from_copies([enabled; 2]);
+        true
+    }
+
+    pub fn flank_spot_pattern(&self) -> i8 {
+        self.selection.fin_variation.flank_spot_pattern()
+    }
+
+    /// Zero removes the spot. Positive values select an existing inherited variant.
+    pub fn set_flank_spot_pattern(&mut self, pattern: i8) -> bool {
+        self.selection.fin_variation.set_flank_spot_pattern(pattern)
+    }
+
     pub fn set_body_color(&mut self, rgb: [u8; 3]) {
         self.selection.fin_details.region_colors.set(ColorRegion::Body, rgb);
     }

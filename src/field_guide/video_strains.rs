@@ -121,6 +121,52 @@ pub(super) fn show_popular(ui: &mut egui::Ui, controls: &mut egui::Ui, selected:
     gallery(ui, controls, selected, &POPULAR, POPULAR_SOURCE)
 }
 
+const SHORT_SOURCE: &str = "tzCiwyTJ4H0";
+const FOUR: [VideoStrain; 4] = [
+    (
+        Strain::GoldenLace,
+        1,
+        "Золотистый бок, жёлтый веер с просвечивающими лучами. В начале ролика рыба разворачивается у переднего стекла.",
+        "A golden flank and a yellow fan with translucent rays. The fish turns near the front glass early in the clip.",
+    ),
+    (
+        Strain::OrangeSnakeskin,
+        3,
+        "Оранжевый хвост с мелким тёмным рисунком. На боку видна сетка.",
+        "Small dark markings cover the orange tail, with reticulation along the flank.",
+    ),
+    (
+        Strain::IridescentBlue,
+        4,
+        "Синий отлив на тёмной спине и мелкий рисунок на широком голубоватом хвосте.",
+        "A blue sheen crosses the dark back, with fine markings on a broad blue tail.",
+    ),
+    (
+        Strain::SnowWhite,
+        6,
+        "Автор называет белую рыбу платиновой. Для скрещивания выбрана линия «Белый снег» с молочно-белыми плавниками.",
+        "The author calls the white fish platinum. Use the Snow White strain with milky white fins for breeding.",
+    ),
+];
+
+pub(super) fn short_stock(selected: usize) -> Strain {
+    FOUR[selected].0
+}
+
+pub(super) fn editor_reference(page: &super::GuidePage) -> Option<super::video_reference::Reference<'static>> {
+    let (source, (strain, second, ..)) = match page.topic {
+        super::Topic::VideoStrains => (SOURCE, STRAINS[page.video_strain]),
+        super::Topic::Popular => (POPULAR_SOURCE, POPULAR[page.popular]),
+        super::Topic::AquaParadise => (SHORT_SOURCE, FOUR[page.aqua_paradise]),
+        _ => return None,
+    };
+    // This shared shot only shows golden cobras (see the notice in entry).
+    if source == POPULAR_SOURCE && strain == Strain::RedCobra {
+        return None;
+    }
+    Some(super::video_reference::Reference::shot(source, second))
+}
+
 pub(super) fn show_short(
     ui: &mut egui::Ui,
     controls: &mut egui::Ui,
@@ -128,32 +174,6 @@ pub(super) fn show_short(
     aquarium: &mut crate::fish_art::ParentAquarium,
     replay_started: &mut Option<f64>,
 ) -> Option<super::BreederChoice> {
-    const FOUR: [VideoStrain; 4] = [
-        (
-            Strain::GoldenLace,
-            1,
-            "Золотистый бок, жёлтый веер с просвечивающими лучами. В начале ролика рыба разворачивается у переднего стекла.",
-            "A golden flank and a yellow fan with translucent rays. The fish turns near the front glass early in the clip.",
-        ),
-        (
-            Strain::OrangeSnakeskin,
-            3,
-            "Оранжевый хвост с мелким тёмным рисунком. На боку видна сетка.",
-            "Small dark markings cover the orange tail, with reticulation along the flank.",
-        ),
-        (
-            Strain::IridescentBlue,
-            4,
-            "Синий отлив на тёмной спине и мелкий рисунок на широком голубоватом хвосте.",
-            "A blue sheen crosses the dark back, with fine markings on a broad blue tail.",
-        ),
-        (
-            Strain::SnowWhite,
-            6,
-            "Автор называет белую рыбу платиновой. Для скрещивания выбрана линия «Белый снег» с молочно-белыми плавниками.",
-            "The author calls the white fish platinum. Use the Snow White strain with milky white fins for breeding.",
-        ),
-    ];
     let now = ui.input(|input| input.time);
     if replay_started.is_some_and(|start| now - start > 10.) {
         *replay_started = None;
@@ -184,12 +204,16 @@ pub(super) fn show_short(
                     )
                 })
             });
+        let residents = std::array::from_fn(|i| {
+            let (sex, default) = RESIDENTS[i];
+            (sex, crate::atlas_models::custom(FOUR[i].0, sex).unwrap_or(default))
+        });
         let food = crate::tank_click(&response);
         if food.is_some() { *replay_started = None; }
         if let Some(start) = *replay_started {
-            crate::fish_art::reference_swim(&painter, rect, &RESIDENTS, (now - start) as f32);
+            crate::fish_art::reference_swim(&painter, rect, &residents, (now - start) as f32);
         } else {
-            aquarium.swim(&painter, rect, &[31, 53, 71, 89], RESIDENTS.iter().copied(), time);
+            aquarium.swim(&painter, rect, &[31, 53, 71, 89], residents.into_iter(), time);
             if let Some(point) = food { aquarium.artemia.scatter(rect, point); }
         }
     }
@@ -198,7 +222,7 @@ pub(super) fn show_short(
         controls,
         selected,
         &FOUR,
-        "tzCiwyTJ4H0",
+        SHORT_SOURCE,
     )
 }
 
@@ -242,7 +266,7 @@ pub(super) fn preview_fish(ui: &mut egui::Ui, strain: Strain, sex: Sex, max_heig
     } else {
         "Самец"
     }));
-    let look = Genome::founder(strain, sex).appearance(sex);
+    let look = crate::atlas_models::stock(strain, sex);
     portrait(ui, sex, look, max_height);
 }
 

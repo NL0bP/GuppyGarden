@@ -21,7 +21,7 @@ pub(crate) use appearance::FinCopyChange;
 use appearance::Selection;
 pub use appearance::{
     ALBINO, Appearance, BLUE_CAP, BOLD_RAYS, BirthVariation, CARPET, COBRA, CROWNTAIL, CaudalLobe,
-    DARK_RIM, DUMBO, ENDLER_PATCHES, FIN_SPOTS, FINE_LACE, FinFolds, FlankSpot, ColorRegion, GOLD_PEDUNCLE,
+    DARK_RIM, DUMBO, DecorativeSpot, ENDLER_PATCHES, FIN_SPOTS, FINE_LACE, FinFolds, FlankSpot, ColorRegion, GOLD_PEDUNCLE,
     GRASS_STIPPLE, HALF_BLACK, KOI_CAP, LUTINO, MACULATUS, MALINKA, METAL_HEAD, MOSAIC, PEARL,
     RED_FLANK, RIBBON, SADDLEBACK_BAND, SHEER_BODY, SHEER_FINS, SPARSE_TAIL_SPOTS, STREAKS,
     SWALLOW, TIGER_BANDS, TailNotch, VAR, WILD_PATCHES,
@@ -1123,14 +1123,16 @@ impl Genome {
     }
 
     pub(crate) fn exchange_version(self) -> u8 {
-        if self.selection.requires_editor_exchange() { 7 }
+        if self.selection.has_spots() || self.genotype().requires_extended_shape() { 8 }
+        else if self.selection.requires_editor_exchange() { 7 }
         else if [self.morphology.anal_scale, self.morphology.pectoral_scale, self.morphology.pelvic_scale]
             .into_iter().any(|pair| pair != Pair::same(100)) { 6 }
         else { self.selection.exchange_version() }
     }
 
     pub(crate) fn roe_exchange_version(self) -> u8 {
-        if self.selection.requires_editor_exchange() { 6 }
+        if self.selection.has_spots() || self.genotype().requires_extended_shape() { 7 }
+        else if self.selection.requires_editor_exchange() { 6 }
         else if [self.morphology.anal_scale, self.morphology.pectoral_scale, self.morphology.pelvic_scale]
             .into_iter().any(|pair| pair != Pair::same(100)) { 5 }
         else { self.selection.exchange_version() }
@@ -1344,6 +1346,7 @@ impl Genome {
         appearance.anal_scale_pct = self.morphology.mean_scale(self.morphology.anal_scale);
         appearance.pectoral_scale_pct = self.morphology.mean_scale(self.morphology.pectoral_scale);
         appearance.pelvic_scale_pct = self.morphology.mean_scale(self.morphology.pelvic_scale);
+        self.morphology.express_shape(&mut appearance);
         appearance
     }
 

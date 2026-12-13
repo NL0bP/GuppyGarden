@@ -61,6 +61,18 @@ pub(super) fn paint(
     side: f32,
     scale: f32,
     tile: Rect,
+    vertex: impl FnMut(&mut Mesh, Vec3, Pos2),
+) {
+    paint_with_spread(mesh, pose, side, scale, 1., tile, vertex);
+}
+
+pub(super) fn paint_with_spread(
+    mesh: &mut Mesh,
+    pose: &Pose,
+    side: f32,
+    scale: f32,
+    spread: f32,
+    tile: Rect,
     mut vertex: impl FnMut(&mut Mesh, Vec3, Pos2),
 ) {
     const RAYS: u32 = 9;
@@ -72,16 +84,20 @@ pub(super) fn paint(
     let first = mesh.vertices.len() as u32;
     for ray in 0..RAYS {
         let q = ray as f32 / (RAYS - 1) as f32;
+        // Close towards the middle ray. When opening beyond the normal fan,
+        // swing the leading rays forward so the rear edge clears the belly.
+        let pivot = if spread > 1. { 1. } else { 0.5 };
+        let direction = q + (q - pivot) * (spread - 1.);
         let length = scale * (0.064 + 0.021 * (PI * q).sin());
         for (&reach, (sweep, open)) in NODES.iter().zip(stroke) {
             // The membrane opens as the fin moves down, then trails aft on recovery.
-            let angle = 0.26 + 0.22 * sweep + steering + q * (0.97 + 0.23 * open);
+            let angle = 0.26 + 0.22 * sweep + steering + direction * (0.97 + 0.23 * open);
             let (aft, down) = angle.sin_cos();
             let radius = length * reach;
             let offset = Vec3::new(
                 -radius * aft,
                 radius * down,
-                side * radius * (0.32 + 0.23 * open + 0.24 * q),
+                side * radius * (0.32 + 0.23 * open + 0.24 * direction.max(0.)),
             );
             vertex(mesh, offset, uv(tile, q, reach));
         }

@@ -1,5 +1,5 @@
 use super::{
-    BroodAge, Pose, fins,
+    BroodAge, Outline, Pose, fins,
     line_skin::{ATLAS_HEIGHT, ATLAS_WIDTH, INNER_UV, dorsal_base, show_sail_uv, spine_colour},
     motion::{self, STATIONS, Spine},
     pelvic, skin, smooth, tail_root,
@@ -21,6 +21,8 @@ mod maternity;
 mod measurements;
 mod ribbon;
 mod show_reference;
+mod volume;
+pub(super) mod outline;
 pub(super) use measurements::measure_side;
 #[cfg(test)]
 mod caudal_tests;
@@ -47,6 +49,7 @@ struct Caudal {
     aspect: f32,
     look: Appearance,
     age: BroodAge,
+    volume: bool,
 }
 
 #[test]
@@ -93,6 +96,7 @@ impl Caudal {
             aspect,
             look,
             age: BroodAge::ADULT,
+            volume: false,
         }
     }
 
@@ -265,18 +269,40 @@ impl Caudal {
             // Follow the source belly toward the jaw. A thin flank must not
             // rise above the jaw while the unchanged head is still ahead.
             let taper = ((bottom - 0.586) / (0.650 - 0.586)).clamp(0., 1.);
-            let displacement = (0.30 * (depth / 25.3 - 1.)).max(-0.058);
+            let mut displacement = (0.30 * (depth / 25.3 - 1.)).max(-0.058);
+            if self.volume && depth < 17. {
+                // Continue below the old minimum without raising the jaw.
+                displacement -= (17. - depth) * 0.30 / 25.3;
+            }
             trunk * displacement * taper / (bottom - top).max(0.01)
         } else {
             (depth / 31.7 - 1.) * trunk * (1. - smooth(0.60, 0.77, along))
         };
         let skull = smooth(0.55, 0.74, along) * (1. - smooth(0.88, 1., along));
         let peduncle = 1. - 0.71 * (1. - self.age.fins()) * (1. - smooth(0., 0.47, along));
-        (1. + flank_change + skull * (self.age.eye_scale() - 1.) * 0.49) * peduncle
+        let scale = (1. + flank_change + skull * (self.age.eye_scale() - 1.) * 0.49) * peduncle;
+        if self.volume && self.look.peduncle_pct != 100 {
+            scale * volume::peduncle_scale(self, (u - root) / (LIP - root))
+        } else {
+            scale
+        }
     }
 
     fn body_station(&self, sex: Sex, src: f32) -> f32 {
-        self.base + (src - tail_root(sex)) * self.body_scale
+        let root = tail_root(sex);
+        let station = self.base + (src - root) * self.body_scale;
+        if self.volume && self.look.head_length_pct != 100 {
+            // Both the snout and the caudal joint are fixed. Ease the displacement
+            // into the shoulder behind the gills without reversing any sections.
+            let along = (src - root) / (LIP - root);
+            // The muzzle rings curve back towards the cheek. Keep that small
+            // turn intact so neighbouring sections cannot cross on short heads.
+            let weight = smooth(0.47, 0.83, along) * (1. - smooth(0.88, 0.985, along));
+            let extra = (f32::from(self.look.head_length_pct) - 100.) / 100.;
+            station - (LIP - src) * self.body_scale * weight * extra
+        } else {
+            station
+        }
     }
 
     // Both filmed white half-black males rise behind the eye, more steeply in
@@ -351,6 +377,11 @@ impl Caudal {
         2. * f32::from(self.look.body_length_mm) / (28. * 1.62 * (1. - self.base))
     }
 
+    fn paired_pelvics(&self) -> bool {
+        self.sex == Sex::Dam || self.volume
+            || self.look.pelvic_scale_pct != 100 || self.look.pelvic_spread_pct != 100
+    }
+
     fn envelope(&self) -> f32 {
         let body = (1. - self.base) * 0.01;
         let half_depth = f32::from(self.look.body_depth_pct) * 0.5;
@@ -395,12 +426,12 @@ pub(super) fn portrait_limit(sex: Sex, look: Appearance, view: Vec2) -> f32 {
 }
 
 #[derive(Clone, Copy)]
-struct SourceRay {
-    start: Pos2,
-    end: Pos2,
+pub(super) struct SourceRay {
+    pub(super) start: Pos2,
+    pub(super) end: Pos2,
 }
 
-fn source_rays(sex: Sex, pleated: bool) -> &'static [SourceRay] {
+pub(super) fn source_rays(sex: Sex, pleated: bool) -> &'static [SourceRay] {
     static RAY_MAPS: [[OnceLock<Vec<SourceRay>>; 2]; 2] = [const { [const { OnceLock::new() }; 2] }; 2];
     RAY_MAPS[sex.slot()][usize::from(pleated)].get_or_init(|| {
         let photo = skin::reference(sex, false);
@@ -464,6 +495,9 @@ struct FishPose<'a> {
 
 impl FishPose<'_> {
     fn mouth(&self, sex: Sex, shape: &Caudal) -> Pos2 {
+        if shape.volume {
+            return volume::mouth(self, shape);
+        }
         let u = shape.base + (LIP - tail_root(sex)) * shape.body_scale;
         let (top, bottom) = motion::body_section(sex, LIP);
         let mid = 0.5 * (top + bottom);
@@ -679,6 +713,13 @@ fn axial_column(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex
 
 fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, shape: &Caudal) {
     axial_column(mesh, depths, fish, sex, shape);
+    if shape.volume {
+        volume::paint(mesh, depths, fish, sex, shape, None);
+        if sex == Sex::Sire {
+            volume::gonopodium(mesh, depths, fish, shape);
+            return;
+        }
+    }
     let (depth, broadside) = fish.pose.yaw.sin_cos();
     let sides: &[f32] = if fish.elevation.is_some() || depth.abs() >= 0.12 {
         &[1., -1.]
@@ -689,14 +730,20 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
     };
     let root = tail_root(sex);
     let start = if sex == Sex::Sire { 6 } else { 3 };
-    let stations = &STATIONS[start..];
+    // Sample just the female anal fan below the new flank. The pelvic
+    // membranes have separate insertions and must not be sampled twice.
+    let stations = if shape.volume { &STATIONS[6..=9] } else { &STATIONS[start..] };
     let anal_joint = if sex == Sex::Sire { 0.636 } else { 0.446 };
+    let anal_spread = f32::from(shape.look.anal_spread_pct) / 100.;
+    let paired_male = sex == Sex::Sire && shape.paired_pelvics();
     let first = mesh.vertices.len() as u32;
     let joint_radius = caudal::joint_radius(shape, sex);
     // The two extra samples at each shoulder describe the curved insertion.
     // Across the rest of the flank they simply subdivide the original panels.
     const ROW_COUNT: usize = 12;
-    let stride = (ROW_COUNT * sides.len()) as u32;
+    let first_row = if shape.volume { 9 } else { 0 };
+    let rows = ROW_COUNT - first_row;
+    let stride = (rows * sides.len()) as u32;
     for &src_u in stations {
         let u = shape.base + (src_u - root) * shape.body_scale;
         let spine = fish.spine.sample(u);
@@ -721,16 +768,28 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
             (1., 0.),
         ];
         for &side in sides {
-            for &(v, relief) in &section {
+            for &(v, relief) in &section[first_row..] {
                 let (at, shaped_v) = shape.lower_fin_point(sex, src_u, v, bottom);
                 let shaped_v = shape.shoulder_v(src_u, shaped_v, depth_scale);
-                let fin_scale = if src_u < anal_joint { f32::from(shape.look.anal_scale_pct) / 100. } else { 1. };
+                let mut fin_scale = 1.;
+                let mut axial = 0.;
+                if src_u < anal_joint && shaped_v > bottom {
+                    fin_scale = f32::from(shape.look.anal_scale_pct) / 100.;
+                    // The atlas stores a downward fan in females and a horizontal,
+                    // slender bundle in males. Spread across the respective axis.
+                    if sex == Sex::Dam && src_u >= 0.30 {
+                        axial = (src_u - 0.389) * (anal_spread - 1.) * shape.body_scale;
+                    } else if sex == Sex::Sire && src_u >= 0.45 {
+                        axial = (src_u - anal_joint) * (fin_scale - 1.) * shape.body_scale;
+                        fin_scale *= anal_spread;
+                    }
+                }
                 let free = (shaped_v - bottom).max(0.) * scale * depth_scale * fin_scale;
                 let scaled_v = shaped_v + (shaped_v - bottom).max(0.) * (fin_scale - 1.);
                 let (sweep, drop, sway) = if free > 0. {
                     fins::anal_flex(fish.pose, sex, src_u)
                 } else { (0., 0., 0.) };
-                let at = at + sweep * free;
+                let at = at + axial + sweep * free;
                 let root_q = ((v - mid) / half.max(0.001)).clamp(-1., 1.);
                 let insertion = caudal::insertion(joint_radius, root_q);
                 let at = at + insertion * (1. - smooth(root, root + 0.11, src_u));
@@ -758,8 +817,13 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
             stations.len() - 2 - step
         };
         for (side, &sign) in sides.iter().enumerate() {
-            for row in 0..ROW_COUNT - 1 {
-                let a = first + col as u32 * stride + (side * ROW_COUNT + row) as u32;
+            for row in 0..rows - 1 {
+                // In the flat male atlas the folded pelvic rays sit below the
+                // belly. Omit that patch when the paired meshes take their place.
+                if paired_male && row >= 9 && (0.65..0.75).contains(&stations[col]) {
+                    continue;
+                }
+                let a = first + col as u32 * stride + (side * rows + row) as u32;
                 let b = a + stride;
                 if sides.len() == 1 {
                     mesh.add_triangle(a, b, a + 1);
@@ -774,20 +838,24 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
 }
 
 fn pelvic_fin(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, shape: &Caudal, sex: Sex, side: f32) {
-    let src = pelvic::INSERTION;
+    let male = sex == Sex::Sire;
+    let src = if male { 0.708 } else { pelvic::INSERTION };
     let (top, bottom) = motion::body_section(sex, src);
     let mid = 0.5 * (top + bottom);
     let depth = shape.depth_scale(sex, src);
     let v = bottom - (bottom - top) * 0.065;
     let belly = v + maternity::offset(fish.maternal_week, src, v, mid, bottom);
-    let height = shape.body_y(mid, belly, depth);
-    let base = shape.base + (src - tail_root(sex)) * shape.body_scale;
-    let girth = (bottom - top) * shape.aspect * shape.body_scale * depth * 0.13;
+    let height = shape.body_y(if male { top } else { mid }, belly, depth);
+    let base = shape.body_station(sex, src);
+    let width = if shape.volume { volume::pelvic_width(shape, src, depth) } else { 1. };
+    let girth = (bottom - top) * shape.aspect * shape.body_scale * depth * 0.13 * width;
     let ribbon = if shape.look.ornaments & RIBBON != 0 { 1.38 } else { 1. };
-    let scale = shape.body_scale * ribbon * (0.36 + 0.64 * shape.age.fins())
+    let scale = shape.body_scale * ribbon * (if male { 0.64 } else { 1. })
+        * (0.36 + 0.64 * shape.age.fins())
         * (f32::from(shape.look.pelvic_scale_pct) / 100.);
     let colour = fins::lit(fish.light, if side * fish.pose.yaw.cos() > 0. { 1. } else { 0.80 });
-    pelvic::paint(mesh, fish.pose, side, scale, pelvic::LINE_UV, |mesh, offset, uv| {
+    let spread = f32::from(shape.look.pelvic_spread_pct) / 100.;
+    pelvic::paint_with_spread(mesh, fish.pose, side, scale, spread, pelvic::LINE_UV, |mesh, offset, uv| {
         let u = base + offset.x;
         let point = fish.spatial_point(u, height + offset.y, side * girth + offset.z, fish.spine.sample(u));
         fish.vertex(mesh, depths, point, uv, colour);
@@ -796,8 +864,7 @@ fn pelvic_fin(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, shape
 
 fn pectoral(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, shape: &Caudal, side: f32) {
     let (src, v) = fins::insertion(sex);
-    let root = tail_root(sex);
-    let u = shape.base + (src - root) * shape.body_scale;
+    let u = shape.body_station(sex, src);
     let spine = fish.spine.sample(u);
     let (top, bottom) = motion::body_section(sex, src);
     let anchor = Caudal::body_anchor(sex, top, bottom);
@@ -805,7 +872,11 @@ fn pectoral(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Se
     // Bury the insertion inside the curved flank so that the faint inner
     // rays join the body when seen directly from above or below.
     let insertion_depth = if fish.elevation.is_some() { 0.235 } else { 0.335 };
-    let girth = (bottom - top) * insertion_depth * shape.aspect * shape.body_scale * depth;
+    let girth = if shape.volume {
+        volume::pectoral_depth(shape, src, depth)
+    } else {
+        (bottom - top) * insertion_depth * shape.aspect * shape.body_scale * depth
+    };
     let v = shape.shoulder_v(src, v, depth);
     let joint = fish.spatial_point(u, shape.body_y(anchor, v, depth), side * girth, spine);
     let dumbo = if shape.look.ornaments & DUMBO != 0 {
@@ -831,15 +902,14 @@ fn pectoral(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Se
     } else {
         0.
     };
-    let fin_scale = f32::from(shape.look.pectoral_scale_pct) / 100.;
     let frame = fins::FinFrame {
         joint,
-        forward: axis(tangent.x, pitch, tangent.y) * fin_scale,
-        outward: axis(-side * tangent.y, 0., side * tangent.x) * fin_scale,
-        down: axis(0., 1., 0.) * fin_scale,
+        forward: axis(tangent.x, pitch, tangent.y),
+        outward: axis(-side * tangent.y, 0., side * tangent.x),
+        down: axis(0., 1., 0.),
         lowering: (dumbo - 1.) * 0.31,
     };
-    fins::pectoral(
+    fins::pectoral_with_spread(
         mesh,
         fish.depth_order.then_some(depths),
         frame,
@@ -848,6 +918,8 @@ fn pectoral(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Se
         (1. - fish.effort + 0.16 * fish.display).clamp(0., 1.),
         vec2(ATLAS_WIDTH, ATLAS_HEIGHT),
         fish.light,
+        f32::from(shape.look.pectoral_scale_pct) / 100.,
+        f32::from(shape.look.pectoral_spread_pct) / 100.,
     );
 }
 
@@ -968,9 +1040,14 @@ fn dorsal(
                 anchored + membrane * extend * dorsal_arch * arch,
                 -membrane * (sway + fold * (0.22 + 0.24 * flutter)),
             ), free, slack);
+            // A long dorsal on a short-tailed fish can reach past the last
+            // spine sample. Continue along its tangent instead of piling up
+            // all the trailing rays at the same x coordinate.
+            let (mid, tangent) = fish.spine.sample(point.x);
+            let spine = (mid + tangent * point.x.min(0.), tangent);
             fish.vertex(mesh, depths,
                 fish.spatial_point(
-                    point.x, point.y, point.z, fish.spine.sample(point.x),
+                    point.x, point.y, point.z, spine,
                 ),
                 pos2(source / ATLAS_WIDTH, (1. + v) / ATLAS_HEIGHT),
                 fins::lit(fish.light, 1. + 0.29 * sway),
@@ -1051,6 +1128,9 @@ pub(super) fn paint(
     let clip = p.clip_rect();
     let (half_width, half_height) = portrait_extents(&pose, clip, portrait);
     let turning = pose.yaw.sin().powi(2);
+    shape.volume = reference_tail.is_none() && underbelly.is_none()
+        && maternal_week.is_none() && age.is_adult()
+        && p.ctx().data(|d| d.get_temp::<bool>(egui::Id::new("guppy.line.3d")).unwrap_or(false));
     let swept_white = if !look.show_reference && look.fin_folds.swept_sail > 0 {
         look.line_pigments.white_dorsal
     } else {
@@ -1077,7 +1157,8 @@ pub(super) fn paint(
         elevation: elevation.map(f32::sin_cos),
         // Partial swept-sail white needs per-triangle depth sorting; a fully tucked
         // sail uses a fixed broadside layer order instead.
-        depth_order: elevation.is_some() || (swept_white > 0 && swept_white < 255),
+        depth_order: elevation.is_some() || (swept_white > 0 && swept_white < 255)
+            || (shape.volume && turning > 0.42),
         reference_tail,
         neutral: false,
     };
@@ -1088,7 +1169,7 @@ pub(super) fn paint(
     mesh.indices
         .reserve((RAYS - 1) * (NODES.len() - 1) * 6 + STATIONS.len() * 72 + 600);
     let near = if pose.yaw.cos() >= 0. { 1. } else { -1. };
-    let has_pelvic = sex == Sex::Dam || shape.look.pelvic_scale_pct != 100;
+    let has_pelvic = shape.paired_pelvics();
     pectoral(&mut mesh, &mut depths, &fish, sex, &shape, -near);
     if has_pelvic {
         pelvic_fin(&mut mesh, &mut depths, &fish, &shape, sex, -near);
@@ -1130,7 +1211,13 @@ pub(super) fn paint(
     }
     // The opaque lip is at this body station in both source photographs.
     let mut mouth = fish.mouth(sex, &shape);
-    if elevation.is_some() {
+    // The usual portrait envelope does not include exceptional free rays
+    // (especially enlarged Dumbo ears and dorsal overhang). Only refit
+    // edited extremes, leaving the common millimetre scale intact otherwise.
+    let large_fins = look.dorsal_length_pct > 96 || look.dorsal_height_pct > 70
+        || look.anal_scale_pct > 200 || look.pectoral_scale_pct > 200 || look.pelvic_scale_pct > 200
+        || look.anal_spread_pct > 100 || look.pectoral_spread_pct > 100 || look.pelvic_spread_pct > 100;
+    if elevation.is_some() || (portrait && large_fins && underbelly.is_none() && birth_vent.is_none()) {
         // In the inspector a turn projects part of the fish's axial length
         // into the vertical dimension. Keep the centre of rotation fixed.
         // half_height/width include the scrolled-off portion of the inspector.
@@ -1272,4 +1359,58 @@ fn clip_offset(mesh: &Mesh, clip: egui::Rect) -> Vec2 {
         (clip.left() - bounds.left()).max(0.) - (bounds.right() - clip.right()).max(0.),
         (clip.top() - bounds.top()).max(0.) - (bounds.bottom() - clip.bottom()).max(0.),
     )
+}
+
+#[test]
+fn editor_fin_spreads_move_free_rays_and_keep_the_body_fixed() {
+    use guppy_garden::lineage::{Genome, Strain};
+
+    let ctx = egui::Context::default();
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("guppy.line.3d"), true));
+    for sex in [Sex::Dam, Sex::Sire] {
+        let render = |look: Appearance, size: Vec2| {
+            let rect = egui::Rect::from_min_size(Pos2::ZERO, size);
+            let output = ctx.run(Default::default(), |ctx| {
+                let p = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
+                super::facing_portrait(&p, sex, look, rect.center(), 150., 0.4, 1.);
+            });
+            let mesh = output.shapes.into_iter().find_map(|s| match s.shape {
+                egui::Shape::Mesh(mesh) => Some(mesh),
+                _ => None,
+            }).unwrap();
+            assert!(mesh.vertices.iter().all(|v| rect.contains(v.pos)), "{sex:?} {:?}", mesh.calc_bounds());
+            mesh
+        };
+        let normal = Genome::founder(Strain::Wild, sex).appearance(sex);
+        let roomy = vec2(1000., 1000.);
+        let original = render(normal, roomy);
+        for spread in [25, 220] {
+            for edited in [
+                Appearance { anal_spread_pct: spread, ..normal },
+                Appearance { pectoral_spread_pct: spread, ..normal },
+                Appearance { pelvic_spread_pct: spread, ..normal },
+            ] {
+                let changed = render(edited, roomy);
+                assert_eq!(original.indices, changed.indices);
+                assert_eq!(original.vertices.len(), changed.vertices.len());
+                let moving = original.vertices.iter().zip(&changed.vertices)
+                    .filter(|(a, b)| a.pos.distance(b.pos) > 0.0001).count();
+                assert!((4..=80).contains(&moving), "{sex:?} spread {spread} moved {moving} vertices");
+            }
+        }
+        for (scale, spread, length, angle, height, dorsal) in [
+            (20, 25, 12, 12, 2, 4), (250, 220, 12, 122, 90, 120), (250, 220, 120, 122, 90, 120),
+        ] {
+            render(Appearance {
+                body_depth_pct: match (sex, scale) {
+                    (Sex::Sire, 20) => 12, (Sex::Dam, 20) => 20,
+                    (Sex::Sire, _) => 44, (Sex::Dam, _) => 52,
+                },
+                anal_scale_pct: scale, pelvic_scale_pct: scale, pectoral_scale_pct: scale,
+                anal_spread_pct: spread, pelvic_spread_pct: spread, pectoral_spread_pct: spread,
+                dorsal_height_pct: height, dorsal_length_pct: dorsal,
+                tail_length: length, tail_angle: angle, ornaments: DUMBO, ..normal
+            }, vec2(360., 160.));
+        }
+    }
 }

@@ -3,6 +3,7 @@ use guppy_garden::{ColorModel, Garden};
 use serde::{Deserialize, Serialize};
 use std::io;
 
+pub(crate) mod atlas;
 #[cfg(target_arch = "wasm32")]
 mod browser;
 #[cfg(target_arch = "wasm32")]

@@ -47,6 +47,10 @@ pub(super) struct Page {
 }
 
 impl Page {
+    pub(super) fn reference(&self) -> super::video_reference::Reference<'static> {
+        super::video_reference::Reference::chart("zW5DSPOut1g", FISH[self.selected].seconds, None)
+    }
+
     pub(super) fn aquarium_stock(&self) -> Option<Strain> {
         let query = self.query.trim().to_lowercase();
         FISH.get(self.selected)
@@ -91,7 +95,7 @@ impl Page {
         ui.heading(fish.stock.label());
         crate::media::clip(ui, "zW5DSPOut1g", t, &format!("Zeke’s Guppy · {:02}:{:02}", t / 60, t % 60), &fish.label());
         crate::media::fish_keeping_tips::atlas_reference(ui, fish.stock);
-        super::video_reference::pair(ui, super::video_reference::Reference::chart("zW5DSPOut1g", t, None), fish.stock);
+        super::video_reference::pair(ui, self.reference(), fish.stock);
         ui.weak(pick(
             "В списке сохранены подписи автора. Для скрещивания игра моделирует пару по внешним признакам показанных рыб. Родословные в ролике не приведены.",
             "The list keeps the original captions. Breeding uses a pair modelled on the visible traits of the featured fish. The video gives no pedigrees.",

@@ -33,8 +33,8 @@ pub(super) fn uncover_flank(photo: &mut RgbaImage, sex: Sex) {
     }
 }
 
-const TILE_U: (f32, f32) = (0.795, 0.955);
-const TILE_V: (f32, f32) = (0.012, 0.134);
+pub(super) const TILE_U: (f32, f32) = (0.795, 0.955);
+pub(super) const TILE_V: (f32, f32) = (0.012, 0.134);
 
 pub(super) fn pack_membrane(image: &mut ColorImage, sex: Sex, w: usize, h: usize) {
     pack_pectoral(image, sex, w, h, None, 0);
@@ -113,6 +113,19 @@ pub(super) fn lit(light: Color32, gain: f32) -> Color32 {
 
 pub(super) fn pectoral(
     mesh: &mut Mesh,
+    depths: Option<&mut Vec<f32>>,
+    frame: FinFrame,
+    pose: &Pose,
+    side: f32,
+    sculling: f32,
+    atlas: Vec2,
+    light: Color32,
+) {
+    pectoral_with_spread(mesh, depths, frame, pose, side, sculling, atlas, light, 1., 1.);
+}
+
+pub(super) fn pectoral_with_spread(
+    mesh: &mut Mesh,
     mut depths: Option<&mut Vec<f32>>,
     frame: FinFrame,
     pose: &Pose,
@@ -120,6 +133,8 @@ pub(super) fn pectoral(
     sculling: f32,
     atlas: Vec2,
     light: Color32,
+    scale: f32,
+    opening: f32,
 ) {
     const RAYS: usize = 10;
     const NODES: [f32; 4] = [0., 0.38, 0.73, 1.];
@@ -139,14 +154,16 @@ pub(super) fn pectoral(
         let q = ray as f32 / (RAYS - 1) as f32;
         let across = 2. * q - 1.;
         let round_edge = (1. - across * across).max(0.).sqrt();
-        let radius = 0.215 * (0.60 + 0.40 * round_edge) * (1. - 0.13 * q.powi(3));
+        let radius = 0.215 * (0.60 + 0.40 * round_edge) * (1. - 0.13 * q.powi(3)) * scale;
         for (j, &r) in NODES.iter().enumerate() {
             let (beat, lift) = cycle[j];
-            let sweep = 0.16 + strength * (0.70 + 0.64 * beat) + 0.13 * r * across;
+            let sweep = 0.16 + strength * (0.70 + 0.64 * beat) + 0.13 * r * across * opening;
             let (out, back) = sweep.sin_cos();
             let spread = 0.73 + strength * 0.42 * lift + steering * 0.20 * lift.max(0.);
             let drop = 0.17 + frame.lowering - 0.34 * strength * lift;
-            let h = across * (0.018 * (1. - r) + 0.066 * r * spread) + r * radius * drop;
+            // The socket keeps its width as the free rays lengthen and fan out.
+            let h = across * (0.018 * (1. - r) + 0.066 * r * spread * scale * opening)
+                + r * radius * drop;
             let pos = frame.joint
                 + frame.forward * (-r * radius * back - 0.005 * across)
                 + frame.outward * (r * radius * out)

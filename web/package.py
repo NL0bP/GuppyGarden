@@ -57,6 +57,7 @@ def main() -> None:
     assert {file.name for file in PUBLISHED_FOLDER.iterdir() if file.is_file()} <= {
         *WEB_FILES,
         *LAUNCH_FILES,
+        "guppy-garden.exe",  # Optional native build beside the browser distribution.
     }
     assert "Наблюдение перед родами" in (WEB_BUILD / "help.html").read_text(encoding="utf-8")
     assert "Before birth" in (WEB_BUILD / "help.en.html").read_text(encoding="utf-8")

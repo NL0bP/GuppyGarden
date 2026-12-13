@@ -209,7 +209,9 @@ With two possible fathers, each forecast assumes the named candidate is the fath
 <!-- help:genotype -->
 ## Editing a genotype
 
-1. Open Selection and Genotype editor. Pick a template and Load strain or use Copy female from pair or Copy male from pair.
+### Creating a founder from alleles
+
+1. Open Selection → Genotype editor. Pick a template and Load strain or use Copy female from pair or Copy male from pair.
 2. To change the design without changing the selected alleles, use Copy appearance only. Under Body shape and dorsal fin, each measurement has two inherited values.
 3. Pick the sex and alleles, then inspect the adult preview. The signs +/+ and +/b give an ordinary-looking base at the blond locus. A fish with b/b shows blond.
 4. Enter a name and click Create and pair. This adds a new founder and selects it in the appropriate slot. To use an existing fish as a template, open its card and choose Use genotype as template.
@@ -399,6 +401,19 @@ Click Start a new nursery in the top menu. Clear progress and start over deletes
 Cancel closes the confirmation and returns to your nursery. In the browser, the reset applies to the current game address and profile. Use the window or tab that can save to reset your progress.
 
 <!-- help:atlas -->
+### Matching a fish to a photo
+
+1. In the Atlas, select a reference and click Edit model next to Fullscreen aquarium. Check the game strain and sex. If the page identifies one fish and a matching picture or still is available, it opens on the right.
+2. Use Open photo or drop a PNG or JPEG up to 16 MB into the desktop window. Choose Example to try a bundled photograph. A side view of one fish against a plain background works best. The game model is on the left and the reference is on the right.
+3. In Outline, drag the points to the mouth, tail base, back, belly and the top, bottom and middle of the tail edge. Gold points mark the front origin and upper rear corner of the dorsal fin's bounds. Use Flip points if the fish faces the other way.
+4. Choose Fit shape and Sample colours. Check the tail outline, body depth and dorsal measurements. Set body length in millimetres manually. Turn on Length below the preview to see size changes without automatic zoom. Use Sampler to pick a colour for any of the seven regions. Drag the model to rotate it or use Top to check head and body width.
+5. Choose inherited motifs under Patterns. An asterisk marks a hidden trait. Under Spots, select one of six slots, click Add spot and set the region, colour, position and two radii. Click the photo to sample the spot colour. Offspring average the two copies in the same region. For different regions, the maternal copy appears while the paternal one stays in the genome.
+6. Review your edits, click Save model and return with Back to atlas. Changes apply to this game strain and sex across the Atlas. To reset it, choose Original model and then Save model.
+
+On a large screen All shows the main settings together. In smaller windows switch groups below the portraits. Sex and strain can affect the measurements you see. Extended measurements and custom spots use .fsh 8 or .roe 7. Older files remain readable.
+
+Desktop edits live in `atlas-models.json` beside `lines.json`. The photo is only a reference. Existing nursery fish keep their genomes. Select the fish for pairing from the Atlas to use the edited model in breeding.
+
 ### Fish and roe exchange
 
 In a card for one of your broods, open **Export roe (.roe)**, save your name or nickname under **Sender name**, and save the entire brood or just the marked fry. The recipient will see your name and the source family from the file.

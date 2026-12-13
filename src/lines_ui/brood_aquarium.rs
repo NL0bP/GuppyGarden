@@ -324,9 +324,8 @@ impl LineSession {
         history: &mut crate::navigation::History,
     ) {
         if self.guide.moscow_aquarium_open() {
-            let (close, save) = self
-                .guide
-                .show_moscow_aquarium(ui, &self.book, &mut self.screensaver, t, history);
+            let (close, save) = self.catalogue.enter(|| self.guide
+                .show_moscow_aquarium(ui, &self.book, &mut self.screensaver, t, history));
             if close {
                 self.guide.close_moscow_aquarium();
             }

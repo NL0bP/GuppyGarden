@@ -665,6 +665,130 @@ fn audited_appearance(strain: Strain, sex: Sex, show_reference: bool) -> Appeara
     }
 }
 
+#[test]
+fn blender_surface_is_visible_from_each_inspector_angle() {
+    use crate::fish_art::{InspectionAngle, inspect_line};
+    let export = std::env::var_os("GUPPY_VOLUME_AUDIT_DIR").map(std::path::PathBuf::from);
+    let (w, h) = if export.is_some() { (740, 330) } else { (300, 150) };
+    for (sex, strain) in [
+        (Sex::Sire, Strain::TuxedoKoi), (Sex::Dam, Strain::HalfBlackWhite),
+        (Sex::Sire, Strain::CobaltSail), (Sex::Dam, Strain::CobaltSail),
+    ] {
+        let look = Genome::founder(strain, sex).appearance(sex);
+        for (name, angle) in [
+            ("side", InspectionAngle::default()),
+            ("front", InspectionAngle::FRONT),
+            ("top", InspectionAngle::TOP),
+            ("bottom", InspectionAngle::BOTTOM),
+            ("turn", InspectionAngle { yaw: 0.99, elevation: 0.21 }),
+        ] {
+            let out = Context::default().run(Default::default(), |ctx| {
+                crate::app::set_line_fish_mode(ctx, true);
+                let center = egui::pos2(w as f32 * 0.5, h as f32 * 0.5);
+                let painter = ctx.layer_painter(egui::LayerId::background())
+                    .with_clip_rect(Rect::from_center_size(center, vec2(w as f32, h as f32)));
+                inspect_line(&painter, sex, look, center, h as f32, BroodAge::ADULT, angle, 0.);
+            });
+            let mesh = super::meshes(&out).next().unwrap();
+            assert!(mesh.is_valid() && mesh.vertices.iter().all(|v| v.pos.is_finite()));
+            let lips = mesh.vertices.iter().filter(|v| v.uv == crate::fish_art::line_skin::INNER_UV);
+            assert!(lips.count() >= 2 * 7 * 17);
+            let image = super::rasterized(&out, [w, h]);
+            let coverage = image.pixels.iter().filter(|p| p.a() > 150).count();
+            assert!(coverage > w*h/100, "{sex:?} {name} covered only {coverage} pixels");
+            if let Some(dir) = &export {
+                std::fs::create_dir_all(dir).unwrap();
+                save(&dir.join(format!("{strain:?}-{sex:?}-{name}.png")), &image);
+            }
+        }
+    }
+}
+
+#[test]
+fn blender_surface_feeds_with_the_upturned_mouth_at_both_detail_levels() {
+    use crate::fish_art::{LineView, Pose, draw_line_at_age, line_skin::INNER_UV};
+    use egui::{LayerId, pos2};
+    for sex in [Sex::Sire, Sex::Dam] {
+        let look = Genome::founder(Strain::YellowPearl, sex).appearance(sex);
+        for (size, yaw) in [(65., 0.), (80., 1.53), (320., 0.), (330., 2.67)] {
+            let target = pos2(720., 400.);
+            let out = Context::default().run(Default::default(), |ctx| {
+                crate::app::set_line_fish_mode(ctx, true);
+                let mut pose = Pose::portrait(pos2(500., 380.), size, 1., 0.);
+                pose.yaw = yaw;
+                let mode = LineView::Brood {
+                    depth: 0.3, dense: size < 100., effort: 0.45,
+                    mouth_target: Some((target, 1.)), display: 0.,
+                };
+                let placement = draw_line_at_age(&ctx.layer_painter(LayerId::background()),
+                    sex, look, pose, mode, BroodAge::ADULT).unwrap();
+                assert!(placement.mouth.distance(target) < 0.001);
+            });
+            let mesh = super::meshes(&out).next().unwrap();
+            let rows = if size < 100. { 5 } else { 17 };
+            let mut rim = mesh.vertices.iter().filter(|v| v.uv == INNER_UV).skip(rows * 4);
+            let upper = rim.next().unwrap().pos;
+            let lower = rim.nth(rows - 2).unwrap().pos;
+            assert!(upper.lerp(lower, 0.5).distance(target) < 0.01);
+            if yaw == 0. {
+                let gap = lower - upper;
+                assert!(gap.y > 0. && gap.x > 2. * gap.y, "mouth faces forward: {gap:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn blender_surface_outline_uses_the_selected_males_pigments() {
+    use crate::fish_art::{InspectionAngle, Outline, inspect_outline};
+    let export = std::env::var_os("GUPPY_VOLUME_AUDIT_DIR").map(std::path::PathBuf::from);
+    let mut previous = None;
+    for (form, strain) in [
+        (Outline::Fan, Strain::TuxedoKoi),
+        (Outline::Fan, Strain::CobaltSail),
+        (Outline::Delta, Strain::CobaltSail),
+        (Outline::Delta, Strain::TuxedoKoi),
+    ] {
+        let look = Genome::founder(strain, Sex::Sire).appearance(Sex::Sire);
+        let out = Context::default().run(Default::default(), |ctx| {
+            let rect = Rect::from_min_size(egui::Pos2::ZERO,vec2(992.,521.));
+            let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
+            inspect_outline(&painter, look, rect.center(), InspectionAngle::LEFT, 0., form);
+        });
+        let mesh = super::meshes(&out).next().unwrap();
+        assert!(mesh.is_valid() && mesh.vertices.iter().all(|v| v.pos.is_finite()));
+        let image = super::rasterized(&out, [992,521]);
+        if let Some(other) = previous {
+            assert!(other != image.pixels);
+        }
+        if let Some(dir) = &export {
+            std::fs::create_dir_all(dir).unwrap();
+            let prefix = if form == Outline::Delta { "delta" } else { "outline" };
+            save(&dir.join(format!("{prefix}-{strain:?}.png")), &image);
+        }
+        previous = Some(image.pixels);
+    }
+}
+
+pub(crate) fn studio_portrait(sex: Sex, look: Appearance) -> ColorImage {
+    let size = vec2(760., 400.);
+    let center = egui::pos2(size.x/2., size.y/2.);
+    let out = Context::default().run(Default::default(), |ctx| {
+        crate::app::set_line_fish_mode(ctx, true);
+        let painter = ctx.layer_painter(egui::LayerId::background())
+            .with_clip_rect(Rect::from_center_size(center, size));
+        crate::fish_art::inspect_line(&painter, sex, look, center, line_portrait_limit(sex, look, size * 0.94),
+            BroodAge::ADULT, Default::default(), 0.);
+    });
+    let image = super::rasterized(&out, [760,400]);
+    if let Some(dir) = std::env::var_os("GUPPY_VOLUME_AUDIT_DIR") {
+        let dir = std::path::PathBuf::from(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        save(&dir.join(format!("studio-{sex:?}.png")), &image);
+    }
+    image
+}
+
 fn save(path: &std::path::Path, image: &ColorImage) {
     let rgba: Vec<u8> = image
         .pixels

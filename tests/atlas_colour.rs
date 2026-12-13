@@ -7,6 +7,7 @@ use rand::{SeedableRng, rngs::StdRng};
 
 #[test]
 fn marlboro_colour_description_follows_pigment_coverage() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let mut fish = Genome::founder(Strain::Marlboro, Sire).genotype();
     fish.background = [[Some(false); 2]; 4];
     let saturated = fish.build().unwrap().appearance(Sire);
@@ -35,6 +36,7 @@ fn marlboro_colour_description_follows_pigment_coverage() {
 
 #[test]
 fn colour_description_applies_pigment_coverage_to_accents_and_the_dorsal_fin() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let mut fish = Genome::founder(Strain::Marlboro, Sire).genotype();
     fish.background = [
         [Some(true); 2],
@@ -56,6 +58,7 @@ fn colour_description_applies_pigment_coverage_to_accents_and_the_dorsal_fin() {
 
 #[test]
 fn neutral_background_and_blue_grass_keep_their_colour_labels() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let grey = Genome::founder(Strain::BackgroundGrey, Sire).appearance(Sire);
     assert_eq!(grey.body_colour_label(), "серый");
 
@@ -66,6 +69,7 @@ fn neutral_background_and_blue_grass_keep_their_colour_labels() {
 
 #[test]
 fn grass_fin_labels_follow_an_active_pigment_profile() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let founder = Genome::founder(Strain::RedGrass, Sire);
     assert_eq!(founder.appearance(Sire).tail_colour_label(), "медно-красный");
 

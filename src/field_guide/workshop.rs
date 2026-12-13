@@ -4,7 +4,7 @@ use crate::{egui::Ui, fish_art::BroodAge};
 use guppy_garden::{
     Sex,
     breeding_room::{Origin, Study},
-    lineage::{Appearance, Genome, Strain},
+    lineage::{Appearance, Strain},
     localization::{pick, text as tr},
 };
 
@@ -13,6 +13,16 @@ const PUBLISHER: &str = "Guppy Workshop";
 
 pub(super) fn title() -> &'static str {
     "Guppy Workshop"
+}
+
+// Only these pages present one named founder stock. The other studies
+// show several parents or individual offspring of a cross.
+pub(super) fn editor_source(selected: usize) -> Option<(Strain, Reference<'static>)> {
+    match selected {
+        0 => Some((Strain::WorkshopPurpleDragon, Reference::shot(SERIES, 311))),
+        2 => Some((Strain::WorkshopAlbinoRedRose, Reference::shot(SERIES, 1153))),
+        _ => None,
+    }
 }
 
 pub(super) fn aquarium_examples(
@@ -25,7 +35,7 @@ pub(super) fn aquarium_examples(
         sex: Sex,
         age: BroodAge,
     ) {
-        examples.push((sex, origin.appearance(sex), age));
+        examples.push((sex, crate::atlas_models::origin(origin, sex), age));
     }
     fn add_study(examples: &mut Vec<(Sex, Appearance, BroodAge)>, study: Study) {
         if let Some([dam, sire]) = study.starting_pair() {
@@ -168,7 +178,7 @@ pub(super) fn show(ui: &mut Ui, controls: &mut Ui, selected: &mut usize, report1
             let strain = Strain::WorkshopPurpleDragon;
             video_reference::compare(ui, Reference::shot(SERIES, 311), |ui, height| {
                 ui.weak(pick("Молодой самец, около восьми недель", "Young male, about eight weeks old"));
-                let look = Genome::founder(strain, Sex::Sire).appearance(Sex::Sire);
+                let look = crate::atlas_models::stock(strain, Sex::Sire);
                 video_strains::portrait_at_age(ui, Sex::Sire, look, height, BroodAge::at_week(8));
             });
             take_line(ui, strain)
@@ -206,7 +216,7 @@ pub(super) fn show(ui: &mut Ui, controls: &mut Ui, selected: &mut usize, report1
             let strain = Strain::WorkshopAlbinoRedRose;
             video_reference::compare(ui, Reference::shot(SERIES, 1153), |ui, height| {
                 ui.weak(pick("Пятая неделя по игровой шкале роста", "Week five on the game’s growth scale"));
-                let look = Genome::founder(strain, Sex::Sire).appearance(Sex::Sire);
+                let look = crate::atlas_models::stock(strain, Sex::Sire);
                 video_strains::portrait_at_age(ui, Sex::Sire, look, height, BroodAge::at_week(5));
             });
             take_line(ui, strain)

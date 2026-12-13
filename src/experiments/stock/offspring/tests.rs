@@ -53,6 +53,7 @@ fn click(ctx: &egui::Context, nursery: &mut Nursery, width: f32, name: &str) {
 
 #[test]
 fn batch_keeps_four_source_litters_and_all_twenty_four_fry_can_be_selected_across_them() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let dir = tempfile::tempdir().unwrap();
     let ctx = egui::Context::default();
     let mut game = open_blond(dir.path());
@@ -98,6 +99,7 @@ fn batch_keeps_four_source_litters_and_all_twenty_four_fry_can_be_selected_acros
 
 #[test]
 fn overview_reflows_the_same_population_at_phone_and_desktop_widths() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let dir = tempfile::tempdir().unwrap();
     let ctx = egui::Context::default();
     let mut game = open_blond(dir.path());
@@ -115,6 +117,7 @@ fn overview_reflows_the_same_population_at_phone_and_desktop_widths() {
 
 #[test]
 fn a_long_history_can_start_at_either_end_without_drawing_every_card() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let dir = tempfile::tempdir().unwrap();
     let ctx = egui::Context::default();
     let mut game = open_blond(dir.path());

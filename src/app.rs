@@ -570,6 +570,14 @@ impl Nursery {
             egui::Popup::menu(&menu).show(|ui| {
                 self.display.theme_menu(ui);
                 ui.separator();
+                if ui.checkbox(
+                    &mut self.display.line_fish_3d,
+                    pick("3D-модели рыб в линиях", "3D fish in breeding lines"),
+                ).changed() {
+                    set_line_fish_mode(ui.ctx(), self.display.line_fish_3d);
+                    ui.close();
+                }
+                ui.separator();
                 if ui.button(tr("Помощь")).clicked() {
                     self.toolbar_hover_open = false;
                     self.open_help();
@@ -613,7 +621,12 @@ impl Nursery {
     }
 }
 
+pub(crate) fn set_line_fish_mode(ctx: &egui::Context, enabled: bool) {
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new("guppy.line.3d"), enabled));
+}
+
 pub(super) fn render_app(ui: &mut Ui, nursery: &mut Nursery, time: f32) {
+    set_line_fish_mode(ui.ctx(), nursery.display.line_fish_3d);
     with_language(nursery.language, || {
         nursery.history.record(nursery.location());
         nursery.show(ui, time);

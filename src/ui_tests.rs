@@ -7,6 +7,7 @@ mod workbench;
 
 #[test]
 fn startup_opens_the_moscow_atlas_with_or_without_an_existing_nursery() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let temp = tempfile::tempdir().unwrap();
     let mut nursery = Nursery::open_in(Some(temp.path()));
@@ -38,6 +39,7 @@ fn startup_opens_the_moscow_atlas_with_or_without_an_existing_nursery() {
 
 #[test]
 fn damaged_line_room_and_read_only_tabs_preserve_existing_files() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("lines.json");
     std::fs::write(&path, b"broken").unwrap();
@@ -65,6 +67,7 @@ fn damaged_line_room_and_read_only_tabs_preserve_existing_files() {
 
 #[test]
 fn the_blond_experiment_can_move_its_actual_fry_into_the_shared_breeding_room() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let dir = tempfile::tempdir().unwrap();
     let ctx = egui::Context::default();
     let mut nursery = Nursery::open_in(Some(dir.path()));
@@ -91,6 +94,7 @@ fn the_blond_experiment_can_move_its_actual_fry_into_the_shared_breeding_room() 
 
 #[test]
 fn photo_can_supply_either_parent_and_delta_branches_keep_the_same_chosen_son() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     use guppy_garden::{
         breeding_room::{Origin, Study},
         lineage::Strain,
@@ -150,6 +154,7 @@ fn photo_can_supply_either_parent_and_delta_branches_keep_the_same_chosen_son() 
 
 #[test]
 fn arowana_photo_album_compares_the_selected_sire_and_supplies_either_breeder() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     use guppy_garden::{breeding_room::Origin, lineage::Strain};
     use Strain::{AmberDorsalZebra, CobaltSail, ScarletFan, ShortfinTangerine, SpottedTurquoise};
 
@@ -210,6 +215,7 @@ fn arowana_photo_album_compares_the_selected_sire_and_supplies_either_breeder() 
 
 #[test]
 fn line_room_controls_breed_two_generations_and_reopen_the_original_daughter_from_the_register() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let dir = tempfile::tempdir().unwrap();
     let mut nursery = Nursery::open_in(Some(dir.path()));
     nursery.lines.open_tab(crate::lines_ui::Tab::Tank);
@@ -528,6 +534,7 @@ fn click_at(
 
 #[test]
 fn click_breed_choose_fry_and_breed_again() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let dir = tempfile::tempdir().unwrap();
     let path = storage::file_in(dir.path(), ColorModel::Blond);
@@ -562,6 +569,7 @@ fn labels(ctx: &egui::Context, nursery: &mut Nursery) -> Vec<String> {
 
 #[test]
 fn inspecting_each_parent_and_returning_keeps_the_pair_and_the_journal() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let dir = tempfile::tempdir().unwrap();
     let mut nursery = Nursery::open_in(Some(dir.path()));
@@ -627,6 +635,7 @@ fn opening_a_new_experiment_persists_its_founders_before_the_first_cross() {
 
 #[test]
 fn damaged_journal_is_preserved_when_the_session_breeds() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let dir = tempfile::tempdir().unwrap();
     let path = storage::file_in(dir.path(), ColorModel::Blond);
@@ -641,6 +650,7 @@ fn damaged_journal_is_preserved_when_the_session_breeds() {
 
 #[test]
 fn switching_aquariums_preserves_an_in_memory_experiment_with_a_damaged_save() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let dir = tempfile::tempdir().unwrap();
     let path = storage::file_in(dir.path(), ColorModel::Blond);
@@ -662,6 +672,7 @@ fn switching_aquariums_preserves_an_in_memory_experiment_with_a_damaged_save() {
 
 #[test]
 fn a_second_open_window_cannot_overwrite_the_first_windows_journal() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let dir = tempfile::tempdir().unwrap();
     let mut first = Nursery::open_in(Some(dir.path()));
@@ -696,6 +707,7 @@ fn a_second_open_window_cannot_overwrite_the_first_windows_journal() {
 
 #[test]
 fn read_only_session_can_open_a_v1_save_without_creating_a_blond_save() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let dir = tempfile::tempdir().unwrap();
     let classic = storage::file_in(dir.path(), ColorModel::Classic);
@@ -717,6 +729,7 @@ fn read_only_session_can_open_a_v1_save_without_creating_a_blond_save() {
 
 #[test]
 fn selecting_two_light_fry_in_the_ui_records_a_true_breeding_pair_after_restart() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     use rand::{SeedableRng, rngs::StdRng};
     let ctx = egui::Context::default();
     let dir = tempfile::tempdir().unwrap();
@@ -790,6 +803,7 @@ fn selecting_two_light_fry_in_the_ui_records_a_true_breeding_pair_after_restart(
 
 #[test]
 fn proof_links_to_the_actual_mother_even_when_the_sire_has_no_light_dam_test() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     use rand::{SeedableRng, rngs::StdRng};
     let ctx = egui::Context::default();
     let dir = tempfile::tempdir().unwrap();
@@ -845,6 +859,7 @@ fn proof_links_to_the_actual_mother_even_when_the_sire_has_no_light_dam_test() {
 
 #[test]
 fn journal_reopens_an_earlier_litter_and_uses_its_fry_for_a_new_cross() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let dir = tempfile::tempdir().unwrap();
     let mut nursery = Nursery::open_in(Some(dir.path()));
@@ -892,6 +907,7 @@ fn journal_reopens_an_earlier_litter_and_uses_its_fry_for_a_new_cross() {
 
 #[test]
 fn existing_aquarium_is_accessible_and_does_not_change_when_playing_blond() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let dir = tempfile::tempdir().unwrap();
     let classic = storage::file_in(dir.path(), ColorModel::Classic);

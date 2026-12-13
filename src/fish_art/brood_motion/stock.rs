@@ -214,6 +214,7 @@ mod tests {
 
     #[test]
     fn a_primary_click_feeds_the_stock_pair_in_either_tank_view() {
+        let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
         for view in [
             View::Breeding,
             View::Pair,

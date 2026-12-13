@@ -3,6 +3,7 @@
 use guppy_garden::localization::text as tr;
 mod appearance;
 mod app;
+mod atlas_models;
 mod aquarium;
 mod birth_scene;
 mod experiments;

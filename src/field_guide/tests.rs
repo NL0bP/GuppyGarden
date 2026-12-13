@@ -218,6 +218,7 @@ fn each_atlas_section_draws_one_localized_fullscreen_action() {
 
 #[test]
 fn moscow_aquarium_changes_fish_on_the_frame_that_selects_a_strain() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let book = guppy_garden::breeding_room::BreedingRoom::default();
     let mut page = GuidePage {
@@ -245,6 +246,7 @@ fn moscow_aquarium_changes_fish_on_the_frame_that_selects_a_strain() {
 
 #[test]
 fn fullscreen_atlas_browses_one_strain_at_a_time_and_can_mix_filtered_fish() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let book = guppy_garden::breeding_room::BreedingRoom::default();
     let mut page = GuidePage {
@@ -430,6 +432,7 @@ fn fullscreen_atlas_aligns_controls_within_each_toolbar_row() {
 
 #[test]
 fn fullscreen_atlas_can_jump_between_saved_broods_and_builtin_strains() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let mut book = guppy_garden::breeding_room::BreedingRoom::default();
     book.cross_with_count(2, &mut rand::rng()).unwrap();
@@ -462,6 +465,7 @@ fn fullscreen_atlas_can_jump_between_saved_broods_and_builtin_strains() {
 
 #[test]
 fn fullscreen_atlas_can_set_the_fish_count_to_120() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let book = guppy_garden::breeding_room::BreedingRoom::default();
     let mut page = GuidePage {
@@ -507,6 +511,7 @@ fn fullscreen_atlas_can_set_the_fish_count_to_120() {
 
 #[test]
 fn fullscreen_atlas_toolbar_hides_and_reveals_its_settings() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let book = guppy_garden::breeding_room::BreedingRoom::default();
     let mut page = GuidePage::default();
@@ -640,6 +645,7 @@ fn numbered_picker_stops_at_each_end_and_counts_only_listed_items() {
 
 #[test]
 fn gulfstream_photo_actions_select_the_correct_founders_and_skip_the_daughter() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let book = guppy_garden::breeding_room::BreedingRoom::default();
     let mut page = GuidePage { panels: crate::panels::Panels::expanded_for_tests(), ..Default::default() };
@@ -675,6 +681,7 @@ fn gulfstream_photo_actions_select_the_correct_founders_and_skip_the_daughter() 
 
 #[test]
 fn fish_keeping_tips_opens_stock_cards_and_keeps_growth_as_a_reference() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let book = guppy_garden::breeding_room::BreedingRoom::default();
     let mut page = GuidePage {
@@ -701,6 +708,7 @@ fn fish_keeping_tips_opens_stock_cards_and_keeps_growth_as_a_reference() {
 
 #[test]
 fn each_pedigree_import_button_returns_the_identified_stock() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     use Strain::*;
     let book = guppy_garden::breeding_room::BreedingRoom::default();
     let mut page = GuidePage {
@@ -745,6 +753,7 @@ fn each_pedigree_import_button_returns_the_identified_stock() {
 
 #[test]
 fn inspecting_another_standard_preserves_the_real_shape_and_uses_this_fishs_body_length() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let fish = Appearance {
         tail_length: 80,
@@ -823,6 +832,7 @@ fn atlas_standard_shows_the_original_outline_and_draws_the_game_reference() {
 
 #[test]
 fn a_breeder_can_filter_real_founders_by_shape_and_only_published_limits() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     use TailForm::*;
     for &form in TailForm::ALL {
         let male = Genome::form_founder(form, Sex::Sire).appearance(Sex::Sire);
@@ -914,6 +924,7 @@ fn a_class_with_only_a_length_ideal_can_pass_without_reaching_it() {
 
 #[test]
 fn the_workbench_displays_the_comparison_for_its_requested_target() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let fish = Appearance {
         body_length_mm: 25,
@@ -938,6 +949,7 @@ fn the_workbench_displays_the_comparison_for_its_requested_target() {
 
 #[test]
 fn an_archive_photo_identifies_the_book_and_the_page_without_opening_an_external_file() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let book = guppy_garden::breeding_room::BreedingRoom::default();
     let mut page = GuidePage {

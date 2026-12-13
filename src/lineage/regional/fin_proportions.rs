@@ -183,10 +183,11 @@ pub(in crate::lineage) fn expressed(
     [length, angle, height, extent]: [u8; 4],
 ) -> [u8; 4] {
     // Restrict the measured opening to the males with an expressed fan.
+    let standard_limit = i16::from(angle).max(120);
     let tail = |copy: [u8; 3]| {
         if sex == Sex::Sire && form == TailForm::DoubleSword && copy == super::WILD_SWORD_CAUDAL {
             // In the OT-162 profile the long sword reaches two-thirds of standard length.
-            return (70, 46, 120);
+            return (70, 46, standard_limit);
         }
         if sex == Sex::Sire && form == TailForm::Fan {
             if let Some((length, opening)) = open_fan(copy) {
@@ -194,14 +195,19 @@ pub(in crate::lineage) fn expressed(
             }
         }
         let (reach, opening) = caudal(copy, sex, grass);
-        (reach, opening, 120)
+        (reach, opening, standard_limit)
     };
     let (length_a, angle_a, limit_a) = tail(fins.0);
     let (length_b, angle_b, limit_b) = tail(fins.1);
     // Founders with a shared fin pigment record None for the separate dorsal.
     let (height_a, extent_a) = dorsal(dorsals.0.unwrap_or(fins.0), sex, grass);
     let (height_b, extent_b) = dorsal(dorsals.1.unwrap_or(fins.1), sex, grass);
-    let scale = |value: u8, a: u16, b: u16| ((u16::from(value) * (a + b) + 100) / 200) as u8;
+    // At 120% extent the longest dorsal stock can reach 300% of body length.
+    // Saturate the byte representation instead of wrapping to a short fin.
+    let scale = |value: u8, a: u16, b: u16| {
+        let scaled = (u32::from(value) * (u32::from(a) + u32::from(b)) + 100) / 200;
+        scaled.clamp(1, u32::from(u8::MAX)) as u8
+    };
     [
         scale(length, length_a, length_b),
         ((2 * i16::from(angle) + angle_a + angle_b + 1) / 2).clamp(12, limit_a.max(limit_b)) as u8,
@@ -215,6 +221,19 @@ mod tests {
     use super::*;
     use crate::lineage::{Appearance, BodyMeasure, Genome, Strain};
     use rand::{SeedableRng, rngs::StdRng};
+
+    #[test]
+    fn extended_shape_large_dorsal_saturates_instead_of_wrapping() {
+        let measurements = expressed(
+            Sex::Sire,
+            None,
+            TailForm::Round,
+            Pair::same([0; 3]),
+            Pair::same(Some([225, 207, 169])),
+            [120, 122, 90, 120],
+        );
+        assert_eq!(measurements, [120, 122, 90, 255]);
+    }
 
     fn dimensions(look: Appearance) -> [u8; 4] {
         [

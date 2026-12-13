@@ -30,6 +30,7 @@ fn played() -> Garden {
 
 #[test]
 fn both_generations_and_the_founders_keep_their_ordered_blond_alleles_and_parentage() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let source = played();
     let before = serde_json::to_vec(&source).unwrap();
     let mut room = BreedingRoom::default();
@@ -77,6 +78,7 @@ fn both_generations_and_the_founders_keep_their_ordered_blond_alleles_and_parent
 
 #[test]
 fn the_default_name_of_an_archived_blond_family_is_neutral_in_current_and_old_saves() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let source = played();
     let mut room = BreedingRoom::default();
     room.import_blond(&source).unwrap();

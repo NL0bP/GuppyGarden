@@ -173,12 +173,14 @@ fn on_photo(mesh: &Mesh, u: f32, v: f32) -> Pos2 {
 
 #[test]
 fn brood_growth_underbelly_magnifies_the_same_photographed_male_and_female_fin() {
-    for (sex, root, tip) in [
-        (Sex::Sire, (0.642, 0.638), (0.510, 0.645)),
-        (Sex::Dam, (0.429, 0.715), (0.360, 0.939)),
+    for (sex, depth, root, tip) in [
+        (Sex::Sire, 22, (0.642, 0.638), (0.510, 0.645)),
+        (Sex::Dam, 32, (0.429, 0.715), (0.360, 0.939)),
+        (Sex::Dam, 22, (0.429, 0.715), (0.360, 0.939)),
     ] {
-        let side = frame(sex, stock(), BroodAge::ADULT, false);
-        let detail = frame(sex, stock(), BroodAge::ADULT, true);
+        let look = Appearance { body_depth_pct: depth, ..stock() };
+        let side = frame(sex, look, BroodAge::ADULT, false);
+        let detail = frame(sex, look, BroodAge::ADULT, true);
         let points = |out: &FullOutput| {
             let mesh = meshes(out).next().unwrap();
             [on_photo(mesh, root.0, root.1), on_photo(mesh, tip.0, tip.1)]
@@ -210,7 +212,11 @@ fn brood_growth_underbelly_magnifies_the_same_photographed_male_and_female_fin()
         if sex == Sex::Sire {
             assert!(extent.x < -40. && extent.y.abs() < -extent.x * 0.30);
         } else {
-            assert!(extent.x < -20. && extent.y > -extent.x * 0.60);
+            // Compare at the female source photo's depth. The underbelly
+            // view scales the fin vertically with the edited body depth.
+            let source_height = extent.y * 31.7 / f32::from(depth);
+            assert!(extent.x < -20. && source_height > -extent.x * 0.60,
+                "female anal ray {start:?} to {end:?}, depth {depth}%");
         }
     }
 }

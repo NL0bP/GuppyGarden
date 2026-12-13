@@ -9,6 +9,7 @@ use guppy_garden::{
 pub(super) type BreederChoice = (Strain, Sex);
 
 mod archive;
+mod editor_source;
 mod dat_guppy;
 mod fish_ua;
 mod zeke;
@@ -308,6 +309,7 @@ pub(super) struct GuidePage {
     aqua_paradise: usize,
     moscow_collection: moscow_collection::Page,
     fullscreen_requested: bool,
+    pub(crate) edit_requested: Option<BreederChoice>,
     short_aquarium: crate::fish_art::ParentAquarium,
     replay_started: Option<f64>,
     popular: usize,
@@ -368,6 +370,24 @@ pub(super) fn show(
         crate::appearance::studio_type(ui);
         if ui.button(pick("Во весь экран", "Fullscreen aquarium")).clicked() {
             page.fullscreen_requested = true;
+        }
+        let edit = pick("Редактировать модель","Edit model");
+        if let Some(target) = page.edit_target() {
+            if ui.button(edit).on_hover_text(target.0.label()).clicked() {
+                page.edit_requested = Some(target);
+            }
+        } else {
+            ui.menu_button(edit, |ui| {
+                ui.strong(pick("Выберите игровую линию","Choose a game strain"));
+                egui::ScrollArea::vertical().max_height(310.).show(ui, |ui| {
+                    for &strain in Strain::ALL {
+                        if ui.button(strain.label()).clicked() {
+                            page.edit_requested = Some((strain, Sex::Sire));
+                            ui.close();
+                        }
+                    }
+                });
+            });
         }
     });
     let mut panels = std::mem::take(&mut page.panels);

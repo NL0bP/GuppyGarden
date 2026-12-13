@@ -297,8 +297,20 @@ impl FinVariation {
         Some(TailNotch { ray, depth })
     }
 
+    pub(super) fn flank_spot_pattern(self) -> i8 {
+        self.flank_spot.0.max(self.flank_spot.1)
+    }
+
+    pub(super) fn set_flank_spot_pattern(&mut self, pattern: i8) -> bool {
+        if !BirthVariation::FlankSpot.mutation().valid(pattern) {
+            return false;
+        }
+        self.flank_spot = Pair::same(pattern);
+        true
+    }
+
     pub(super) fn flank_spot(self) -> Option<FlankSpot> {
-        let (center, radii, rgb) = match self.flank_spot.0.max(self.flank_spot.1) {
+        let (center, radii, rgb) = match self.flank_spot_pattern() {
             1 => ([65, 47], [7, 9], [34, 24, 51]),
             2 => ([54, 53], [9, 6], [164, 58, 38]),
             3 => ([31, 51], [10, 7], [36, 27, 44]),

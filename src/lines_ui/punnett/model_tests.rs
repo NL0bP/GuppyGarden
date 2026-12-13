@@ -32,6 +32,7 @@ fn parents() -> (GenotypeSpec, GenotypeSpec) {
 
 #[test]
 fn asian_blau_square_matches_all_three_video_crosses() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     for (dam, sire, expected) in [
         (Strain::BlueGrass, Strain::BlueGrass, [1, 2, 1]),
         (Strain::RedGrass, Strain::BlueGrass, [2, 2, 0]),
@@ -63,6 +64,7 @@ fn asian_blau_square_matches_all_three_video_crosses() {
 
 #[test]
 fn grass_square_accounts_for_the_fathers_x_in_a_mixed_line_cross() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let square = Square::cross(
         Marker::AsianBlau,
         GenotypeSpec::from_strain(Strain::Wild, Dam),
@@ -78,6 +80,7 @@ fn grass_square_accounts_for_the_fathers_x_in_a_mixed_line_cross() {
 
 #[test]
 fn blond_carriers_give_one_two_one_genotypes_and_three_one_visible_classes() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let (mut a, mut b) = parents();
     a.blond = [true, false];
     b.blond = [false, true];
@@ -138,6 +141,7 @@ fn a_dihybrid_square_preserves_independent_segregation_and_unknowns_stay_unknown
 
 #[test]
 fn recombinant_paternal_var_gametes_are_weighted_in_each_sex() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let (a, mut b) = parents();
     b.var = [true, false];
     let square = Square::cross(Marker::Var, a, b).unwrap();
@@ -154,6 +158,7 @@ fn recombinant_paternal_var_gametes_are_weighted_in_each_sex() {
 
 #[test]
 fn background_x_is_autosomal_and_named_backgrounds_require_all_four_loci() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let mother = GenotypeSpec::from_strain(Strain::BackgroundClear, Dam);
     let father = GenotypeSpec::from_strain(Strain::BackgroundClear, Sire);
     for (marker, pair) in [
@@ -181,6 +186,7 @@ fn background_x_is_autosomal_and_named_backgrounds_require_all_four_loci() {
 
 #[test]
 fn daughters_pass_malinka_to_sons_and_blond_can_mask_the_paternal_y_spot() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let (mut a, mut b) = parents();
     a.malinka = [true, false];
     b.malinka = [true, false];

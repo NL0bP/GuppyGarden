@@ -96,6 +96,7 @@ fn every_context_has_one_readable_chapter_in_the_standalone_manual() {
 
 #[test]
 fn searching_chapter_text_matches_russian_variants_and_finds_a_relevant_passage() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let hits = search("НОСИТЕЛЬ");
     assert!(
         hits.iter()
@@ -119,6 +120,7 @@ fn searching_chapter_text_matches_russian_variants_and_finds_a_relevant_passage(
 
 #[test]
 fn narrow_contents_followed_by_next_previous_and_close_work_without_losing_the_page() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = Context::default();
     let mut manual = Manual::default();
     assert!(!manual.is_open());
@@ -176,6 +178,7 @@ fn long_russian_text_wraps_inside_the_mobile_viewport_and_the_wide_layout_has_co
 
 #[test]
 fn typed_search_opens_the_matching_passage_and_clearing_it_restores_all_topics() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = Context::default();
     ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
     let mut manual = Manual::default();

@@ -8,17 +8,14 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
+## What's New in Build 118
+
+- Choose **Atlas → Edit model** to compare the adult 3D fish with the selected photo or video still. Adjust the head, body, tail, fins, colours and spots in one view.
+- **Save model** updates the selected strain and sex in the Atlas and screensaver. Fish already in the nursery keep their genomes. Choose **Original model** and save to undo a saved edit.
+
 ## What's New in Build 117
 
 - Code review/cleanup: fixed bin test compilation (`Appearance` in `line_tests`), removed unused functions/imports and `dead_code` warnings; synced outdated UI/format tests with current code.
-
-## What's New in Build 116
-
-- Refactored 3D fish model assembly (`line_motion`): layout/motion calculations and mesh depth sorting extracted into helpers with no behavior change.
-
-## What's New in Build 115
-
-- Genotype editor redesign: adult fish sample in a dedicated frame next to the controls, compact allele combo boxes, tightened background loci and sex chromosomes grids.
 
 ## Play in Browser
 

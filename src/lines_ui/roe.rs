@@ -4,7 +4,7 @@ use guppy_garden::{
     localization::pick,
 };
 
-mod files;
+pub(super) mod files;
 
 pub(super) struct RoeUi {
     owner: String,

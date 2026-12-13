@@ -63,6 +63,7 @@ fn grass_experiment_produces_blue_f1_and_three_colour_classes_in_f2() {
 
 #[test]
 fn the_blue_grass_sire_passes_gra_to_daughters_but_not_to_sons_of_a_wild_dam() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let dam = Genome::founder(Strain::Wild, Dam);
     let sire = Genome::founder(Strain::BlueGrass, Sire);
     let mut rng = StdRng::seed_from_u64(228);

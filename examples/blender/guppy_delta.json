@@ -1,0 +1,23 @@
+{
+  "fish": [{
+    "id": "Delta", "sex": "male", "profile": "delta",
+    "body_length_mm": 28, "body_depth_pct": 29, "body_width_pct": 18.4,
+    "body": [68, 109, 140], "body_accent": [157, 221, 236],
+    "belly": [191, 212, 229], "head_color": [157, 165, 175],
+    "head_opacity": 0.80, "head_start": 0.734, "lip_color": [179, 167, 146],
+    "peduncle": [18, 60, 106], "ornaments": 0,
+    "fin": [35, 101, 194], "fin_accent": [66, 207, 238],
+    "tail_form": "Triangle", "tail_length": 60, "tail_angle": 70,
+    "dorsal": [107, 161, 206], "dorsal_form": "Natural",
+    "dorsal_length_pct": 57, "dorsal_height_pct": 17,
+    "pectoral": [78, 105, 138], "pelvic_color": [105, 157, 190],
+    "anal_color": [212, 220, 227],
+    "pectoral_scale_pct": 100, "pelvic_scale_pct": 100, "anal_scale_pct": 100,
+    "patterns": {
+      "Anal": {"opacity": 0.80},
+      "Caudal": {"mode": "mosaic", "density": 13, "contrast": 0.90, "color": [16, 29, 65]},
+      "Dorsal": {"mode": "mosaic", "density": 6, "contrast": 0.77, "color": [39, 55, 62]},
+      "Pectoral.L": {"opacity": 0.55}, "Pectoral.R": {"opacity": 0.55}
+    }
+  }]
+}

@@ -106,6 +106,7 @@ fn click(ctx: &egui::Context, session: &mut LineSession, label: &str) {
 
 #[test]
 fn a_picker_click_uses_the_selected_brood_and_counts_its_real_children() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     ctx.style_mut(|style| style.spacing.combo_height = 360.);
     let mut session = LineSession::load(None, false);
@@ -156,6 +157,7 @@ fn a_picker_click_uses_the_selected_brood_and_counts_its_real_children() {
 
 #[test]
 fn the_full_two_column_brood_table_fits_a_phone_after_resizing() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     ctx.set_fonts(crate::game_fonts());
     ctx.style_mut(|s| {
@@ -272,6 +274,7 @@ fn a_four_column_square_scrolls_to_its_last_gamete_on_a_phone() {
 
 #[test]
 fn a_selected_litters_facts_survive_switching_the_current_pair_and_unknown_father() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let mut session = LineSession::load(None, false);
     let mut rng = StdRng::seed_from_u64(0x71a41);
     session.book.open_study(Study::Colombia);
@@ -326,6 +329,7 @@ fn live_text(ctx: &egui::Context, session: &mut LineSession) -> String {
 
 #[test]
 fn clicking_a_blond_carrier_cell_explains_its_parents_and_the_three_matching_paths() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     use guppy_garden::lineage::GenotypeSpec;
     let mut session = LineSession::load(None, false);
     let ctx = egui::Context::default();
@@ -405,6 +409,7 @@ fn rare_var_cell_uses_the_selected_candidate_and_separates_sons_from_all_fry_in_
 
 #[test]
 fn changing_a_brood_locus_or_pair_clears_its_open_cell() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let ctx = egui::Context::default();
     let mut session = LineSession::load(None, false);
     let brood = session
@@ -449,6 +454,7 @@ fn changing_a_brood_locus_or_pair_clears_its_open_cell() {
 
 #[test]
 fn a_known_locus_with_an_unrecorded_background_does_not_predict_a_visible_color() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     use guppy_garden::lineage::GenotypeSpec;
     let mut session = LineSession::load(None, false);
     for (sex, name) in [(Sex::Dam, "A"), (Sex::Sire, "B")] {
@@ -469,6 +475,7 @@ fn a_known_locus_with_an_unrecorded_background_does_not_predict_a_visible_color(
 
 #[test]
 fn the_moscow_square_distinguishes_unselected_loci_from_unknown_copies() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let mut session = LineSession::load(None, false);
     session.book.open_study(Study::MoscowCross);
     session.punnett_view.marker = Marker::M;
@@ -493,6 +500,7 @@ fn the_moscow_square_distinguishes_unselected_loci_from_unknown_copies() {
 
 #[test]
 fn the_punnett_predictions_explain_estimates_used_by_the_selected_locus() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     use guppy_garden::{
         lineage::GenotypeSpec,
         localization::{Language, with_language},
@@ -538,6 +546,7 @@ fn the_punnett_predictions_explain_estimates_used_by_the_selected_locus() {
 
 #[test]
 fn swiping_the_phone_grid_and_tapping_its_last_column_opens_a_readable_cell() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     use guppy_garden::lineage::GenotypeSpec;
     let mut session = LineSession::load(None, false);
     for (sex, name) in [(Sex::Dam, "A"), (Sex::Sire, "B")] {

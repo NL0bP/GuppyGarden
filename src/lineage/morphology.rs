@@ -1,5 +1,5 @@
 use super::{Pair, Sex, Strain};
-use guppy_garden::localization::text as tr;
+use guppy_garden::localization::{pick, text as tr};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::ops::RangeInclusive;
@@ -23,23 +23,102 @@ pub enum VisualMeasure {
     AnalScale,
     PectoralScale,
     PelvicScale,
+    HeadLength,
+    HeadDepth,
+    HeadWidth,
+    BodyWidth,
+    Peduncle,
+    AnalSpread,
+    PectoralSpread,
+    PelvicSpread,
 }
 
 impl VisualMeasure {
-    pub const ALL: [Self; 9] = [Self::BodyLength, Self::BodyDepth, Self::TailLength, Self::TailAngle, Self::DorsalHeight, Self::DorsalLength, Self::AnalScale, Self::PectoralScale, Self::PelvicScale];
+    pub const ALL: [Self; 17] = [
+        Self::BodyLength,
+        Self::BodyDepth,
+        Self::TailLength,
+        Self::TailAngle,
+        Self::DorsalHeight,
+        Self::DorsalLength,
+        Self::AnalScale,
+        Self::PectoralScale,
+        Self::PelvicScale,
+        Self::HeadLength,
+        Self::HeadDepth,
+        Self::HeadWidth,
+        Self::BodyWidth,
+        Self::Peduncle,
+        Self::AnalSpread,
+        Self::PectoralSpread,
+        Self::PelvicSpread,
+    ];
+
+    // Serialized order of the eight shape loci in GGFSH 8 / GGROE 7.
+    const SHAPE: [Self; 8] = [
+        Self::HeadLength,
+        Self::HeadDepth,
+        Self::HeadWidth,
+        Self::BodyWidth,
+        Self::Peduncle,
+        Self::AnalSpread,
+        Self::PectoralSpread,
+        Self::PelvicSpread,
+    ];
+
+    fn shape_index(self) -> usize {
+        Self::SHAPE
+            .iter()
+            .position(|&m| m == self)
+            .expect("shape measure")
+    }
+
     pub fn range(self) -> RangeInclusive<u8> {
         match self {
-            Self::BodyLength => BodyMeasure::Length.range(), Self::BodyDepth => BodyMeasure::Depth.range(),
-            Self::DorsalHeight => BodyMeasure::DorsalHeight.range(), Self::DorsalLength => BodyMeasure::DorsalLength.range(),
-            Self::TailLength => 20..=110, Self::TailAngle => 20..=120, _ => 50..=200,
+            Self::BodyLength => BodyMeasure::Length.range(),
+            Self::BodyDepth => BodyMeasure::Depth.range(),
+            Self::DorsalHeight => BodyMeasure::DorsalHeight.range(),
+            Self::DorsalLength => BodyMeasure::DorsalLength.range(),
+            Self::TailLength => 12..=120,
+            Self::TailAngle => 12..=122,
+            Self::AnalScale | Self::PectoralScale | Self::PelvicScale => 20..=250,
+            Self::HeadLength | Self::HeadDepth | Self::HeadWidth => 55..=155,
+            Self::BodyWidth | Self::Peduncle => 45..=180,
+            Self::AnalSpread | Self::PectoralSpread | Self::PelvicSpread => 25..=220,
+        }
+    }
+
+    fn legacy_range(self) -> RangeInclusive<u8> {
+        match self {
+            Self::BodyLength => 20..=38,
+            Self::BodyDepth => 17..=29,
+            Self::DorsalHeight => 4..=70,
+            Self::DorsalLength => 8..=96,
+            Self::TailLength => 20..=110,
+            Self::TailAngle => 20..=120,
+            Self::AnalScale | Self::PectoralScale | Self::PelvicScale => 50..=200,
+            _ => 100..=100,
         }
     }
     pub fn label(self) -> &'static str {
         match self {
-            Self::BodyLength => BodyMeasure::Length.label(), Self::BodyDepth => BodyMeasure::Depth.label(),
-            Self::DorsalHeight => BodyMeasure::DorsalHeight.label(), Self::DorsalLength => BodyMeasure::DorsalLength.label(),
-            Self::TailLength => tr("Длина хвоста, % корпуса"), Self::TailAngle => tr("Угол хвоста, °"),
-            Self::AnalScale => tr("Анальный плавник, %"), Self::PectoralScale => tr("Грудные плавники, %"), Self::PelvicScale => tr("Брюшные плавники, %"),
+            Self::BodyLength => BodyMeasure::Length.label(),
+            Self::BodyDepth => BodyMeasure::Depth.label(),
+            Self::DorsalHeight => BodyMeasure::DorsalHeight.label(),
+            Self::DorsalLength => BodyMeasure::DorsalLength.label(),
+            Self::TailLength => tr("Длина хвоста, % корпуса"),
+            Self::TailAngle => tr("Угол хвоста, °"),
+            Self::AnalScale => tr("Анальный плавник, %"),
+            Self::PectoralScale => tr("Грудные плавники, %"),
+            Self::PelvicScale => tr("Брюшные плавники, %"),
+            Self::HeadLength => pick("Длина головы, %", "Head length, %"),
+            Self::HeadDepth => pick("Высота головы, %", "Head depth, %"),
+            Self::HeadWidth => pick("Ширина головы, %", "Head width, %"),
+            Self::BodyWidth => pick("Ширина корпуса, %", "Body width, %"),
+            Self::Peduncle => pick("Толщина хвостового стебля, %", "Peduncle thickness, %"),
+            Self::AnalSpread => pick("Раскрытие анального, %", "Anal spread, %"),
+            Self::PectoralSpread => pick("Раскрытие грудных, %", "Pectoral spread, %"),
+            Self::PelvicSpread => pick("Раскрытие брюшных, %", "Pelvic spread, %"),
         }
     }
 }
@@ -53,10 +132,10 @@ impl BodyMeasure {
     ];
     pub fn range(self) -> RangeInclusive<u8> {
         match self {
-            Self::Length => 20..=38,
-            Self::Depth => 17..=29,
-            Self::DorsalHeight => 4..=70,
-            Self::DorsalLength => 8..=96,
+            Self::Length => 12..=65,
+            Self::Depth => 12..=44,
+            Self::DorsalHeight => 2..=90,
+            Self::DorsalLength => 4..=120,
         }
     }
     pub fn label(self) -> &'static str {
@@ -86,6 +165,15 @@ impl BodyMeasure {
 }
 
 impl super::GenotypeSpec {
+    pub(super) fn requires_extended_shape(&self) -> bool {
+        VisualMeasure::ALL.into_iter().any(|measure| {
+            let range = measure.legacy_range();
+            self.visual_measure(measure)
+                .into_iter()
+                .any(|copy| !range.contains(&copy))
+        })
+    }
+
     pub fn visual_measure(&self, measure: VisualMeasure) -> [u8; 2] {
         match measure {
             VisualMeasure::BodyLength => pair_values(self.morphology.length),
@@ -97,6 +185,7 @@ impl super::GenotypeSpec {
             VisualMeasure::PelvicScale => pair_values(self.morphology.pelvic_scale),
             VisualMeasure::TailLength => self.selection.tail_measure(false),
             VisualMeasure::TailAngle => self.selection.tail_measure(true),
+            shape => pair_values(self.morphology.shape[shape.shape_index()]),
         }
     }
     pub fn set_visual_measure(
@@ -118,6 +207,7 @@ impl super::GenotypeSpec {
             VisualMeasure::PelvicScale => self.morphology.pelvic_scale = Pair::same(value),
             VisualMeasure::TailLength => self.selection.set_tail_measure(false, value),
             VisualMeasure::TailAngle => self.selection.set_tail_measure(true, value),
+            shape => self.morphology.shape[shape.shape_index()] = Pair::same(value),
         }
         Ok(())
     }
@@ -152,6 +242,15 @@ pub(super) struct Morphology {
     pub(super) pectoral_scale: Pair<u8>,
     #[serde(default = "neutral_scale")]
     pub(super) pelvic_scale: Pair<u8>,
+    #[serde(default = "neutral_shape", skip_serializing_if = "is_neutral_shape")]
+    shape: [Pair<u8>; VisualMeasure::SHAPE.len()],
+}
+
+fn neutral_shape() -> [Pair<u8>; VisualMeasure::SHAPE.len()] {
+    [neutral_scale(); VisualMeasure::SHAPE.len()]
+}
+fn is_neutral_shape(shape: &[Pair<u8>; VisualMeasure::SHAPE.len()]) -> bool {
+    *shape == neutral_shape()
 }
 
 fn neutral_scale() -> Pair<u8> {
@@ -172,6 +271,7 @@ impl Default for Morphology {
             anal_scale: neutral_scale(),
             pectoral_scale: neutral_scale(),
             pelvic_scale: neutral_scale(),
+            shape: neutral_shape(),
         }
     }
 }
@@ -233,6 +333,7 @@ impl Morphology {
             anal_scale: neutral_scale(),
             pectoral_scale: neutral_scale(),
             pelvic_scale: neutral_scale(),
+            shape: neutral_shape(),
         }
     }
     pub(super) fn cross(self, sire: Self, rng: &mut impl Rng) -> Self {
@@ -244,6 +345,7 @@ impl Morphology {
             anal_scale: Self::cross_scale(self.anal_scale, sire.anal_scale, rng),
             pectoral_scale: Self::cross_scale(self.pectoral_scale, sire.pectoral_scale, rng),
             pelvic_scale: Self::cross_scale(self.pelvic_scale, sire.pelvic_scale, rng),
+            shape: std::array::from_fn(|i| Self::cross_scale(self.shape[i], sire.shape[i], rng)),
         }
     }
     pub(super) fn inherited(self, dam: Self, sire: Self) -> bool {
@@ -262,6 +364,11 @@ impl Morphology {
             && self
                 .pelvic_scale
                 .inherited(dam.pelvic_scale, sire.pelvic_scale)
+            && self
+                .shape
+                .iter()
+                .enumerate()
+                .all(|(i, pair)| pair.inherited(dam.shape[i], sire.shape[i]))
     }
     pub(super) fn valid(self) -> bool {
         BodyMeasure::ALL.into_iter().all(|m| {
@@ -270,7 +377,30 @@ impl Morphology {
             range.contains(&p.0) && range.contains(&p.1)
         }) && [self.anal_scale, self.pectoral_scale, self.pelvic_scale]
             .into_iter()
-            .all(|p| (50..=200).contains(&p.0) && (50..=200).contains(&p.1))
+            .all(|p| {
+                let range = VisualMeasure::AnalScale.range();
+                range.contains(&p.0) && range.contains(&p.1)
+            })
+            && VisualMeasure::SHAPE
+                .into_iter()
+                .zip(self.shape)
+                .all(|(measure, pair)| {
+                    let range = measure.range();
+                    range.contains(&pair.0) && range.contains(&pair.1)
+                })
+    }
+
+    pub(super) fn express_shape(self, look: &mut super::Appearance) {
+        [
+            look.head_length_pct,
+            look.head_depth_pct,
+            look.head_width_pct,
+            look.body_width_pct,
+            look.peduncle_pct,
+            look.anal_spread_pct,
+            look.pectoral_spread_pct,
+            look.pelvic_spread_pct,
+        ] = self.shape.map(|pair| self.mean_scale(pair));
     }
     pub(super) fn measures(self, sex: Sex) -> [u8; 4] {
         let mean = |pair: Pair<u8>| ((u16::from(pair.0) + u16::from(pair.1)).div_ceil(2)) as u8;
@@ -287,5 +417,26 @@ impl Morphology {
         } else {
             [l, d, h, b]
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rand::{RngCore, SeedableRng, rngs::StdRng};
+
+    #[test]
+    fn extended_shape_neutral_cross_keeps_the_legacy_rng_stream() {
+        let dam = Morphology::founder(Strain::Wild);
+        let sire = Morphology::founder(Strain::YellowPearl);
+        let mut current = StdRng::seed_from_u64(42);
+        let mut legacy = current.clone();
+        let child = dam.cross(sire, &mut current);
+        for measure in BodyMeasure::ALL {
+            let pair = measure.value(dam).cross(measure.value(sire), &mut legacy);
+            assert_eq!(measure.value(child), pair);
+        }
+        assert_eq!(child.shape, neutral_shape());
+        assert_eq!(current.next_u64(), legacy.next_u64());
     }
 }

@@ -1,5 +1,4 @@
 use super::{BG, aquarium, egui, field_guide, fish_art, small, storage};
-use editor::EditorMode;
 use crate::birth_scene::{BirthPlayer, BirthScene};
 use egui::{RichText, Ui, vec2};
 use guppy_garden::localization::{Language, language, text as tr};
@@ -44,6 +43,7 @@ pub(super) struct Location {
     family: usize,
     focus: Option<FishId>,
     guide: Option<field_guide::Topic>,
+    model: Option<(Strain, Sex)>,
     editing: bool,
     shown_brood: Option<usize>,
     prediction_brood: Option<usize>,
@@ -66,6 +66,8 @@ pub(super) struct LineSession {
     feedback: String,
     tab: Tab,
     guide: field_guide::GuidePage,
+    catalogue: crate::atlas_models::Catalogue,
+    model: Option<Box<editor::AtlasEditor>>,
     focus: Option<FishId>,
     inspection_playback: records::InspectionPlayback,
     variant_return: Option<VariantReturn>,
@@ -97,6 +99,7 @@ pub(super) struct LineSession {
 
 impl LineSession {
     pub(super) fn load(slot: Option<storage::Slot>, writable: bool) -> Self {
+        let catalogue = crate::atlas_models::Catalogue::load(slot.as_ref(), writable);
         let mut notice = String::new();
         let (book, file, screensaver) = match slot {
             Some(slot) => match storage::load_lines(&slot) {
@@ -135,6 +138,8 @@ impl LineSession {
             feedback: String::new(),
             tab: Tab::Tank,
             guide: Default::default(),
+            catalogue,
+            model: None,
             focus: None,
             inspection_playback: Default::default(),
             variant_return: None,
@@ -172,7 +177,7 @@ impl LineSession {
 
     pub(super) fn start_atlas_screensaver(&mut self) {
         self.open_start_page();
-        self.guide.start_moscow_screensaver(&self.book, self.screensaver);
+        self.catalogue.enter(|| self.guide.start_moscow_screensaver(&self.book, self.screensaver));
     }
 
     pub(super) fn store(&mut self) {
@@ -240,7 +245,22 @@ impl LineSession {
     }
 
     fn add(&mut self, source: Origin, sex: Sex) {
-        let id = self.book.introduce(source, sex);
+        // Only a deliberate transfer makes a copy in the nursery. Existing
+        // founders and their descendants keep their recorded genomes.
+        let id = if let Origin::Stock(strain) = source
+            && let Some(spec) = self.catalogue.models.get(strain, sex)
+        {
+            let name: String = strain.label().chars().take(48).collect();
+            match spec.build().and_then(|genome| self.book.create_founder(&name, genome)) {
+                Ok(id) => id,
+                Err(message) => {
+                    self.feedback = message.into();
+                    return;
+                }
+            }
+        } else {
+            self.book.introduce(source, sex)
+        };
         self.select(id);
         self.tab = Tab::Tank;
         self.focus = None;
@@ -296,6 +316,7 @@ impl LineSession {
             family: self.book.active,
             focus: self.focus,
             guide: (self.tab == Tab::Guide).then_some(self.guide.topic),
+            model: self.model.as_ref().filter(|_| self.tab == Tab::Guide).map(|editor| editor.target()),
             editing: self.tab == Tab::Selection && self.editing,
             shown_brood: if matches!(self.tab, Tab::Brood | Tab::Journal) {
                 self.displayed()
@@ -332,6 +353,18 @@ impl LineSession {
         if let Some(topic) = page.guide {
             self.guide.topic = topic;
         }
+        if page.tab == Tab::Guide && self.model.as_ref().map(|editor| editor.target()) != page.model {
+            if let Some(editor) = &mut self.model {
+                let (strain, sex) = editor.target();
+                if editor.spec != self.catalogue.spec(strain, sex) {
+                    editor.confirm_navigation(page.model);
+                    return;
+                }
+            }
+            self.model = page.model.map(|(strain, sex)| {
+                Box::new(editor::AtlasEditor::new(&self.catalogue, strain, sex))
+            });
+        }
         match page.tab {
             Tab::Selection => self.editing = page.editing,
             Tab::Brood | Tab::Journal => self.shown_brood = page.shown_brood,
@@ -340,7 +373,7 @@ impl LineSession {
         }
         match (page.aquarium, page.moscow_aquarium) {
             (Some(index), _) => self.open_brood_aquarium(index, time),
-            (None, Some(index)) => self.guide.open_moscow_aquarium(index, &self.book, time),
+            (None, Some(index)) => self.catalogue.enter(||self.guide.open_moscow_aquarium(index, &self.book, time)),
             (None, None) => self.close_brood_aquarium(),
         }
     }
@@ -436,18 +469,6 @@ impl LineSession {
                 ui.horizontal_wrapped(|ui| {
                     ui.selectable_value(&mut self.editing, false, tr("Найти и сравнить рыб"));
                     ui.selectable_value(&mut self.editing, true, tr("Редактор генотипа"));
-                    ui.separator();
-                    ui.label(tr("Режим"));
-                    ui.selectable_value(
-                        &mut self.editor.mode,
-                        EditorMode::Appearance,
-                        tr("Внешность"),
-                    );
-                    ui.selectable_value(
-                        &mut self.editor.mode,
-                        EditorMode::Genotype,
-                        tr("Генотип"),
-                    );
                 });
                 ui.separator();
                 if self.editing {
@@ -480,17 +501,27 @@ impl LineSession {
     }
 
     fn show_atlas(&mut self, ui: &mut Ui, t: f32) {
+        if let Some(editor) = &mut self.model {
+            if editor.show_studio(ui, t, &mut self.catalogue, &self.guide) {
+                self.model = None;
+            }
+            return;
+        }
         if !self.notice.is_empty() {
             ui.colored_label(ui.visuals().error_fg_color, &self.notice);
         }
         if !self.feedback.is_empty() {
             ui.colored_label(crate::appearance::accent(ui), tr(&self.feedback));
         }
-        if let Some((strain, sex)) = field_guide::show(ui, &mut self.guide, &self.book) {
+        if let Some((strain, sex)) = self.catalogue.enter(|| field_guide::show(ui, &mut self.guide, &self.book)) {
             self.add(Origin::Stock(strain), sex);
         }
+        if let Some((strain, sex)) = self.guide.edit_requested.take() {
+            self.model = Some(Box::new(editor::AtlasEditor::new(&self.catalogue, strain, sex)));
+            self.feedback.clear();
+        }
         if let Some(index) = self.guide.take_moscow_aquarium_request() {
-            self.guide.open_moscow_aquarium(index, &self.book, t);
+            self.catalogue.enter(||self.guide.open_moscow_aquarium(index, &self.book, t));
         }
     }
 

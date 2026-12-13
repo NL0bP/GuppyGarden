@@ -9,11 +9,22 @@ pub(crate) const HEADER_GROUP_GAP: f32 = 9.;
 pub(crate) const PRIMARY_BUTTON_HEIGHT: f32 = 38.;
 const ZOOM_LEVELS: [u16; 8] = [80, 90, 100, 110, 125, 150, 175, 200];
 
-#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct DisplaySettings {
     light: bool,
     zoom: Option<u16>,
+    pub(crate) line_fish_3d: bool,
+}
+
+impl Default for DisplaySettings {
+    fn default() -> Self {
+        Self {
+            light: false,
+            zoom: None,
+            line_fish_3d: true,
+        }
+    }
 }
 
 impl DisplaySettings {

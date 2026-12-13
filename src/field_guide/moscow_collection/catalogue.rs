@@ -3,7 +3,7 @@ use crate::storage::AtlasSex;
 use guppy_garden::{
     Sex,
     breeding_room::{BreedingRoom, FishId},
-    lineage::{Appearance, Genome},
+    lineage::Appearance,
     localized_format,
 };
 use rand::{
@@ -175,7 +175,7 @@ impl Catalogue {
                 .enumerate()
                 .map(|(position, index)| {
                     let sex = display_sex(self.filter, position);
-                    (sex, Genome::founder(strains[index], sex).appearance(sex))
+                    (sex, crate::atlas_models::stock(strains[index], sex))
                 }),
         );
         fish.extend(
@@ -200,8 +200,7 @@ pub(super) fn fill_strain(
     let mut looks = [None; 2];
     fish.extend((0..count).map(|position| {
         let sex = display_sex(filter, position);
-        let look =
-            looks[sex.slot()].get_or_insert_with(|| Genome::founder(strain, sex).appearance(sex));
+        let look = looks[sex.slot()].get_or_insert_with(|| crate::atlas_models::stock(strain, sex));
         (sex, *look)
     }));
 }
@@ -217,6 +216,7 @@ fn display_sex(filter: AtlasSex, position: usize) -> Sex {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use guppy_garden::lineage::Genome;
     use rand::{SeedableRng, rngs::SmallRng};
 
     #[test]

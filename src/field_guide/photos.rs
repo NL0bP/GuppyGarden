@@ -2,7 +2,7 @@ use super::{image_crop, take_line};
 use bevy_egui::egui::{self, Color32, TextureHandle, vec2};
 use guppy_garden::{
     Sex,
-    lineage::{Genome, Strain},
+    lineage::Strain,
     localization::{pick, text as tr},
 };
 use serde::Deserialize;
@@ -79,6 +79,20 @@ impl Gallery {
 
     pub(super) fn aquarium_stock(&self) -> Option<Strain> {
         ALBUMS[self.album].photos[self.photo].strain
+    }
+
+    pub(super) fn editor_target(&self) -> Option<super::BreederChoice> {
+        let stock = self.aquarium_stock()?;
+        // Plate 1 of Gulfstream explicitly identifies the lower fish as the founder dam.
+        let dam = ALBUMS[self.album].id == "gulfstream" && stock == Strain::MoscowBlue;
+        Some((stock, if dam { Sex::Dam } else { Sex::Sire }))
+    }
+
+    pub(super) fn editor_photo(&self) -> Option<image::RgbImage> {
+        let album = &ALBUMS[self.album];
+        let [x, y, w, h] = album.photos[self.photo].rect.map(u32::from);
+        let plate = image::load_from_memory(album.plate()).ok()?;
+        Some(plate.crop_imm(x, y, w, h).into_rgb8())
     }
 
     fn step(&mut self, forward: bool) {
@@ -228,7 +242,7 @@ fn fin_comparison(
         ui.add(image_crop(plate, photo.rect, vec2(ui.available_width(), height)));
     };
     let portrait = |ui: &mut egui::Ui, sex, limit| {
-        let look = Genome::founder(strain, sex).appearance(sex);
+        let look = crate::atlas_models::stock(strain, sex);
         super::video_strains::portrait(ui, sex, look, limit);
     };
     let sire = |ui: &mut egui::Ui| {

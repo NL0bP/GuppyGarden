@@ -1,7 +1,7 @@
 use bevy_egui::egui;
 use guppy_garden::{
     Sex,
-    lineage::{Genome, Strain},
+    lineage::Strain,
     localization::pick,
 };
 
@@ -110,6 +110,15 @@ pub(super) struct Page {
 }
 
 impl Page {
+    pub(super) fn reference(&self) -> Reference<'static> {
+        if self.tank {
+            Reference::shot(SOURCE, SCENES[self.scene].seconds)
+        } else {
+            let seconds = SLIDES[self.slide].seconds;
+            Reference::chart(SOURCE, seconds, crops::regions(seconds).get(self.specimen).copied())
+        }
+    }
+
     pub(super) fn aquarium_model(&self) -> (Strain, Sex) {
         if self.tank {
             let scene = &SCENES[self.scene];
@@ -159,17 +168,13 @@ impl Page {
         ui.label(local(note));
         crate::media::clip(ui, SOURCE, seconds, &format!("Fish UA 2022 · {}:{:02}", seconds / 60, seconds % 60), stock.label());
         crate::media::fish_keeping_tips::atlas_reference(ui, stock);
+        let reference = self.reference();
         let sex = self.portrait_sex.get_or_insert(default_sex);
         controls.horizontal_wrapped(|ui| {
             ui.selectable_value(sex, Sex::Dam, pick("Самка", "Female"));
             ui.selectable_value(sex, Sex::Sire, pick("Самец", "Male"));
         });
-        let look = Genome::founder(stock, *sex).appearance(*sex);
-        let reference = if self.tank {
-            Reference::shot(SOURCE, seconds)
-        } else {
-            Reference::chart(SOURCE, seconds, crops::regions(seconds).get(self.specimen).copied())
-        };
+        let look = crate::atlas_models::stock(stock, *sex);
         video_reference::compare(ui, reference, |ui, height| {
             super::video_strains::portrait(ui, *sex, look, height);
         });
@@ -184,10 +189,19 @@ impl Page {
     }
 }
 
+#[test]
+fn atlas_editor_follows_the_selected_fish_ua_portrait_sex() {
+    let mut page = Page { tank: true, ..Default::default() };
+    assert_eq!(page.aquarium_model(), (Strain::HalfBlackWhite, Sex::Dam));
+    page.portrait_sex = Some(Sex::Sire);
+    assert_eq!(page.aquarium_model(), (Strain::HalfBlackWhite, Sex::Sire));
+    assert_eq!(page.reference().editor_photo().unwrap().dimensions(), (960, 540));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use guppy_garden::lineage::{SPARSE_TAIL_SPOTS, HALF_BLACK};
+    use guppy_garden::lineage::{Genome, SPARSE_TAIL_SPOTS, HALF_BLACK};
 
     #[test]
     fn charts_and_live_scenes_resolve_to_breeders() {

@@ -1,0 +1,144 @@
+{
+  "study_pose": true,
+  "fish": [
+    {
+      "id": "Male",
+      "sex": "male",
+      "body_length_mm": 25,
+      "body_depth_pct": 26,
+      "body_width_pct": 18.9,
+      "head_width_pct": 103,
+      "eye_pct": 90,
+      "body": [51, 83, 111],
+      "body_accent": [101, 205, 222],
+      "ornaments": 32,
+      "belly": [203, 231, 214],
+      "head_color": [255, 94, 10],
+      "lip_color": [215, 94, 40],
+      "head_opacity": 1,
+      "head_start": 0.79,
+      "peduncle": [53, 30, 18],
+      "fin": [254, 110, 15],
+      "fin_accent": [255, 165, 27],
+      "tail_color": [255, 98, 11],
+      "tail_length": 32,
+      "tail_angle": 90,
+      "tail_form": "Round",
+      "dorsal": [255, 117, 6],
+      "dorsal_height_pct": 10,
+      "dorsal_length_pct": 27,
+      "dorsal_form": "Natural",
+      "anal_color": [196, 233, 247],
+      "anal_scale_pct": 88,
+      "pelvic_color": [189, 246, 254],
+      "pelvic_scale_pct": 104,
+      "pectoral": [98, 137, 132],
+      "pectoral_scale_pct": 96,
+      "patterns": {
+        "Body": {
+          "spots": [
+            {
+              "center": [30, 48],
+              "radii": [34, 83],
+              "rgb": [10, 14, 24],
+              "opacity": 0.91,
+              "softness": 0.72
+            },
+            {
+              "center": [68, 60],
+              "radii": [10, 24],
+              "rgb": [63, 183, 199],
+              "opacity": 0.63
+            }
+          ]
+        },
+        "Pelvic.L": {
+          "opacity": 0.62
+        },
+        "Pelvic.R": {
+          "opacity": 0.62
+        }
+      },
+      "fins": {
+        "Caudal": {
+          "height": 1.13
+        }
+      }
+    },
+    {
+      "id": "Female",
+      "sex": "female",
+      "body_length_mm": 33,
+      "body_depth_pct": 32.5,
+      "body_width_pct": 23,
+      "head_width_pct": 104,
+      "eye_pct": 88,
+      "body": [181, 144, 74],
+      "body_accent": [210, 181, 115],
+      "belly": [250, 218, 156],
+      "head_color": [193, 142, 93],
+      "lip_color": [183, 132, 73],
+      "peduncle": [18, 26, 34],
+      "ornaments": 0,
+      "fin": [243, 244, 154],
+      "fin_accent": [226, 247, 126],
+      "tail_color": [238, 244, 165],
+      "tail_length": 42,
+      "tail_angle": 87,
+      "tail_form": "Fan",
+      "tail_drop_deg": 21,
+      "dorsal": [244, 236, 190],
+      "dorsal_form": "Natural",
+      "dorsal_length_pct": 21,
+      "dorsal_height_pct": 8,
+      "anal_color": [129, 214, 199],
+      "anal_scale_pct": 103,
+      "pelvic_color": [244, 230, 174],
+      "pelvic_scale_pct": 110,
+      "pectoral": [114, 139, 128],
+      "pectoral_scale_pct": 84,
+      "patterns": {
+        "Body": {
+          "spots": [
+            {
+              "center": [3, 47],
+              "radii": [42, 175],
+              "rgb": [19, 27, 40],
+              "opacity": 0.97,
+              "softness": 0.32
+            },
+            {
+              "center": [57, 54],
+              "radii": [20, 23],
+              "rgb": [251, 174, 42],
+              "opacity": 0.74,
+              "softness": 0.14
+            }
+          ]
+        },
+        "Anal": {
+          "opacity": 0.68
+        },
+        "Pelvic.L": {
+          "opacity": 0.49
+        },
+        "Pelvic.R": {
+          "opacity": 0.49
+        },
+        "Pectoral.L": {
+          "opacity": 0.17
+        },
+        "Pectoral.R": {
+          "opacity": 0.17
+        }
+      },
+      "fins": {
+        "Caudal": {
+          "height": 0.91,
+          "ray_color": [243, 246, 186],
+          "rays": [0.87, 1.02, 1.05, 1, 1.026, 0.96, 1.01, 1, 0.97, 1.04, 0.98, 1, 1.05, 1, 1.08, 1.04, 1.06, 1.03, 0.96]
+        }
+      }
+    }
+  ]
+}

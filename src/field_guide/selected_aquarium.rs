@@ -81,6 +81,8 @@ impl SelectedAquarium {
         } else {
             self.stale = true;
             if !self.initialized {
+                // The page can be constructed before the atlas catalogue is active.
+                self.current = selected_models::initial();
                 self.desired = self.current.clone();
                 self.rebuild(clock, false);
                 self.initialized = true;

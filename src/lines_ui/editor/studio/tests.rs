@@ -1,0 +1,261 @@
+use super::*;
+use egui::{Context, Event, FullOutput, Pos2, Rect, Shape};
+use guppy_garden::{breeding_room::FishFile, localization::with_language};
+
+fn frame(
+    ctx: &Context,
+    session: &mut LineSession,
+    size: egui::Vec2,
+    events: Vec<Event>,
+) -> FullOutput {
+    with_language(Language::Russian, || {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                crate::app::set_line_fish_mode(ctx, true);
+                egui::CentralPanel::default().show(ctx, |ui| session.show(ui, 0.));
+            },
+        )
+    })
+}
+
+fn point(out: &FullOutput, label: &str) -> Pos2 {
+    let mut visible = Vec::new();
+    for s in &out.shapes {
+        if let Shape::Text(t) = &s.shape {
+            let p = t.pos + t.galley.size() * 0.5;
+            if s.clip_rect.contains(p) {
+                visible.push(t.galley.text());
+                if t.galley.text() == label {
+                    return p;
+                }
+            }
+        }
+    }
+    panic!("Missing {label:?} in {visible:?}");
+}
+
+fn open(sex: Sex) -> (Context, LineSession) {
+    let ctx = Context::default();
+    ctx.set_fonts(crate::game_fonts());
+    let mut session = LineSession::load(None, false);
+    session.open_tab(Tab::Guide);
+    session.model = Some(Box::new(AtlasEditor::new(
+        &session.catalogue,
+        Strain::BackgroundGrey,
+        sex,
+    )));
+    session.model.as_mut().unwrap().initial_photo = false;
+    (ctx, session)
+}
+
+fn click(ctx: &Context, session: &mut LineSession, size: egui::Vec2, p: Pos2) {
+    for pressed in [true, false] {
+        frame(
+            ctx,
+            session,
+            size,
+            vec![
+                Event::PointerMoved(p),
+                Event::PointerButton {
+                    pos: p,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+}
+
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn atlas_editor_opens_current_reference_and_persists_only_one_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let slot = dir.path().join("lines.json");
+    let load = || {
+        let mut session = LineSession::load(Some(slot.clone()), true);
+        session.open_start_page();
+        session
+    };
+    let ctx = Context::default();
+    ctx.set_fonts(crate::game_fonts());
+    let size = vec2(1366., 768.);
+    let press = |session: &mut LineSession, label: &str| {
+        let p = point(&frame(&ctx, session, size, vec![]), label);
+        click(&ctx, session, size, p);
+    };
+    let mut session = load();
+    let (strain, sex) = session.guide.edit_target().unwrap();
+    let original = session.catalogue.spec(strain, sex);
+    let nursery = serde_json::to_vec(&session.book).unwrap();
+    frame(&ctx, &mut session, size, vec![]);
+    press(&mut session, "Редактировать модель");
+    frame(&ctx, &mut session, size, vec![]);
+    let editor = session.model.as_mut().unwrap();
+    assert_eq!(editor.target(), (strain, sex));
+    assert!(editor.studio.photo.is_some());
+    editor
+        .spec
+        .set_region_color(ColorRegion::Tail, [23, 222, 119]);
+    let draft = editor.spec;
+    press(&mut session, "К атласу");
+    press(&mut session, "Остаться");
+    press(&mut session, "Сохранить модель");
+    assert_eq!(serde_json::to_vec(&session.book).unwrap(), nursery);
+    assert!(!slot.exists());
+    assert!(dir.path().join("atlas-models.json").is_file());
+    drop(session);
+    let mut session = load();
+    assert_eq!(session.catalogue.spec(strain, sex), draft);
+    assert!(session.catalogue.models.get(strain, Sex::Dam).is_none());
+    session.catalogue.enter(|| {
+        assert_eq!(
+            crate::atlas_models::stock(strain, sex),
+            draft.build().unwrap().appearance(sex)
+        );
+    });
+    frame(&ctx, &mut session, size, vec![]);
+    press(&mut session, "Редактировать модель");
+    press(&mut session, "Исходная модель");
+    press(&mut session, "Сохранить модель");
+    press(&mut session, "К атласу");
+    assert!(session.model.is_none());
+    assert_eq!(session.guide.edit_target(), Some((strain, sex)));
+    assert_eq!(load().catalogue.spec(strain, sex), original);
+}
+
+#[test]
+fn studio_fits_real_profiles_and_retains_rendered_genome_after_export() {
+    for sex in [Sex::Dam, Sex::Sire] {
+        let (ctx, mut session) = open(sex);
+        let size = vec2(1366., 768.);
+        let nursery = serde_json::to_vec(&session.book).unwrap();
+        let original = session.model.as_ref().unwrap().spec;
+        let press = |session: &mut LineSession, label: &str| {
+            let p = point(&frame(&ctx, session, size, vec![]), label);
+            click(&ctx, session, size, p);
+        };
+        press(&mut session, "Образец");
+        assert_eq!(session.model.as_ref().unwrap().spec, original);
+        press(&mut session, "Взять пропорции");
+        assert_ne!(session.model.as_ref().unwrap().spec, original);
+        let fitted = session.model.as_ref().unwrap().spec;
+        press(&mut session, "Взять цвета");
+        let draft = session.model.as_ref().unwrap().spec;
+        let genome = draft.build().unwrap();
+        let look = genome.appearance(sex);
+        for region in [ColorRegion::Tail, ColorRegion::Dorsal] {
+            let [r, g, b] = look.region_color(region);
+            assert!(r > 100 && r > g && r > b, "{sex:?} {region:?}: {r} {g} {b}");
+        }
+        let preview = fish_art::studio_portrait(sex, look);
+        press(&mut session, "Отменить");
+        assert_eq!(session.model.as_ref().unwrap().spec, fitted);
+        press(&mut session, "Повторить");
+        assert_eq!(session.model.as_ref().unwrap().spec, draft);
+        press(&mut session, "Сохранить модель");
+        assert!(session.tab == Tab::Guide);
+        assert_eq!(
+            session.catalogue.models.get(Strain::BackgroundGrey, sex),
+            Some(draft)
+        );
+        assert_eq!(serde_json::to_vec(&session.book).unwrap(), nursery);
+        press(&mut session, "К атласу");
+        assert!(session.model.is_none());
+        session.add(Origin::Stock(Strain::BackgroundGrey), sex);
+        let id = session.book.family().pair[sex.slot()];
+        let bytes = session.book.export_fsh(id).unwrap().encode().unwrap();
+        let FishFile::Fsh(file) = FishFile::decode(&bytes).unwrap() else {
+            panic!()
+        };
+        assert_eq!(file.genome(), genome);
+        assert_eq!(session.book.fish(id).unwrap().look(), look);
+        let mut nursery = guppy_garden::breeding_room::BreedingRoom::default();
+        let imported = nursery.import_fsh(&file).unwrap();
+        let imported_look = nursery.fish(imported).unwrap().look();
+        assert_eq!(fish_art::studio_portrait(sex, imported_look), preview);
+        if let Some(dir) = std::env::var_os("GUPPY_VOLUME_AUDIT_DIR") {
+            std::fs::write(
+                std::path::PathBuf::from(dir).join(format!("studio-{sex:?}.fsh")),
+                bytes,
+            )
+            .unwrap();
+        }
+    }
+}
+
+#[test]
+fn studio_samples_a_spot_without_repainting_the_body() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1280., 720.);
+    let photo = Photo::new(
+        &ctx,
+        image::RgbImage::from_pixel(120, 60, image::Rgb([13, 228, 190])),
+    );
+    session.model.as_mut().unwrap().studio.photo = Some(photo);
+    session.model.as_mut().unwrap().studio.panel = Panel::Body;
+    let original = session.model.as_ref().unwrap().spec;
+    let tabs = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&tabs, "Пятна"));
+    let controls = frame(&ctx, &mut session, size, vec![]);
+    let center = controls
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            Shape::Mesh(m)
+                if m.vertices.len() == 4
+                    && m.calc_bounds().center().x > size.x * 0.6
+                    && m.calc_bounds().height() > 70. =>
+            {
+                Some(m.calc_bounds().center())
+            }
+            _ => None,
+        })
+        .unwrap();
+    click(&ctx, &mut session, size, center);
+    let mut expected = original;
+    expected.set_spot(
+        0,
+        Some(DecorativeSpot {
+            rgb: [13, 228, 190],
+            ..new_spot()
+        }),
+    );
+    assert_eq!(session.model.as_ref().unwrap().spec, expected);
+    let controls = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&controls, "Удалить пятно"));
+    assert_eq!(session.model.as_ref().unwrap().spec, original);
+}
+
+#[test]
+fn studio_keeps_photo_and_controls_in_the_viewport() {
+    for size in [vec2(1080., 720.), vec2(1366., 768.), vec2(1920., 1080.)] {
+        let (ctx, mut session) = open(Sex::Sire);
+        session.model.as_mut().unwrap().studio.photo =
+            Some(Photo::new(&ctx, photo::example(Sex::Sire)));
+        for (panel, label) in [
+            (Panel::All, "Пятно на боку"),
+            (Panel::Body, "Ширина головы, %"),
+            (Panel::Fins, "Раскрытие брюшных, %"),
+            (Panel::Colour, "Брюшные плавники"),
+            (Panel::Pattern, "Пятно на боку"),
+            (Panel::Spots, "Добавить пятно"),
+        ] {
+            if panel == Panel::All && size.x < 1200. {
+                continue;
+            }
+            session.model.as_mut().unwrap().studio.panel = panel;
+            let out = frame(&ctx, &mut session, size, vec![]);
+            for control in ["Сохранить модель", "Взять пропорции", "Сверху", label]
+            {
+                let p = point(&out, control);
+                assert!(p.x < size.x && p.y < size.y, "{control} {size:?} {p:?}");
+            }
+        }
+    }
+}

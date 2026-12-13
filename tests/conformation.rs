@@ -28,8 +28,8 @@ fn setting_body_alleles_in_the_editor_changes_the_visible_phenotype_and_the_offs
         &mut rng,
     );
     let look = child.appearance(Sex::Sire);
-    assert_eq!(look.body_length_mm, 29);
-    assert_eq!(look.body_depth_pct, 23);
+    assert_eq!(look.body_length_mm, 39);
+    assert_eq!(look.body_depth_pct, 28);
     for m in BodyMeasure::ALL {
         assert_eq!(
             child.genotype().body_alleles(m),

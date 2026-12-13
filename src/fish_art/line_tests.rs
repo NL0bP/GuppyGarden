@@ -185,6 +185,7 @@ fn stock() -> Appearance {
         pelvic_color: None,
         dorsal_tint: 0,
         flank_spot: None,
+        spots: [None; 6],
         pectoral: None,
         lower_ribbon_pct: [0, 0],
         narrow_dumbo_copies: 0,
@@ -200,6 +201,14 @@ fn stock() -> Appearance {
         blond: false,
         body_length_mm: 28,
         body_depth_pct: 22,
+        head_length_pct: 100,
+        head_depth_pct: 100,
+        head_width_pct: 100,
+        body_width_pct: 100,
+        peduncle_pct: 100,
+        anal_spread_pct: 100,
+        pectoral_spread_pct: 100,
+        pelvic_spread_pct: 100,
         dorsal_height_pct: 13,
         dorsal_length_pct: 28,
         anal_scale_pct: 100,
@@ -423,7 +432,11 @@ fn hovering_animates_attached_pectoral_rays_and_the_free_dorsal_edge_at_a_fixed_
                 if (u - anal_u).abs() < 0.001 {
                     let bottom = super::motion::body_section(sex, u).1;
                     if (y - bottom).abs() < 0.001 { assert!(displacement < 0.001); }
-                    if (y - bottom - 0.11).abs() < 0.001 { anal_travel = anal_travel.max(displacement); }
+                    // Female fan rows follow the rounded edge. Track the first
+                    // free vertex rather than assuming a constant row height.
+                    if y > bottom + 0.05 && y < 1. - 0.001 {
+                        anal_travel = anal_travel.max(displacement);
+                    }
                 }
             }
             assert_eq!(fixed_roots, 20, "both pectoral insertions");

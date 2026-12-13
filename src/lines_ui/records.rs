@@ -559,6 +559,10 @@ impl LineSession {
             ));
         }
         let key = ui.id().with("fish-inspection-angle");
+        let outline_key = key.with("outline");
+        let can_fit = fish.sex == Sex::Sire && age.is_adult();
+        let mut outline = ui.data(|d| d.get_temp::<(FishId, fish_art::Outline)>(outline_key))
+            .filter(|(last, _)| can_fit && *last == id).map(|(_, form)| form);
         let mut angle = ui.ctx()
             .data(|data| data.get_temp::<(FishId, fish_art::InspectionAngle)>(key))
             .filter(|(last, _)| *last == id)
@@ -569,7 +573,28 @@ impl LineSession {
                 angle.turn_around();
             }
             if ui.button(pick("Вид сбоку", "Side view")).clicked() {
-                angle = Default::default();
+                angle = if outline.is_some() { fish_art::InspectionAngle::LEFT } else { Default::default() };
+            }
+            self.fsh_export(ui, id);
+            for (label, view) in [
+                (pick("Спереди", "Front"), fish_art::InspectionAngle::FRONT),
+                (pick("Сверху", "Top"), fish_art::InspectionAngle::TOP),
+                (pick("Снизу", "Bottom"), fish_art::InspectionAngle::BOTTOM),
+            ] {
+                if ui.button(label).clicked() {
+                    angle = view;
+                }
+            }
+            if can_fit {
+                for (form, label) in [
+                    (fish_art::Outline::Fan, pick("Примерить веер", "Try fan")),
+                    (fish_art::Outline::Delta, pick("Примерить дельту", "Try delta")),
+                ] {
+                    if ui.selectable_label(outline == Some(form), label).clicked() {
+                        outline = (outline != Some(form)).then_some(form);
+                        angle = if outline.is_some() { fish_art::InspectionAngle::LEFT } else { Default::default() };
+                    }
+                }
             }
             let playback_label = if self.inspection_playback.paused {
                 pick("Продолжить", "Resume")
@@ -580,9 +605,15 @@ impl LineSession {
                 self.inspection_playback.toggle(t);
                 ui.ctx().request_repaint();
             }
-            self.fsh_export(ui, id);
         });
         self.birth_appearance_comparison(ui, id, fish.sex, look, age, t);
+        if let Some(form) = outline {
+            ui.data_mut(|d| d.insert_temp(outline_key, (id, form)));
+            small(ui, pick("Примерка формы с окраской этого самца. Промеры и наследственность не меняются.",
+                "Preview with this male’s colours. Measurements and genetics stay unchanged."));
+        } else {
+            ui.data_mut(|d| d.remove::<(FishId, fish_art::Outline)>(outline_key));
+        }
         let birth_variation = self.book.birth_variation(id);
         if birth_variation.is_some() {
             self.birth_variation_transmission(ui, id);
@@ -601,16 +632,15 @@ impl LineSession {
         if ui.is_rect_visible(rect) {
             let painter = ui.painter_at(rect);
             aquarium::observation_water(&painter, rect, t);
-            fish_art::inspect_line(
-                &painter,
-                fish.sex,
-                look,
-                rect.center(),
-                (w * 0.35).min(rect.height() * 0.90),
-                age,
-                angle,
-                self.inspection_playback.time(t),
-            );
+            let time = self.inspection_playback.time(t);
+            if let Some(form) = outline {
+                fish_art::inspect_outline(&painter, look, rect.center(), angle, time, form);
+            } else {
+                fish_art::inspect_line(
+                    &painter, fish.sex, look, rect.center(),
+                    (w * 0.35).min(rect.height() * 0.90), age, angle, time,
+                );
+            }
             if !self.inspection_playback.paused {
                 ui.ctx().request_repaint();
             }

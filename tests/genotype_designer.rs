@@ -44,6 +44,7 @@ fn a_real_fry_can_be_copied_without_losing_parental_phase_or_unrecorded_alleles(
 
 #[test]
 fn setting_both_chromosome_copies_drives_the_existing_sex_specific_cross() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let mut spec = GenotypeSpec::from_strain(Strain::Wild, Sire);
     spec.var = [false, true];
     spec.malinka = [true, false];
@@ -97,6 +98,7 @@ fn switching_sex_drops_incompatible_marks_and_invalid_explicit_combinations_are_
 
 #[test]
 fn changing_the_coat_template_keeps_the_edited_background_and_carrier_status() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let mut spec = GenotypeSpec::from_strain(Strain::SilverA, Sire);
     assert_eq!(spec.background_name(), Some("Серебряный"));
     spec.blond = [false, true];
@@ -110,11 +112,18 @@ fn changing_the_coat_template_keeps_the_edited_background_and_carrier_status() {
 }
 
 #[test]
-fn applying_a_pattern_template_copies_its_sex_linked_marks() {
-    let mut spec = GenotypeSpec::from_strain(Strain::Wild, Sire);
-    spec.use_strain_appearance(Strain::Maculatus);
-    let genome = spec.build().unwrap();
-    assert_ne!(genome.appearance(Sire).ornaments & guppy_garden::lineage::MACULATUS, 0);
+fn applying_only_the_coat_preserves_the_original_y_linked_mark() {
+    for (original, template, marked) in [
+        (Strain::Wild, Strain::Maculatus, false),
+        (Strain::Maculatus, Strain::Wild, true),
+    ] {
+        let mut spec = GenotypeSpec::from_strain(original, Sire);
+        assert_ne!(spec.maculatus, GenotypeSpec::from_strain(template, Sire).maculatus);
+        spec.use_strain_appearance(template);
+        assert_eq!(spec.maculatus, marked);
+        let look = spec.build().unwrap().appearance(Sire);
+        assert_eq!(look.ornaments & MACULATUS != 0, marked);
+    }
 }
 
 #[test]

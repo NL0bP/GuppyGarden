@@ -41,15 +41,36 @@ pub fn pick(russian: &'static str, english: &'static str) -> &'static str {
     }
 }
 
-pub fn with_language<T>(language: Language, display: impl FnOnce() -> T) -> T {
-    struct Restore(Language);
+/// Select a language for the current thread until the returned guard is dropped.
+#[must_use]
+pub fn scoped_language(language: Language) -> impl Drop {
+    // The guard must restore the same thread's language, including after a panic.
+    struct Restore(Language, std::marker::PhantomData<*mut ()>);
     impl Drop for Restore {
         fn drop(&mut self) {
             LANGUAGE.set(self.0);
         }
     }
-    let _restore = Restore(LANGUAGE.replace(language));
+    Restore(LANGUAGE.replace(language), std::marker::PhantomData)
+}
+
+pub fn with_language<T>(language: Language, display: impl FnOnce() -> T) -> T {
+    let _restore = scoped_language(language);
     display()
+}
+
+#[test]
+fn scoped_language_restores_the_english_default_and_nested_choices() {
+    assert_eq!(Language::default(), Language::English);
+    assert_eq!(Language::from_code(""), Language::English);
+    assert_eq!(language(), Language::English);
+    {
+        let _locale = scoped_language(Language::Russian);
+        assert_eq!(language(), Language::Russian);
+        assert_eq!(with_language(Language::English, language), Language::English);
+        assert_eq!(language(), Language::Russian);
+    }
+    assert_eq!(language(), Language::English);
 }
 
 static ENGLISH: LazyLock<HashMap<String, String>> = LazyLock::new(|| {

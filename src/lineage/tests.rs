@@ -3,6 +3,78 @@ use crate::Sex::{Dam, Sire};
 use rand::{SeedableRng, rngs::StdRng};
 
 #[test]
+fn extended_shape_decorative_spots_mix_within_a_region_and_keep_parental_copies() {
+    let mut dam = Genome::founder(Strain::Wild, Dam).genotype();
+    let mut sire = Genome::founder(Strain::Wild, Sire).genotype();
+    let a = DecorativeSpot {
+        region: ColorRegion::Tail,
+        center: [10, 90],
+        radii: [60, 2],
+        rgb: [220, 100, 8],
+    };
+    let b = DecorativeSpot {
+        region: ColorRegion::Tail,
+        center: [70, 30],
+        radii: [20, 6],
+        rgb: [180, 130, 210],
+    };
+    let c = DecorativeSpot { region: ColorRegion::Dorsal, ..b };
+    assert!(dam.set_spot(0, Some(a)) && sire.set_spot(0, Some(b)));
+    assert!(dam.set_spot(1, Some(a)) && sire.set_spot(1, Some(c)));
+    assert!(dam.set_spot(4, Some(a)) && sire.set_spot(5, Some(c)));
+    let (dam, sire) = (dam.build().unwrap(), sire.build().unwrap());
+    let mut rng = StdRng::seed_from_u64(42);
+    let child = Genome::offspring(dam, sire, Sire, &mut rng);
+    assert!(child.possible_child(dam, sire, Sire));
+    let mixed = DecorativeSpot {
+        region: ColorRegion::Tail,
+        center: [40, 60],
+        radii: [40, 4],
+        rgb: [200, 115, 109],
+    };
+    assert_eq!(
+        child.appearance(Sire).spots,
+        [Some(mixed), Some(a), None, None, Some(a), Some(c)]
+    );
+    let mut edited = child.genotype();
+    assert!(edited.set_spot(0, None));
+    assert!(!edited.build().unwrap().possible_child(dam, sire, Sire));
+    let plain = Genome::founder(Strain::Wild, Dam);
+    assert!((0..32).any(|_| {
+        let fry = Genome::offspring(plain, child, Dam, &mut rng);
+        fry.appearance(Dam).spots[1] == Some(c)
+    }));
+}
+
+#[test]
+fn extended_shape_decorative_spots_validate_each_copy_and_clear_cleanly() {
+    let original = Genome::founder(Strain::Wild, Sire);
+    let mut spec = original.genotype();
+    let spot = DecorativeSpot {
+        region: ColorRegion::Head,
+        center: [100, 0],
+        radii: [1, 60],
+        rgb: [0, 100, 255],
+    };
+    assert!(!spec.set_spot(6, Some(spot)));
+    assert!(!spec.set_spot(0, Some(DecorativeSpot { center: [101, 0], ..spot })));
+    assert!(!spec.set_spot(0, Some(DecorativeSpot { radii: [0, 1], ..spot })));
+    assert!(!spec.set_spot(0, Some(DecorativeSpot { radii: [2, 61], ..spot })));
+    assert_eq!(spec.build().unwrap(), original);
+    assert!(spec.set_spot(0, Some(spot)));
+    let value = serde_json::to_value(spec.build().unwrap()).unwrap();
+    for copy in 0..2 {
+        let mut bad = value.clone();
+        bad["selection"]["spots"][0][copy]["radii"][0] = serde_json::json!(0);
+        assert!(!serde_json::from_value::<Genome>(bad).unwrap().valid());
+    }
+    assert!(spec.set_spot(0, None));
+    let restored = spec.build().unwrap();
+    assert_eq!(restored, original);
+    assert!(serde_json::to_value(restored).unwrap()["selection"].get("spots").is_none());
+}
+
+#[test]
 fn visual_measure_edits_set_both_copies_and_cross_by_parent() {
     let mut dam = Genome::founder(Strain::Wild, Dam).genotype();
     let mut sire = Genome::founder(Strain::Wild, Sire).genotype();
@@ -57,40 +129,73 @@ fn old_genomes_default_new_fin_scales_to_neutral() {
 #[test]
 fn visual_measure_setter_rejects_values_outside_supported_ranges() {
     let mut spec = Genome::founder(Strain::Wild, Dam).genotype();
-    assert!(
-        spec.set_visual_measure(VisualMeasure::BodyLength, 19)
-            .is_err()
-    );
-    assert!(
-        spec.set_visual_measure(VisualMeasure::TailLength, 111)
-            .is_err()
-    );
-    assert!(
-        spec.set_visual_measure(VisualMeasure::TailAngle, 19)
-            .is_err()
-    );
-    assert!(
-        spec.set_visual_measure(VisualMeasure::AnalScale, 201)
-            .is_err()
-    );
+    let before = spec;
+    for measure in VisualMeasure::ALL {
+        let range = measure.range();
+        for value in [range.start() - 1, range.end() + 1] {
+            assert!(spec.set_visual_measure(measure, value).is_err());
+            assert_eq!(spec, before);
+        }
+    }
 }
 
 #[test]
 fn visual_measures_remain_valid_for_both_sexes_at_range_endpoints() {
     for sex in [Dam, Sire] {
-        for value in [50, 200] {
-            let mut spec = Genome::founder(Strain::Wild, sex).genotype();
-            spec.set_visual_measure(VisualMeasure::AnalScale, value)
-                .unwrap();
-            spec.set_visual_measure(VisualMeasure::PectoralScale, value)
-                .unwrap();
-            spec.set_visual_measure(VisualMeasure::PelvicScale, value)
-                .unwrap();
-            let genome = spec.build().unwrap();
-            let look = genome.appearance(sex);
-            assert!((50..=200).contains(&look.anal_scale_pct));
-            assert!((50..=200).contains(&look.pectoral_scale_pct));
-            assert!((50..=200).contains(&look.pelvic_scale_pct));
+        for &strain in Strain::ALL {
+            let mut spec = Genome::founder(strain, sex).genotype();
+            for upper in [false, true] {
+                for measure in VisualMeasure::ALL {
+                    let (lo, hi) = measure.range().into_inner();
+                    spec.set_visual_measure(measure, if upper { hi } else { lo }).unwrap();
+                }
+                let look = spec.build().unwrap().appearance(sex);
+                assert!(look.dorsal_length_pct > 0 && look.dorsal_height_pct > 0);
+                assert_eq!(
+                    [look.anal_scale_pct, look.pectoral_scale_pct, look.pelvic_scale_pct],
+                    [if upper { 250 } else { 20 }; 3],
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn visual_measures_inherit_each_shape_locus_and_validate_both_copies() {
+    let mut dam = Genome::founder(Strain::Wild, Dam).genotype();
+    let mut sire = Genome::founder(Strain::Wild, Sire).genotype();
+    let shape = [
+        VisualMeasure::HeadLength, VisualMeasure::HeadDepth, VisualMeasure::HeadWidth,
+        VisualMeasure::BodyWidth, VisualMeasure::Peduncle, VisualMeasure::AnalSpread,
+        VisualMeasure::PectoralSpread, VisualMeasure::PelvicSpread,
+    ];
+    let old = serde_json::to_value(dam.build().unwrap()).unwrap();
+    assert!(old["morphology"].get("shape").is_none());
+    let loaded: Genome = serde_json::from_value(old).unwrap();
+    for (i, measure) in shape.into_iter().enumerate() {
+        assert_eq!(loaded.genotype().visual_measure(measure), [100; 2]);
+        dam.set_visual_measure(measure, 60 + i as u8).unwrap();
+        sire.set_visual_measure(measure, 141 + i as u8).unwrap();
+    }
+    let (dam, sire) = (dam.build().unwrap(), sire.build().unwrap());
+    let child = Genome::offspring(dam, sire, Sire, &mut StdRng::seed_from_u64(42));
+    assert!(child.possible_child(dam, sire, Sire));
+    let look = child.appearance(Sire);
+    let expressed = [
+        look.head_length_pct, look.head_depth_pct, look.head_width_pct,
+        look.body_width_pct, look.peduncle_pct, look.anal_spread_pct,
+        look.pectoral_spread_pct, look.pelvic_spread_pct,
+    ];
+    for (i, measure) in shape.into_iter().enumerate() {
+        assert_eq!(child.genotype().visual_measure(measure), [60 + i as u8, 141 + i as u8]);
+        assert_eq!(expressed[i], 101 + i as u8);
+        let mut changed = child.genotype();
+        changed.set_visual_measure(measure, 100).unwrap();
+        assert!(!changed.build().unwrap().possible_child(dam, sire, Sire));
+        for copy in 0..2 {
+            let mut bad = serde_json::to_value(child).unwrap();
+            bad["morphology"]["shape"][i][copy] = serde_json::json!(0);
+            assert!(!serde_json::from_value::<Genome>(bad).unwrap().valid());
         }
     }
 }
@@ -181,6 +286,7 @@ fn khoo_parental_fans_have_separate_palettes_and_the_inherited_pigments_mix() {
 
 #[test]
 fn khoo_allele_notation_and_recombination_parameter_follow_the_paternal_chromosome() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let mut rng = StdRng::seed_from_u64(431);
     for (mother, father, x_allele, y_allele) in [
         (Strain::Variegated, Strain::Wild, "X(Var,", "Y(Var⁺,"),
@@ -207,6 +313,7 @@ fn khoo_allele_notation_and_recombination_parameter_follow_the_paternal_chromoso
 
 #[test]
 fn a_hidden_carrier_can_look_identical_but_cannot_be_invented_in_a_saved_pedigree() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let mut rng = StdRng::seed_from_u64(1947);
     let mother = Genome::founder(Strain::Wild, Dam);
     let father = Genome::founder(Strain::Wild, Sire);
@@ -246,6 +353,7 @@ fn blond_hides_the_y_linked_dorsal_spot_and_crossing_back_restores_it() {
 
 #[test]
 fn reciprocal_var_crosses_have_opposite_rare_classes_in_f2() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let mut rng = StdRng::seed_from_u64(1999);
     for (mother, father, rare_sex) in [
         (Strain::Variegated, Strain::Wild, Dam),
@@ -280,6 +388,7 @@ fn reciprocal_var_crosses_have_opposite_rare_classes_in_f2() {
 
 #[test]
 fn malinka_returns_in_grandsons_of_an_unmarked_daughter() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let mut rng = StdRng::seed_from_u64(1970);
     let dam = Genome::founder(Strain::MoscowVeil, Dam);
     let sire = Genome::founder(Strain::Malinka, Sire);
@@ -302,6 +411,7 @@ fn malinka_returns_in_grandsons_of_an_unmarked_daughter() {
 
 #[test]
 fn two_indistinguishable_silver_lines_have_a_uniform_double_heterozygous_f1() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let mut rng = StdRng::seed_from_u64(575);
     let dam = Genome::founder(Strain::SilverA, Dam);
     let sire = Genome::founder(Strain::SilverB, Sire);
@@ -326,6 +436,7 @@ fn two_indistinguishable_silver_lines_have_a_uniform_double_heterozygous_f1() {
 
 #[test]
 fn video_cross_yields_six_genotype_classes_and_the_dosages_in_its_slides() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let sire = Genome::founder(Strain::MoscowBlack, Sire);
     let dam = Genome::founder(Strain::HalfBlackWhite, Dam);
     assert_eq!(sire.background_formula(), "MM Gg ee xx");
@@ -351,6 +462,7 @@ fn video_cross_yields_six_genotype_classes_and_the_dosages_in_its_slides() {
 
 #[test]
 fn a_partial_background_forecast_shows_only_loci_known_in_both_parents() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let mut dam = Genome::founder(Strain::Flamenco, Dam).genotype();
     let mut sire = Genome::founder(Strain::Wild, Sire).genotype();
     dam.background = [
@@ -392,6 +504,7 @@ fn a_partial_background_forecast_shows_only_loci_known_in_both_parents() {
 
 #[test]
 fn all_sixteen_author_backgrounds_have_the_original_table_names() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let expected = [
         "Серый",
         "Серебряный",
@@ -423,6 +536,7 @@ fn all_sixteen_author_backgrounds_have_the_original_table_names() {
 
 #[test]
 fn the_table_endpoints_open_all_eighty_one_f2_genotypes_in_an_actual_cross() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let mut rng = StdRng::seed_from_u64(81);
     let dam = Genome::founder(Strain::BackgroundGrey, Dam);
     let sire = Genome::founder(Strain::BackgroundClear, Sire);
@@ -480,6 +594,7 @@ fn siblings_from_the_carpet_family_can_be_selected_for_both_goals() {
 
 #[test]
 fn pearl_uses_the_same_marking_on_three_different_visible_backgrounds() {
+    let _locale = guppy_garden::localization::scoped_language(guppy_garden::localization::Language::Russian);
     let fish = [Strain::PearlLemon, Strain::PearlGold, Strain::PearlGrey]
         .map(|s| Genome::founder(s, Sire).appearance(Sire));
     for a in fish {

@@ -109,9 +109,12 @@ impl GenotypeSpec {
     }
 
     pub fn use_strain_appearance(&mut self, strain: Strain) {
-        let founder = Genome::founder(strain, self.sex);
-        self.selection = founder.selection;
-        self.morphology = founder.morphology;
+        self.use_appearance_of(&Self::from_strain(strain,self.sex));
+    }
+
+    pub fn use_appearance_of(&mut self, source: &Self) {
+        self.selection = source.selection;
+        self.morphology = source.morphology;
     }
 
     pub fn build(self) -> Result<Genome, &'static str> {

@@ -29,7 +29,7 @@ fn specimen(sex: Sex, appearance: Appearance, age: BroodAge) -> Specimen {
 }
 
 fn stock_specimen(stock: Strain, sex: Sex) -> Specimen {
-    specimen(sex, Origin::Stock(stock).appearance(sex), BroodAge::ADULT)
+    specimen(sex, crate::atlas_models::origin(Origin::Stock(stock), sex), BroodAge::ADULT)
 }
 
 fn stock_pair(stock: Strain) -> Selection {
@@ -67,7 +67,7 @@ fn form_pair(form: TailForm) -> Selection {
         ),
         specimens: [Sex::Dam, Sex::Sire]
             .into_iter()
-            .map(|sex| specimen(sex, Origin::Form(form).appearance(sex), BroodAge::ADULT))
+            .map(|sex| specimen(sex, crate::atlas_models::origin(Origin::Form(form), sex), BroodAge::ADULT))
             .collect(),
     }
 }

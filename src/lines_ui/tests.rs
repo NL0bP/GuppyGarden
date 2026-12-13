@@ -11,14 +11,21 @@ fn appearance_editor_preserves_heterozygous_genome_without_edits() {
     let id = session.book.family().pair[0];
     let before = session.book.fish(id).unwrap().genome;
     session.edit_specimen(id);
-    labels(|ui| session.genotype_editor(ui, 0.));
+    let ctx = egui::Context::default();
+    ctx.set_fonts(crate::game_fonts());
+    let frame = ctx.run(Default::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| session.genotype_editor(ui, 0.));
+    });
+    assert!(!frame.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t)
+        if matches!(t.galley.text(), "Сохранить модель" | "Save model" | "Открыть фото" | "Open photo"))));
     assert_eq!(session.editor.spec.build().unwrap(), before);
 }
 
 #[test]
 fn appearance_editor_shows_live_description_measurements_and_standard_comparison() {
     let mut session = LineSession::load(None, false);
-    let text = labels(|ui| session.genotype_editor(ui, 0.));
+    let mut editor = super::editor::AtlasEditor::new(&session.catalogue, Strain::BackgroundGrey, Sex::Dam);
+    let text = with_language(Language::Russian, || labels(|ui| { editor.show_studio(ui, 0., &mut session.catalogue, &session.guide); }));
     assert!(
         text.iter()
             .any(|line| line.contains("·") && (line.contains("мм") || line.contains("mm")))
@@ -32,9 +39,10 @@ fn appearance_editor_shows_live_description_measurements_and_standard_comparison
 #[test]
 fn appearance_editor_shows_standard_reference_for_every_visual_measure() {
     let mut session = LineSession::load(None, false);
-    session.editor.standard = TailForm::Fan;
+    let mut editor = super::editor::AtlasEditor::new(&session.catalogue, Strain::BackgroundGrey, Sex::Dam);
+    editor.standard = TailForm::Fan;
     let text = with_language(Language::Russian, || {
-        labels(|ui| session.genotype_editor(ui, 0.))
+        labels(|ui| { editor.show_studio(ui, 0., &mut session.catalogue, &session.guide); })
     });
     assert!(
         text.iter().any(|line| line.contains("Сравнение с выставочным стандартом")),
@@ -79,17 +87,18 @@ fn appearance_editor_saves_a_breedable_founder_with_edited_genome() {
 #[test]
 fn appearance_editor_slider_refreshes_measurements_and_standard_values() {
     let mut session = LineSession::load(None, false);
+    let mut editor = super::editor::AtlasEditor::new(&session.catalogue, Strain::BackgroundGrey, Sex::Dam);
     let measure = guppy_garden::lineage::VisualMeasure::TailLength;
-    session.editor.standard = TailForm::Fan;
-    session.editor.spec.set_tail_form(TailForm::Fan);
-    super::editor::set_displayed_measure(&mut session.editor.spec, measure, 25);
+    editor.standard = TailForm::Fan;
+    editor.spec.set_tail_form(TailForm::Fan);
+    super::editor::set_displayed_measure(&mut editor.spec, measure, 25);
     let before = with_language(Language::English, || {
-        labels(|ui| session.genotype_editor(ui, 0.))
+        labels(|ui| { editor.show_studio(ui, 0., &mut session.catalogue, &session.guide); })
     });
-    super::editor::set_displayed_measure(&mut session.editor.spec, measure, 80);
-    assert_eq!(super::editor::displayed_measure(&session.editor.spec, measure), 80);
+    super::editor::set_displayed_measure(&mut editor.spec, measure, 80);
+    assert_eq!(super::editor::displayed_measure(&editor.spec, measure), 80);
     let after = with_language(Language::English, || {
-        labels(|ui| session.genotype_editor(ui, 0.))
+        labels(|ui| { editor.show_studio(ui, 0., &mut session.catalogue, &session.guide); })
     });
     assert_ne!(before, after);
     assert!(after.iter().any(|line| line.contains("80")), "{after:?}");
