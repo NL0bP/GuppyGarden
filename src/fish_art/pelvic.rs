@@ -1,9 +1,9 @@
-use super::{Pose, motion::body_section, smooth};
+use super::{Pose, fins::web_relief, motion::body_section, smooth};
 use bevy::math::Vec3;
 use bevy_egui::egui::{Color32, ColorImage, Mesh, Pos2, Rect, lerp, pos2};
 use guppy_garden::Sex;
 use image::RgbaImage;
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::PI;
 
 pub(super) const INSERTION: f32 = 0.565;
 // Clear water above the female stock photo and an unused corner of the lineage atlas.
@@ -33,21 +33,25 @@ pub(super) fn uncover_belly(photo: &mut RgbaImage) {
 pub(super) fn pack(image: &mut ColorImage, tile: Rect, base: [u8; 3], clear: bool, density: f32) {
     let width = image.width() as f32;
     let height = image.height() as f32;
-    let highlight = [212., 219., 224.];
+    let highlight = [230., 229., 215.];
+    let detail = smooth(10., 25., tile.width() * width);
     for y in (tile.min.y * height).floor() as usize..(tile.max.y * height).ceil() as usize {
-        let reach = ((y as f32 + 0.5) / height - tile.min.y) / tile.height();
+        let reach = (((y as f32 + 0.5) / height - tile.min.y) / tile.height()).clamp(0., 1.);
+        let root = smooth(0.01, 0.20, reach);
         for x in (tile.min.x * width).floor() as usize..(tile.max.x * width).ceil() as usize {
-            let q = ((x as f32 + 0.5) / width - tile.min.x) / tile.width();
-            let ray = smooth(0.35, 0.98, (TAU * 6. * q).cos());
+            let q = (((x as f32 + 0.5) / width - tile.min.x) / tile.width()).clamp(0., 1.);
+            let (crest, shadow, rim) = web_relief(q, reach, 6., detail);
+            // The leading ray catches more light than the shorter trailing ones.
+            let ray = crest * (1. - 0.38 * q) * (1. - 0.20 * reach);
+            let shade = 0.95 - 0.20 * shadow + 0.05 * reach;
             let [r, g, b] = std::array::from_fn(|i| {
-                lerp(f32::from(base[i])..=highlight[i], ray * 0.85).round() as u8
+                lerp(f32::from(base[i]) * shade..=highlight[i], ray * 0.73).round() as u8
             });
-            let edge = smooth(0., 0.13, q.min(1. - q)) * (1. - smooth(0.77, 1., reach));
-            let root = smooth(0.01, 0.20, reach);
+            let edge = smooth(0., 0.075, q.min(1. - q)) * rim;
             let opacity = if clear {
-                0.28 + 0.36 * ray
+                0.26 + 0.37 * ray
             } else {
-                0.48 + 0.31 * ray
+                0.39 + 0.39 * ray
             };
             let alpha = (255. * opacity * edge * root * density).round() as u8;
             image[(x, y)] = Color32::from_rgba_unmultiplied(r, g, b, alpha);

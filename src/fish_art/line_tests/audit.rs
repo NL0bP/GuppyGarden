@@ -705,6 +705,112 @@ fn blender_surface_is_visible_from_each_inspector_angle() {
 }
 
 #[test]
+fn female_ventral_fins_meet_the_3d_belly_at_each_body_depth() {
+    use crate::fish_art::{InspectionAngle, inspect_line, line_skin, motion, pelvic};
+    let sex = Sex::Dam;
+    for depth in [20, 32, 52] {
+        let look = Appearance {
+            body_depth_pct: depth,
+            ..Genome::founder(Strain::BackgroundGrey, sex).appearance(sex)
+        };
+        let out = Context::default().run(Default::default(), |ctx| {
+            crate::app::set_line_fish_mode(ctx, true);
+            let p = ctx.layer_painter(egui::LayerId::background());
+            inspect_line(&p, sex, look, egui::pos2(430., 300.), 360., BroodAge::ADULT,
+                InspectionAngle::default(), 0.);
+        });
+        let mesh = super::meshes(&out).next().unwrap();
+        let mut belly = Vec::new();
+        let mut joints = Vec::new();
+        for vertex in &mesh.vertices {
+            let u = vertex.uv.x * line_skin::ATLAS_WIDTH;
+            let v = vertex.uv.y * line_skin::ATLAS_HEIGHT;
+            if (0.32..0.61).contains(&u) {
+                let (top, bottom) = motion::body_section(sex, u);
+                if ((v - top) / (bottom - top) - 0.945).abs() < 0.001 {
+                    belly.push(vertex.pos);
+                }
+                if (v - bottom - 0.009).abs() < 0.0001 {
+                    joints.push(vertex.pos);
+                }
+            }
+            if vertex.uv.distance(pelvic::uv(pelvic::LINE_UV, 0.5, 0.)) < 0.0001 {
+                joints.push(vertex.pos);
+            }
+        }
+        assert_eq!(joints.len(), 11 + 2);
+        for p in joints {
+            let segment = belly.windows(2).find(|s| s[0].x <= p.x && p.x <= s[1].x).unwrap();
+            let t = (p.x - segment[0].x) / (segment[1].x - segment[0].x);
+            let edge = segment[0].lerp(segment[1], t);
+            assert!(p.y <= edge.y + 0.5, "detached fin at {depth}%: {p:?} vs {edge:?}");
+        }
+    }
+}
+
+#[test]
+fn corneas_are_round_in_profile_and_separate_in_front_of_the_tank() {
+    use crate::fish_art::{InspectionAngle, inspect_line, line_skin};
+    let export = std::env::var_os("GUPPY_VOLUME_AUDIT_DIR").map(std::path::PathBuf::from);
+    for (sex, strain) in [(Sex::Sire, Strain::RedMosaic), (Sex::Dam, Strain::BackgroundGrey)] {
+        let standard = Genome::founder(strain, sex).appearance(sex);
+        let (cx, cy, radius) = line_skin::iris(sex);
+        for (length, depth, width) in [(100, 100, 100), (55, 155, 55), (155, 55, 155)] {
+            let look = Appearance {
+                head_length_pct: length, head_depth_pct: depth, head_width_pct: width, ..standard
+            };
+            for (name, angle) in [
+                ("profile", InspectionAngle::default()),
+                ("face", InspectionAngle::FRONT),
+                ("oblique", InspectionAngle { yaw: 0.81, elevation: 0.16 }),
+            ] {
+                let save_image = export.is_some() && width == 100;
+                let (w, h) = if save_image { (940, 470) } else { (440, 220) };
+                let frame = Rect::from_min_size(egui::Pos2::ZERO, vec2(w as f32, h as f32));
+                let out = Context::default().run(Default::default(), |ctx| {
+                    crate::app::set_line_fish_mode(ctx, true);
+                    let p = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(frame);
+                    let size = line_portrait_limit(sex, look, frame.size() * 0.96);
+                    inspect_line(&p, sex, look, frame.center(), size, BroodAge::ADULT, angle, 0.);
+                });
+                let mesh = super::meshes(&out).next().unwrap();
+                let texture = super::skin(&out);
+                let aspect = texture.height() as f32 / texture.width() as f32;
+                let iris_uv = |p: egui::Pos2| vec2(
+                    (p.x * line_skin::ATLAS_WIDTH - cx) / radius,
+                    (p.y * line_skin::ATLAS_HEIGHT - cy) * aspect / radius,
+                );
+                let pupils: Vec<_> = mesh.vertices.iter().filter(|v| iris_uv(v.uv).length() < 0.001).collect();
+                assert_eq!(pupils.len(), 2);
+                if name == "profile" {
+                    let rim: Vec<_> = mesh.vertices.iter()
+                        .filter(|v| (iris_uv(v.uv).length() - 0.98).abs() < 0.001)
+                        .map(|v| v.pos.distance(pupils[0].pos)).collect();
+                    let min = rim.iter().copied().fold(f32::INFINITY, f32::min);
+                    let max = rim.iter().copied().fold(0., f32::max);
+                    assert!(min > 0. && max / min < 1.04, "{sex:?} rim {min}..{max}");
+                }
+                if name == "face" {
+                    let mid = pupils[0].pos.lerp(pupils[1].pos, 0.5);
+                    let gap = pupils[0].pos.distance(pupils[1].pos);
+                    assert!(gap > 1.);
+                    for v in &mesh.vertices {
+                        if iris_uv(v.uv).length() < 1.01 {
+                            assert!((v.pos.x - mid.x).abs() > 0.22 * gap, "{sex:?} iris across forehead");
+                        }
+                    }
+                }
+                if save_image {
+                    let dir = export.as_ref().unwrap();
+                    std::fs::create_dir_all(dir).unwrap();
+                    save(&dir.join(format!("{strain:?}-{sex:?}-{name}.png")), &super::rasterized(&out, [w, h]));
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn blender_surface_feeds_with_the_upturned_mouth_at_both_detail_levels() {
     use crate::fish_art::{LineView, Pose, draw_line_at_age, line_skin::INNER_UV};
     use egui::{LayerId, pos2};

@@ -101,7 +101,8 @@ impl Caudal {
     }
 
     fn caudal_overlap(&self) -> f32 {
-        (0.008 + 0.012 * (1. - self.age.fins())) * self.body_scale
+        let overlap = if self.volume { 0.014 } else { 0.008 + 0.012 * (1. - self.age.fins()) };
+        overlap * self.body_scale
     }
 
     fn caudal_axis(&self, sex: Sex) -> (Vec2, Vec2) {
@@ -717,8 +718,10 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
         volume::paint(mesh, depths, fish, sex, shape, None);
         if sex == Sex::Sire {
             volume::gonopodium(mesh, depths, fish, shape);
-            return;
+        } else {
+            volume::anal_fan(mesh, depths, fish, shape);
         }
+        return;
     }
     let (depth, broadside) = fish.pose.yaw.sin_cos();
     let sides: &[f32] = if fish.elevation.is_some() || depth.abs() >= 0.12 {
@@ -730,9 +733,7 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
     };
     let root = tail_root(sex);
     let start = if sex == Sex::Sire { 6 } else { 3 };
-    // Sample just the female anal fan below the new flank. The pelvic
-    // membranes have separate insertions and must not be sampled twice.
-    let stations = if shape.volume { &STATIONS[6..=9] } else { &STATIONS[start..] };
+    let stations = &STATIONS[start..];
     let anal_joint = if sex == Sex::Sire { 0.636 } else { 0.446 };
     let anal_spread = f32::from(shape.look.anal_spread_pct) / 100.;
     let paired_male = sex == Sex::Sire && shape.paired_pelvics();
@@ -741,9 +742,7 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
     // The two extra samples at each shoulder describe the curved insertion.
     // Across the rest of the flank they simply subdivide the original panels.
     const ROW_COUNT: usize = 12;
-    let first_row = if shape.volume { 9 } else { 0 };
-    let rows = ROW_COUNT - first_row;
-    let stride = (rows * sides.len()) as u32;
+    let stride = (ROW_COUNT * sides.len()) as u32;
     for &src_u in stations {
         let u = shape.base + (src_u - root) * shape.body_scale;
         let spine = fish.spine.sample(u);
@@ -768,7 +767,7 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
             (1., 0.),
         ];
         for &side in sides {
-            for &(v, relief) in &section[first_row..] {
+            for &(v, relief) in &section {
                 let (at, shaped_v) = shape.lower_fin_point(sex, src_u, v, bottom);
                 let shaped_v = shape.shoulder_v(src_u, shaped_v, depth_scale);
                 let mut fin_scale = 1.;
@@ -817,13 +816,13 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
             stations.len() - 2 - step
         };
         for (side, &sign) in sides.iter().enumerate() {
-            for row in 0..rows - 1 {
+            for row in 0..ROW_COUNT - 1 {
                 // In the flat male atlas the folded pelvic rays sit below the
                 // belly. Omit that patch when the paired meshes take their place.
                 if paired_male && row >= 9 && (0.65..0.75).contains(&stations[col]) {
                     continue;
                 }
-                let a = first + col as u32 * stride + (side * rows + row) as u32;
+                let a = first + col as u32 * stride + (side * ROW_COUNT + row) as u32;
                 let b = a + stride;
                 if sides.len() == 1 {
                     mesh.add_triangle(a, b, a + 1);
@@ -839,11 +838,14 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
 
 fn pelvic_fin(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, shape: &Caudal, sex: Sex, side: f32) {
     let male = sex == Sex::Sire;
-    let src = if male { 0.708 } else { pelvic::INSERTION };
-    let (top, bottom) = motion::body_section(sex, src);
+    let src = if male { 0.708 } else if shape.volume { 0.536 } else { pelvic::INSERTION };
+    let (top, mut bottom) = motion::body_section(sex, src);
+    if shape.volume && !male {
+        bottom = volume::female_belly(src, bottom);
+    }
     let mid = 0.5 * (top + bottom);
     let depth = shape.depth_scale(sex, src);
-    let v = bottom - (bottom - top) * 0.065;
+    let v = bottom - (bottom - top) * if shape.volume { 0.038 } else { 0.065 };
     let belly = v + maternity::offset(fish.maternal_week, src, v, mid, bottom);
     let height = shape.body_y(if male { top } else { mid }, belly, depth);
     let base = shape.body_station(sex, src);
@@ -856,8 +858,13 @@ fn pelvic_fin(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, shape
     let colour = fins::lit(fish.light, if side * fish.pose.yaw.cos() > 0. { 1. } else { 0.80 });
     let spread = f32::from(shape.look.pelvic_spread_pct) / 100.;
     pelvic::paint_with_spread(mesh, fish.pose, side, scale, spread, pelvic::LINE_UV, |mesh, offset, uv| {
-        let u = base + offset.x;
-        let point = fish.spatial_point(u, height + offset.y, side * girth + offset.z, fish.spine.sample(u));
+        // The photographed pelvics trail back along the belly. Keep the
+        // leading edge below the flank and the trailing rays tucked in.
+        let (aft, down) = if shape.volume {
+            (offset.x - 0.62 * offset.y, 0.74 * offset.y + 0.14 * offset.x)
+        } else { (offset.x, offset.y) };
+        let u = base + aft;
+        let point = fish.spatial_point(u, height + down, side * girth + offset.z, fish.spine.sample(u));
         fish.vertex(mesh, depths, point, uv, colour);
     });
 }

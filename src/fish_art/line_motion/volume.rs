@@ -1,6 +1,7 @@
 //! Rest surfaces from examples/blender/export_game_mesh.py. Deform in the
 //! local frame of the swimming spine, before applying the inspector camera.
 use super::*;
+use crate::fish_art::line_skin::{cheek_uv, iris};
 
 const RINGS: usize = 47;
 const MUZZLE: usize = 40;
@@ -52,6 +53,22 @@ pub(super) fn pelvic_width(shape: &Caudal, src: f32, depth: f32) -> f32 {
     width_scale(shape, (src - root) / (LIP - root)) / (depth / 1.35).max(1.).sqrt()
 }
 
+// Lower silhouette in guppy-female.png, excluding the two folded fins.
+// The photo runs from the peduncle (369,218), past the vent (461,261)
+// and the fullest part of the belly (626,307), to the gill (809,260).
+// Interpolate with shared slopes so no hard corner crosses the abdomen.
+pub(super) fn female_belly(src: f32, bottom: f32) -> f32 {
+    let (a, b, y0, y1, m0, m1) = match src {
+        0.36..0.45 => (0.36, 0.45, 0.680, 0.816, 0., 1.65),
+        0.45..0.61 => (0.45, 0.61, 0.816, 0.960, 1.65, 0.),
+        0.61..0.79 => (0.61, 0.79, 0.960, 0.812, 0., -1.50),
+        _ => return bottom,
+    };
+    let t = (src - a) / (b - a);
+    egui::lerp(y0..=y1, smooth(0., 1., t))
+        + (b - a) * t * (1. - t) * (m0 * (1. - t) - m1 * t)
+}
+
 pub(super) fn pectoral_depth(shape: &Caudal, src: f32, depth: f32) -> f32 {
     let root = tail_root(shape.sex);
     let along = (src - root) / (LIP - root);
@@ -89,10 +106,10 @@ pub(super) fn paint(
 ) {
     let rings = surface(sex, form);
     let traced = form.is_some();
-    let (orbit_x, orbit_z) = if form == Some(Outline::Delta) {
-        (0.888, -0.034)
+    let orbit_x = if form == Some(Outline::Delta) {
+        0.888
     } else {
-        (0.85, -0.002)
+        0.85
     };
     let small = fish.elevation.is_none() && fish.length < 310.;
     let longitudinal = if small { 2 } else { 1 };
@@ -101,10 +118,18 @@ pub(super) fn paint(
     let root = tail_root(sex);
     let length = shape.body_station(sex, LIP) - shape.base;
     let joint = caudal::joint_radius(shape, sex);
-    let (eye_x, eye_y, iris) = if sex == Sex::Sire {
-        (0.926, 0.477, 0.024)
+    let (eye_x, _, _) = iris(sex);
+    let socket = if traced {
+        orbit_x
     } else {
-        (0.916, 0.453, 0.030)
+        (eye_x - root) / (LIP - root)
+    };
+    let temple = if traced {
+        22
+    } else if sex == Sex::Dam {
+        26
+    } else {
+        24
     };
     let (yaw, forward) = fish.pose.yaw.sin_cos();
     let (tilt, level) = fish.elevation.unwrap_or((0., 1.));
@@ -115,31 +140,39 @@ pub(super) fn paint(
     } else {
         &[-1.]
     };
-    let count = (MUZZLE / longitudinal + 1 + RINGS - MUZZLE) * stride as usize * sides.len();
+    let surface_count = (MUZZLE / longitudinal + 2 + RINGS - MUZZLE) * stride as usize;
+    let count = (surface_count + if small { 21 } else { 97 }) * sides.len();
     mesh.vertices.reserve(count);
     mesh.indices.reserve(count * 3);
     if fish.depth_order {
         depths.reserve(count);
     }
-    let pigment = shape.look.head_color.unwrap_or(shape.look.body);
-    // Compensate for unequal stretching of the head only around the eye.
-    // The projected iris retains the geometric mean of the two dimensions.
-    let eye_ratio = if traced || shape.look.head_length_pct == shape.look.head_depth_pct {
-        1.
-    } else {
-        (f32::from(shape.look.head_length_pct) / f32::from(shape.look.head_depth_pct)).sqrt()
-    };
+    let pigment = shape.look.head_color.unwrap_or_else(|| {
+        if shape.look.ornaments & guppy_garden::lineage::KOI_CAP != 0 {
+            [237, 114, 55]
+        } else {
+            shape.look.body
+        }
+    });
 
     for &side in sides {
-        // Duplicate the outer lip rim so no triangle interpolates between
-        // the patterned flank and the solid swatch in the pigment atlas.
-        for (start, end, step) in [(0, MUZZLE, longitudinal), (MUZZLE, RINGS - 1, 1)] {
+        // Duplicate the boundaries so no triangle interpolates between tiles.
+        let mut previous = Vec3::ZERO;
+        let mut centre = Vec3::ZERO;
+        for (start, end, step) in [
+            (0, temple, longitudinal),
+            (temple, MUZZLE, longitudinal),
+            (MUZZLE, RINGS - 1, 1),
+        ] {
             let lips = start == MUZZLE;
             for i in (start..=end).step_by(step) {
                 let ring = &rings[i];
                 let src = root + ring.along * (LIP - root);
                 let station = shape.body_station(sex, src);
-                let (top, bottom) = motion::body_section(sex, src);
+                let (top, mut bottom) = motion::body_section(sex, src);
+                if sex == Sex::Dam {
+                    bottom = female_belly(src, bottom);
+                }
                 let anchor = Caudal::body_anchor(sex, top, bottom);
                 let depth = if traced {
                     1.
@@ -177,17 +210,13 @@ pub(super) fn paint(
                     1. - smooth(0., 0.14, ring.along)
                 };
                 let first = mesh.vertices.len() as u32;
-                let mut tex_x = if traced {
-                    (root + (eye_x - root) * ring.along / orbit_x).min(0.980)
+                let tex_x = if traced && ring.along <= orbit_x {
+                    root + (eye_x - root) * ring.along / orbit_x
+                } else if ring.along > socket {
+                    egui::lerp(eye_x..=0.980, (ring.along - socket) / (1. - socket))
                 } else {
-                    src.min(0.980)
+                    src
                 };
-                let orbit = if eye_ratio != 1. {
-                    1. - smooth(0.7, 2.4, (tex_x - eye_x).abs() / iris)
-                } else {
-                    0.
-                };
-                tex_x += (tex_x - eye_x) * (eye_ratio - 1.) * orbit;
                 let (t, b) = motion::body_section(sex, tex_x);
                 let spine = fish.spine.sample(station);
                 for j in (0..ROWS).step_by(vertical) {
@@ -204,28 +233,23 @@ pub(super) fn paint(
                     let u = station
                         + caudal::insertion(joint, q) * peduncle
                         + (p.x - ring.along) * length * snout;
-                    // Keep the eye circular. The top and bottom seam are
-                    // inset from transparent pixels outside the source fish.
+                    // Set the seam inside the opaque part of the photograph.
                     let inset = 0.055 + 0.11 * smooth(0.81, 1., ring.along);
-                    let mut tex_y = t + (b - t) * (h + inset * (1. - 2. * h).powi(3));
-                    if traced {
-                        let orbit = 1. - smooth(0.04, 0.092, (ring.along - orbit_x).abs());
-                        let face_v = eye_y - (p.z - orbit_z) * iris / (0.041 * shape.aspect);
-                        let fade = 1. - smooth(0.045, 0.096, (p.z - orbit_z).abs());
-                        tex_y = egui::lerp(tex_y..=face_v.clamp(t, b), orbit * fade);
-                    } else if orbit > 0. {
-                        let fade = 1. - smooth(0.4, 1., q.abs());
-                        let delta = (tex_y - eye_y) * (eye_ratio.recip() - 1.);
-                        tex_y = (tex_y + delta * orbit * fade).clamp(t, b);
+                    // Across the back and chin, sample by arc rather than
+                    // stretching one row of scales over both sides.
+                    let arc = j as f32 / (ROWS - 1) as f32;
+                    let flat = h + inset * (1. - 2. * h).powi(3);
+                    let across = egui::lerp(flat..=inset + arc * (1. - 2. * inset), 0.55);
+                    let tex_y = t + (b - t) * across;
+                    let radius = if i == 0 { 0. } else { width * p.y };
+                    if start == temple && j == ROWS / 2 {
+                        let mid = Vec3::new(u, height, radius);
+                        let last = rings[i - step].along;
+                        if last < socket && socket <= ring.along {
+                            centre = previous.lerp(mid, (socket - last) / (ring.along - last));
+                        }
+                        previous = mid;
                     }
-                    let eye = ((tex_x - eye_x).powi(2) + ((tex_y - eye_y) * shape.aspect).powi(2))
-                        / (iris * iris);
-                    let bulge = if j == 0 || j == ROWS - 1 {
-                        0.
-                    } else {
-                        0.011 * (1. - eye).max(0.)
-                    };
-                    let radius = if i == 0 { 0. } else { width * (p.y + bulge) };
                     let point = fish.spatial_point(
                         u,
                         height,
@@ -246,8 +270,12 @@ pub(super) fn paint(
                             _ => [55, 27, 21],
                         };
                         if i <= LIP_EDGE {
+                            let sidewall = (p.y / 0.072).powi(2);
+                            let shade = 0.91 - 0.19 * sidewall - 0.12 * q;
+                            let flesh = 0.49 - 0.24 * sidewall;
                             for (c, inherited) in tone.iter_mut().zip(pigment) {
-                                *c = ((u16::from(*c) + u16::from(inherited)) / 2) as u8;
+                                *c = (egui::lerp(f32::from(inherited)..=f32::from(*c), flesh)
+                                    * shade) as u8;
                             }
                         }
                         (
@@ -258,35 +286,37 @@ pub(super) fn paint(
                         let outward = (1. - q * q).max(0.).sqrt();
                         let facing =
                             ((side * forward * outward + yaw * snout) * level - q * tilt).max(0.);
-                        let mut gain = 0.73 + 0.27 * facing.min(1.) - 0.17 * q + 0.055 * outward;
-                        if !small && (0.58..0.88).contains(&ring.along) {
-                            let (arc, mask) = if form == Some(Outline::Fan) {
-                                let r = ((ring.along - 0.831) / 0.154).hypot((p.z + 0.008) / 0.119);
-                                (
-                                    r,
-                                    (1. - smooth(0.807, 0.84, ring.along))
-                                        * (1. - smooth(-0.009, 0.014, p.z)),
-                                )
-                            } else {
-                                let r = ((ring.along - 0.861) / 0.096).hypot((q - 0.045) / 0.858);
-                                (
-                                    r,
-                                    (1. - smooth(0.85, 0.874, ring.along)) * smooth(-0.21, 0.04, q),
-                                )
-                            };
-                            let seam = 1. - smooth(0., 0.14, (arc - 1.05).abs());
-                            let edge = 1. - smooth(0., 0.12, (arc - 0.9).abs());
-                            gain *= 1. + mask * (0.18 * edge - 0.32 * seam);
+                        // Dim the grazing edges and let the reflected band
+                        // move round the shoulder as the fish turns.
+                        let band = 1. - smooth(0., 0.38, (q + 0.33 + tilt * 0.43).abs());
+                        let mut gain = 0.59 + 0.22 * facing.min(1.) + 0.15 * outward - 0.12 * q
+                            + 0.12 * band * facing.min(1.);
+                        if ring.along > 0.92 {
+                            let jaw = smooth(0.92, 0.98, ring.along);
+                            gain *= 1. - 0.17 * jaw * (p.y / 0.085).powi(2);
                         }
                         if ring.along > 0.978 {
                             let fold = 1. - smooth(0., 0.022, 1. - ring.along);
                             let crease = 0.72 * (1. - fold).sqrt();
                             gain *= 1. - 0.53 * fold * (1. - smooth(0., 0.24, (q - crease).abs()));
                         }
-                        (
-                            pos2(tex_x / ATLAS_WIDTH, tex_y / ATLAS_HEIGHT),
-                            fins::lit(fish.light, gain),
-                        )
+                        let uv = if start == temple {
+                            cheek_uv(tex_x, across)
+                        } else {
+                            pos2(tex_x / ATLAS_WIDTH, tex_y / ATLAS_HEIGHT)
+                        };
+                        // Let the overlapping bases of the first rays show
+                        // through the end of the peduncle. Keep the two
+                        // pigment maps independent for crosses and edits.
+                        let light = fins::lit(fish.light, gain);
+                        let light = if !traced && ring.along < 0.012 {
+                            let joint = 1. - smooth(0., 0.012, ring.along);
+                            let edge = 1. - smooth(0.75, 1., q.abs());
+                            light.gamma_multiply(1. - 0.69 * joint * edge)
+                        } else {
+                            light
+                        };
+                        (uv, light)
                     };
                     fish.vertex(mesh, depths, point, uv, color);
                 }
@@ -303,6 +333,154 @@ pub(super) fn paint(
                         mesh.add_triangle(first, first + row, first + row + 1);
                     }
                 }
+            }
+        }
+        let scale = if traced {
+            1.
+        } else {
+            (f32::from(shape.look.head_length_pct) * f32::from(shape.look.head_depth_pct)).sqrt()
+                / 100.
+        };
+        // On very short or shallow edited heads, keep the rim on the cheek.
+        let fit = if traced {
+            1.
+        } else {
+            let shorter = shape.look.head_length_pct.min(shape.look.head_depth_pct);
+            scale.min(1.25 * f32::from(shorter) / 100.)
+        };
+        let r = length * 0.041 * fit;
+        centre.y -= if form == Some(Outline::Fan) {
+            0.026 * length
+        } else {
+            0.25 * r
+        };
+        if fish.depth_order || side * forward > 0. {
+            cornea(mesh, depths, fish, shape, centre, side, r, small);
+        }
+    }
+}
+
+// The eye follows the deformed cheek, but its diameter is independent of
+// the texture's vertical stretch. A low dome exposes the rim in a head-on view.
+fn cornea(
+    mesh: &mut Mesh,
+    depths: &mut Vec<f32>,
+    fish: &FishPose<'_>,
+    shape: &Caudal,
+    centre: Vec3,
+    side: f32,
+    radius: f32,
+    small: bool,
+) {
+    let (cx, cy, iris) = iris(shape.sex);
+    // Keep the eye rigid in the local frame of the skull during a turn.
+    let (origin, tangent) = fish.spine.sample(centre.x);
+    static COARSE: OnceLock<[Vec2; 10]> = OnceLock::new();
+    static FINE: OnceLock<[Vec2; 24]> = OnceLock::new();
+    fn circle<const N: usize>() -> [Vec2; N] {
+        std::array::from_fn(|k| Vec2::angled(std::f32::consts::TAU * k as f32 / N as f32))
+    }
+    let circle: &[Vec2] = if small {
+        COARSE.get_or_init(circle)
+    } else {
+        FINE.get_or_init(circle)
+    };
+    let n = circle.len() as u32;
+    let start = mesh.vertices.len() as u32;
+    let rings: &[f32] = if small {
+        &[0., 0.73, 1.08]
+    } else {
+        &[0., 0.42, 0.78, 0.98, 1.12]
+    };
+    for (row, &r) in rings.iter().enumerate() {
+        for dir in if row == 0 { &circle[..1] } else { circle } {
+            let (x, y) = (r * dir.x, r * dir.y);
+            let u = centre.x + x * radius;
+            let dome = 0.36 - 0.45 * r * r - 0.12 * x + 0.09 * y;
+            let point = fish.spatial_point(
+                u,
+                centre.y + radius * y,
+                side * (centre.z + radius * dome),
+                (origin + tangent * (x * radius), tangent),
+            );
+            let uv = pos2(
+                (cx + x * iris) / ATLAS_WIDTH,
+                (cy + y * iris / shape.aspect) / ATLAS_HEIGHT,
+            );
+            let gain = 1. - 0.17 * y - 0.23 * smooth(0.90, 1.12, r);
+            fish.vertex(mesh, depths, point, uv, fins::lit(fish.light, gain));
+        }
+        if row == 0 {
+            continue;
+        }
+        let first = mesh.vertices.len() as u32 - n;
+        for k in 0..n {
+            let a = first + k;
+            let b = first + (k + 1) % n;
+            if row == 1 {
+                motion::visible_triangle(mesh, start, a, b, side);
+            } else {
+                motion::visible_triangle(mesh, a - n, a, b, side);
+                motion::visible_triangle(mesh, a - n, b, b - n, side);
+            }
+        }
+    }
+}
+
+// The female photograph ends on a sloped, rounded fan. Follow its actual
+// free boundary (pixel pairs in guppy-female.png), leaving the folded
+// pelvic ahead of it out of the texture. Each ray opens about its own root.
+pub(super) fn anal_fan(
+    mesh: &mut Mesh,
+    depths: &mut Vec<f32>,
+    fish: &FishPose<'_>,
+    shape: &Caudal,
+) {
+    const TIPS: [(f32, f32); 11] = [
+        (362., 305.),
+        (366., 309.),
+        (373., 308.),
+        (382., 306.),
+        (391., 303.),
+        (400., 299.),
+        (410., 295.),
+        (420., 289.),
+        (430., 283.),
+        (440., 276.),
+        (451., 267.),
+    ];
+    let spread = f32::from(shape.look.anal_spread_pct) / 100.;
+    let scale = f32::from(shape.look.anal_scale_pct) / 100.;
+    let trailing = shape.look.ornaments & RIBBON != 0 && shape.look.lower_ribbon_pct[0] == 0;
+    for (i, (x, y)) in TIPS.into_iter().enumerate() {
+        let src = x / 1024.;
+        let (top, photo_bottom) = motion::body_section(Sex::Dam, src);
+        let bottom = female_belly(src, photo_bottom);
+        let depth = shape.depth_scale(Sex::Dam, src);
+        let height = shape.body_y((top + bottom) * 0.5, bottom, depth);
+        let station = shape.body_station(Sex::Dam, src);
+        let tip = y / 320.;
+        let (sweep, drop, sway) = fins::anal_flex(fish.pose, Sex::Dam, src);
+        let ray = (tip - bottom).max(0.) * shape.aspect * shape.body_scale * depth * scale;
+        let aft = (src - 0.402) * (spread - 1.) * shape.body_scale * scale.min(1.);
+        let first = mesh.vertices.len() as u32;
+        for t in [0., 0.36, 0.73, 1.] {
+            let u = station + t * (aft + ray * (sweep - if trailing { 0.85 } else { 0.10 }));
+            let v = height + ray * t * (1. + drop + if trailing { 1.65 } else { 0. })
+                - 0.004 * shape.body_scale * (1. - t);
+            let point = fish.spatial_point(u, v, ray * t * sway, fish.spine.sample(u));
+            let uv = pos2(
+                src / ATLAS_WIDTH,
+                egui::lerp((photo_bottom + 0.009)..=tip, t) / ATLAS_HEIGHT,
+            );
+            let light = fins::lit(fish.light, 0.87 + t * 0.13);
+            fish.vertex(mesh, depths, point, uv, light);
+        }
+        if i > 0 {
+            for k in 0..3 {
+                let a = first + k;
+                mesh.add_triangle(a - 4, a, a - 3);
+                mesh.add_triangle(a, a + 1, a - 3);
             }
         }
     }
@@ -349,7 +527,8 @@ pub(super) fn gonopodium(
                 + scale * (-0.006 + (0.019 + clearance) * r + r * 0.052 * drop + radius * across);
             let point = fish.spatial_point(u, y, scale * 0.13 * r * sway, fish.spine.sample(u));
             let uv = anal_uv(r, 0.5 - 0.5 * across);
-            fish.vertex(mesh, depths, point, uv, fish.light);
+            let gain = 0.99 - 0.19 * across.abs() - 0.08 * across;
+            fish.vertex(mesh, depths, point, uv, fins::lit(fish.light, gain));
         }
         if i > 0 {
             for row in 0..2 {

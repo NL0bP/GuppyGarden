@@ -71,17 +71,27 @@ impl Tissue {
         }
     }
 
+    pub(super) fn relief(self) -> f32 {
+        f32::from(self.scale) - 128.
+    }
+
     pub(super) fn white_body(self, female: bool) -> ([u8; 3], u8) {
-        // The chord through the flank and the angle across its section change
-        // continuously. They carry volume without reprinting the source scales.
+        // Keep the calibrated blue/white pigment, but preserve the fine
+        // relief around each scale even when both copies express fully.
         let light = 255 - self.uv[1].abs_diff(75);
+        let detail = i16::from(self.scale) - 128;
         if female {
             let flank = mix([103, 156, 217], [173, 214, 249], light);
             let sheen = self.back.max(self.gill) / 2;
-            (mix(flank, [113, 185, 251], sheen), 58 + self.path / 2)
+            let blue = mix(flank, [113, 185, 251], sheen);
+            let silver = mix(blue, [205, 230, 251], self.peritoneum / 2);
+            let shade = (detail * 3 / 5).clamp(-48, 34) - i16::from(self.back) / 9;
+            let surface = silver.map(|c| (i16::from(c) + shade).clamp(0, 255) as u8);
+            (surface, 58 + self.path / 2)
         } else {
             let flank = mix([225, 228, 223], [253, 253, 247], light);
-            (mix(flank, [222, 224, 214], self.gill / 2), 255)
+            let white = mix(flank, [222, 224, 214], self.gill / 2);
+            (white.map(|c| (i16::from(c) + detail / 2).clamp(210, 255) as u8), 255)
         }
     }
 
@@ -98,10 +108,12 @@ impl Tissue {
         let coverage = byte(1. - smooth(f32::from(edge) - 8., f32::from(edge) + 8., f32::from(along)));
         let highlight = 255 - depth.abs_diff(60).saturating_mul(2);
         let ink = if female {
-            mix([12, 16, 36], [45, 54, 100], highlight)
+            mix([12, 16, 36], [40, 48, 91], highlight)
         } else {
             mix([7, 8, 8], [23, 24, 27], highlight)
         };
+        let relief = ((i16::from(self.scale) - 128) / 3).clamp(-10, 9);
+        let ink = ink.map(|c| (i16::from(c) + relief).clamp(0, 255) as u8);
         (ink, coverage)
     }
 

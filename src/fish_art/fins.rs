@@ -40,6 +40,22 @@ pub(super) fn pack_membrane(image: &mut ColorImage, sex: Sex, w: usize, h: usize
     pack_pectoral(image, sex, w, h, None, 0);
 }
 
+// Both paired fins unwrap along their moving rays. A narrow reflective ridge
+// borders a wider shadow on the web. Average them on the small atlas where
+// a ridge would otherwise jump between rows as the fin opens.
+pub(super) fn web_relief(q: f32, reach: f32, gaps: f32, detail: f32) -> (f32, f32, f32) {
+    let fan = q * (1. - q);
+    let phase = gaps * q + fan * (0.85 - 1.65 * q + 1.35 * reach * (1. - reach));
+    let d = phase - phase.round();
+    let crest = 1. - smooth(0.02, 0.18 + 0.09 * (1. - reach), d.abs());
+    let hollow = 1. - smooth(0., 0.30, (d - 0.22).abs());
+    let ray = 0.23 + detail * (crest - 0.23);
+    let shadow = 0.30 + detail * (hollow - 0.30);
+    // Thin the unsupported tissue earlier than the tips of the rays.
+    let rim = 1. - (0.87 - 0.61 * ray) * smooth(0.84, 1., reach);
+    (ray, shadow, rim)
+}
+
 pub(super) fn pack_pectoral(
     image: &mut ColorImage, sex: Sex, w: usize, h: usize, tint: Option<[u8; 3]>, white_dose: u8,
 ) {
@@ -48,37 +64,38 @@ pub(super) fn pack_pectoral(
     let x1 = (TILE_U.1 * w as f32).ceil() as usize;
     let y0 = (TILE_V.0 * h as f32).floor() as usize;
     let y1 = (TILE_V.1 * h as f32).ceil() as usize;
+    let detail = smooth(9., 23., (y1 - y0) as f32);
     for y in y0..y1 {
+        let q = (y - y0) as f32 / (y1 - y0 - 1) as f32;
         for x in x0..x1 {
-            let tx = (x - x0) * 127 / (x1 - x0 - 1);
-            let ty = (y - y0) * 79 / (y1 - y0 - 1);
-            let [r, g, b, a] = layer.get_pixel(176 + tx as u32, ty as u32).0;
-            // The moving fin has its own membrane. Only the raised rays
-            // catch a strong highlight as it sweeps across the flank.
-            let ray = smooth(142., 228., f32::from(g));
+            let u = (x - x0) as f32 / (x1 - x0 - 1) as f32;
+            let [_, g, _, a] = layer.get_pixel(176 + (u * 127.) as u32, (q * 79.) as u32).0;
+            let (crest, shadow, rim) = web_relief(q, u, 8., detail);
+            // Preserve the irregular highlights from the unwrapped photograph
+            // in the dyed and white fins as well as in a colourless fin.
+            let fleck = smooth(108., 232., f32::from(g));
+            let ray = (0.72 * crest + 0.28 * fleck) * (1. - 0.25 * u);
+            let shade = 0.88 - 0.17 * shadow + 0.12 * ray;
             let [r, g, b, a] = if let Some([red, green, blue]) = tint {
-                let lit = |c: u8| (f32::from(c) * (0.88 + 0.12 * ray)
-                    + f32::from(255 - c) * 0.15 * ray).round() as u8;
+                let lit = |c: u8| (f32::from(c) * shade
+                    + f32::from(255 - c) * 0.32 * ray).round() as u8;
                 [lit(red), lit(green), lit(blue),
-                 (f32::from(a) * (1.10 + 0.34 * ray)).min(255.) as u8]
+                 (f32::from(a) * (0.92 + 0.48 * ray)) as u8]
             } else {
-                [150 + r / 4, 162 + g / 4, 177 + b / 4,
-                 (f32::from(a) * (0.18 + 0.57 * ray)) as u8]
+                let lit = |c: f32| (c * shade + 85. * ray) as u8;
+                [lit(159.), lit(169.), lit(175.),
+                 (f32::from(a) * (0.24 + 0.62 * ray + 0.10 * shadow)) as u8]
             };
             let mut rgba = [r, g, b, a];
             if white_dose != 0 {
-                // In the moving mesh u follows each ray, and v runs across the fan.
-                // Its outline is supplied by the mesh, including the free edge.
-                let q = (y-y0) as f32 / (y1-y0-1) as f32;
-                let u = (x-x0) as f32 / (x1-x0-1) as f32;
-                let filament = (q * 8. * std::f32::consts::PI).cos().powi(8);
-                let ray = (filament * (0.50 + 0.50 * u) * 255.) as u8;
+                let ray = (ray * 255.) as u8;
                 let ([r,g,b], a) = super::line_skin::white_web(sex == Sex::Dam, ray);
                 let opacity = if sex == Sex::Dam { a } else { 77 + ray / 4 };
                 for (value, white) in rgba.iter_mut().zip([r, g, b, opacity]) {
                     *value = super::line_skin::mix_channel(*value, white, white_dose);
                 }
             }
+            rgba[3] = (f32::from(rgba[3]) * rim * (0.65 + 0.35 * smooth(0., 0.15, u))) as u8;
             image[(x, y)] = Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]);
         }
     }

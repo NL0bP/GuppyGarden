@@ -98,7 +98,67 @@ pub(super) fn spine_colour(sex: Sex, look: Appearance, age: BroodAge) -> Option<
     }
 }
 
-pub(super) const INNER_UV: bevy_egui::egui::Pos2 = bevy_egui::egui::pos2(0.90, 0.90);
+pub(super) const INNER_UV: bevy_egui::egui::Pos2 = bevy_egui::egui::pos2(0.97, 0.97);
+
+pub(super) fn iris(sex: Sex) -> (f32, f32, f32) {
+    if sex == Sex::Sire { (0.926, 0.477, 0.024) } else { (0.916, 0.453, 0.030) }
+}
+
+// An eye-free copy of the cheek fits beside the show caudal strip (ends
+// at u=0.861). Only the volume mesh uses this patch. The flat portrait
+// and the domed corneas still sample the original, inherited iris.
+pub(super) fn cheek_uv(u: f32, across: f32) -> bevy_egui::egui::Pos2 {
+    bevy_egui::egui::pos2((u + 0.5) / ATLAS_WIDTH, (1. + 0.4 * across) / ATLAS_HEIGHT)
+}
+
+fn pack_cheek(image: &mut ColorImage, source: &Template, sex: Sex) {
+    let (w, h) = (source.width, source.height);
+    let (cx, cy, radius) = iris(sex);
+    for x in w * 4 / 5..(w * 99 / 100) {
+        let u = (x as f32 + 0.5) / w as f32;
+        let dx = u - cx;
+        let (top, bottom) = body_section(sex, u.min(0.98));
+        let muzzle = smooth(cx, 0.975, u);
+        for row in 0..(2 * h / 5) {
+            // Unwrap each section onto the same number of texels. Near the
+            // lips the source profile narrows down to a handful of pixels.
+            let across = (row as f32 + 0.5) / (0.4 * h as f32);
+            let v = top + (bottom - top) * across;
+            let dy = (v - cy) * h as f32 / w as f32;
+            let d2 = (dx * dx + dy * dy) / (radius * radius);
+            let y = v * h as f32 - 0.5;
+            let y0 = y.floor() as usize;
+            let mut colour = image[(x, y0)].lerp_to_gamma(image[(x, y0 + 1)], y.fract());
+            if d2 < 2.6 {
+                // Continue temple scales across the socket without stretching
+                // the dark pupil over the crown or transferring an iris rim.
+                let temple = (w as f32 * (cx - 1.94 * radius + dx * 0.25)) as usize;
+                let sample = image[(temple, y0)].lerp_to_gamma(image[(temple, y0 + 1)], y.fract());
+                colour = colour.lerp_to_gamma(sample, 1. - smooth(1.06, 2.6, d2));
+            }
+            if u > cx - 1.65 * radius {
+                // Use neighbouring cheek relief, never its colour, for the
+                // part of the upper jaw foreshortened in the side photograph.
+                let sx = x - (w as f32 * 0.155) as usize;
+                let sy = (0.31 * h as f32) as usize + row * 3 / 4;
+                let grain = source.samples[sy * w + sx].tissue.relief();
+                let weight = muzzle.max(1. - smooth(0.8, 2.6, d2));
+                // The colour near the snout comes from the same head. Diffuse
+                // the last sliver of profile across the width of the forehead.
+                let centre = ((top + (bottom - top) * (0.32 + across * 0.36)) * h as f32) as usize;
+                let diffuse = image[(x, centre)];
+                let fade = muzzle * smooth(1.4, 3.2, d2);
+                colour = colour.lerp_to_gamma(diffuse, 0.58 * fade);
+                let [r, g, b, a] = colour.to_srgba_unmultiplied();
+                let detail = (grain * weight * 0.54).clamp(-27., 32.);
+                let [r, g, b] = [r, g, b].map(|c| (f32::from(c) + detail) as u8);
+                let density = a.saturating_add(((255 - a) as f32 * 0.76 * weight) as u8);
+                colour = Color32::from_rgba_unmultiplied(r, g, b, density);
+            }
+            image[(x + w / 2, h + row)] = colour;
+        }
+    }
+}
 
 pub(super) fn show_sail_uv(
     look: Appearance, age: BroodAge, dorsal: bool, q: f32, t: f32,
@@ -136,6 +196,16 @@ pub(super) fn white_web(female: bool, ray: u8) -> ([u8; 3], u8) {
         (mix([64, 148, 226], [117, 207, 255], ray), 62 + ray / 2)
     } else {
         (mix([237, 239, 232], [254, 254, 248], ray), 235 + ray / 13)
+    }
+}
+
+fn white_sail(female: bool, ray: u8, tone: u8) -> [u8; 3] {
+    let dye = white_web(female, ray).0;
+    let light = i16::from(tone) - 128;
+    if female {
+        dye.map(|c| (i16::from(c) + light / 2).clamp(0, 255) as u8)
+    } else {
+        dye.map(|c| (i16::from(c) + light / 4).clamp(210, 255) as u8)
     }
 }
 
@@ -212,12 +282,6 @@ fn atlas(sex: Sex, key: Pigment) -> ColorImage {
     if let Some(sail) = key.show_sail {
         sail.pack(&mut image, key.fin, key.dorsal.unwrap_or(key.fin), key.cover_pigments);
     }
-    // Solid swatch for geometry inside the body, away from all three skin strips.
-    let ix = (image.width() as f32 * INNER_UV.x) as usize;
-    let iy = (image.height() as f32 * INNER_UV.y) as usize;
-    for y in iy-1..=iy+1 {
-        for x in ix-1..=ix+1 { image[(x,y)] = Color32::WHITE; }
-    }
     let growth = byte(age.pigment());
     let tint = |rgb| mix(rgb, key.cover_pigments.shade(rgb), growth);
     let white_caudal = mix_channel(0, key.line_pigments.white_caudal, growth);
@@ -245,6 +309,15 @@ fn atlas(sex: Sex, key: Pigment) -> ColorImage {
         decoration::paint(&mut image, source, sex, &key, spot);
     }
     age.enlarge_eye(&mut image, sex, source.width, source.height);
+    if age.is_adult() {
+        pack_cheek(&mut image, source, sex);
+    }
+    // Solid swatch below the snout, for lips and internal anatomy.
+    let ix = (image.width() as f32 * INNER_UV.x) as usize;
+    let iy = (image.height() as f32 * INNER_UV.y) as usize;
+    for y in iy-1..=iy+1 {
+        for x in ix-1..=ix+1 { image[(x,y)] = Color32::WHITE; }
+    }
     image
 }
 
@@ -260,6 +333,7 @@ struct Texel {
     body_accent: u8,
     silver: u8,
     tissue: Tissue,
+    operculum: i8,
     lower_fin: u8,
     anal: bool,
     lower_ray: u8,
@@ -608,11 +682,7 @@ impl Template {
         let height = photo.height() as usize;
         let root = tail_root(sex);
         let male = sex == Sex::Sire;
-        let (eye_u, eye_v, iris) = if male {
-            (0.926, 0.477, 0.024)
-        } else {
-            (0.916, 0.453, 0.030)
-        };
+        let (eye_u, eye_v, iris) = iris(sex);
         let aspect = height as f32 / width as f32;
         let left_edge: Vec<_> = (0..photo.height())
             .map(|y| {
@@ -706,13 +776,33 @@ impl Template {
             let joint = if u < anal_joint { anal_joint } else { pelvic_joint };
             let free = (v - bottom).max(0.);
             let lower = if !male && u < anal_joint {
-                round_anal
+                // The old elliptical fill closes the root only. The entire
+                // photographed fan below it belongs to the anal membrane.
+                smooth(0.33, 0.35, u) * smooth(-0.006, 0.003, v - bottom)
             } else {
                 smooth(0.004, 0.045, free) * (1. - smooth(pelvic_joint, pelvic_joint + 0.025, u))
                     * smooth(if male { 0.47 } else { 0.33 }, if male { 0.49 } else { 0.36 }, u)
             };
             let lower_angle = (free * aspect).atan2((joint - u).max(0.001));
+            // Trace the posterior edge of the operculum in the two photographs.
+            // Use texels here: a narrow fold falls between the coarse mesh rings.
+            let mut operculum = 0;
+            if (0.78..0.91).contains(&u) {
+                let (x0, y0, dx, dy) = if male {
+                    (0.841, 0.467, 0.057, 0.141)
+                } else {
+                    (0.809, 0.425, 0.071, 0.319)
+                };
+                let along = (v - y0) / dy;
+                let edge = ((u - x0 - dx) / dx).hypot(along);
+                let mask = smooth(-0.02, 0.30, along) * (1. - smooth(0.76, 1., (u - x0) / dx))
+                    * (1. - smooth(0.79, 0.95, across));
+                let crease = 1. - smooth(0., 0.074, (edge - 1.).abs());
+                let glint = 1. - smooth(0., 0.105, (edge - 0.89).abs());
+                operculum = (mask * (33. * glint - 54. * crease)) as i8;
+            }
             let mut t = Texel {
+                operculum,
                 grass_flank: grass::Flank::sample(along, across, (0.5 * (r as f32 + g as f32)) as u8),
                 source: [r, g, b, source_alpha],
                 body_alpha: byte(body_alpha * (1. - in_dorsal) * source_alpha as f32 / 255.)
@@ -1299,6 +1389,10 @@ impl Template {
                         let opacity = mix_channel(tissue, 255, t.eye.max(growth));
                         alpha = mix_channel(0, alpha, opacity);
                     }
+                    if t.operculum != 0 && growth != 0 {
+                        let relief = i16::from(t.operculum) * i16::from(growth) / 255;
+                        rgb = rgb.map(|c| (i16::from(c) + relief).clamp(0, 255) as u8);
+                    }
                     let eye = if albino || lutino {
                         let light = natural.into_iter().max().unwrap();
                         if albino { mix([163, 25, 58], [255, 233, 224], light) }
@@ -1319,7 +1413,7 @@ impl Template {
                         rgb = mix(rgb, [148, 152, 165], t.dorsal_print.rim / 2);
                     }
                     if dye.line_pigments.white_dorsal != 0 {
-                        rgb = mix(rgb, white_web(female, t.dorsal_print.clear_ray).0, dye.line_pigments.white_dorsal);
+                        rgb = mix(rgb, white_sail(female, t.dorsal_print.clear_ray, fin_tone), dye.line_pigments.white_dorsal);
                     }
                     if patterned {
                         if let Some(ink) = dorsal_ray_ink {
@@ -1360,7 +1454,7 @@ impl Template {
                 if t.tail_alpha > 0 {
                     let mut rgb = fin[t.fin_tone as usize];
                     if dye.line_pigments.white_caudal != 0 {
-                        rgb = mix(rgb, white_web(female, t.tail_print.clear_ray).0, dye.line_pigments.white_caudal);
+                        rgb = mix(rgb, white_sail(female, t.tail_print.clear_ray, t.fin_tone), dye.line_pigments.white_caudal);
                     }
                     if eagle_rays {
                         rgb = mix(rgb, [175, 178, 187], 75 + t.tail_print.rim / 4);

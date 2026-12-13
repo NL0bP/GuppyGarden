@@ -1,5 +1,5 @@
 use super::{byte, mix, pigment_ramp, pigments, template};
-use crate::fish_art::{BroodAge, Pose, fins, line_motion, smooth};
+use crate::fish_art::{BroodAge, Pose, line_motion, smooth};
 use bevy_egui::egui::{Color32, ColorImage, Painter, Rect, TextureHandle, TextureOptions};
 use guppy_garden::{
     Sex,
@@ -46,8 +46,7 @@ impl PatchSkin {
     fn prepare(small: bool) -> Self {
         let sex = Sex::Sire;
         let photo = template(sex, small);
-        let mut faded = photo.color(pigments(sex, *MALE, small, BroodAge::ADULT));
-        fins::pack_membrane(&mut faded, sex, photo.width, photo.height);
+        let mut faded = super::atlas(sex, pigments(sex, *MALE, small, BroodAge::ADULT));
         let weak = pigment_ramp([173, 130, 109], [235, 219, 201]);
         let strong = pigment_ramp([244, 130, 25], [255, 219, 139]);
         let mut vivid = Vec::new();
