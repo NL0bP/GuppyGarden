@@ -980,11 +980,24 @@ fn raster(sex: Sex, look: Appearance) -> ColorImage {
 }
 
 pub(super) fn rasterized(out: &FullOutput, size: [usize; 2]) -> ColorImage {
+    raster_view(out, size, None)
+}
+
+// Inspect the original triangles at larger scale using the skin's linear
+// filtering. Keep the existing point samples for pixel-level regression tests.
+fn raster_view(out: &FullOutput, size: [usize; 2], zoom: Option<(egui::Pos2, f32)>) -> ColorImage {
     let source = skin(out);
     let mut img = ColorImage::filled(size, Color32::TRANSPARENT);
     for mesh in meshes(out) {
         for tri in mesh.triangles() {
-            let [a, b, c] = tri.map(|idx| mesh.vertices[idx as usize]);
+            let [a, b, c] = tri.map(|idx| {
+                let mut vertex = mesh.vertices[idx as usize];
+                if let Some((centre, scale)) = zoom {
+                    vertex.pos = pos2(size[0] as f32 * 0.5, size[1] as f32 * 0.5)
+                        + (vertex.pos - centre) * scale;
+                }
+                vertex
+            });
             let bounds = Rect::from_points(&[a.pos, b.pos, c.pos]);
             let cross = |a: egui::Vec2, b: egui::Vec2| a.x * b.y - a.y * b.x;
             let den = cross(b.pos - a.pos, c.pos - a.pos);
@@ -1005,10 +1018,18 @@ pub(super) fn rasterized(out: &FullOutput, size: [usize; 2]) -> ColorImage {
                     }
                     let uv =
                         a.uv.to_vec2() * s + b.uv.to_vec2() * t + c.uv.to_vec2() * (1. - s - t);
-                    let texel = source[(
-                        ((uv.x * source.width() as f32) as usize).min(source.width() - 1),
-                        ((uv.y * source.height() as f32) as usize).min(source.height() - 1),
-                    )];
+                    let texel = if zoom.is_some() {
+                        let x = (uv.x * source.width() as f32 - 0.5).clamp(0., (source.width() - 1) as f32);
+                        let y = (uv.y * source.height() as f32 - 0.5).clamp(0., (source.height() - 1) as f32);
+                        let row = |j| source[(x as usize, j)]
+                            .lerp_to_gamma(source[(x.ceil() as usize, j)], x.fract());
+                        row(y as usize).lerp_to_gamma(row(y.ceil() as usize), y.fract())
+                    } else {
+                        source[(
+                            ((uv.x * source.width() as f32) as usize).min(source.width() - 1),
+                            ((uv.y * source.height() as f32) as usize).min(source.height() - 1),
+                        )]
+                    };
                     let q = 1. - s - t;
                     let tint = [0, 1, 2, 3].map(|i| {
                         (f32::from(a.color[i]) * s + f32::from(b.color[i]) * t

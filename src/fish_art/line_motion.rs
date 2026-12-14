@@ -1137,7 +1137,7 @@ pub(super) fn paint(
     let turning = pose.yaw.sin().powi(2);
     shape.volume = reference_tail.is_none() && underbelly.is_none()
         && maternal_week.is_none() && age.is_adult()
-        && p.ctx().data(|d| d.get_temp::<bool>(egui::Id::new("guppy.line.3d")).unwrap_or(false));
+        && super::line_skin::volume_enabled(p.ctx());
     let swept_white = if !look.show_reference && look.fin_folds.swept_sail > 0 {
         look.line_pigments.white_dorsal
     } else {
@@ -1182,7 +1182,9 @@ pub(super) fn paint(
         pelvic_fin(&mut mesh, &mut depths, &fish, &shape, sex, -near);
     }
     ribbon::paint(&mut mesh, &mut depths, &fish, sex, &shape, -near);
-    let tail_first = pose.yaw.sin() >= 0.;
+    // The volume skin already carries the submerged bases of the rays.
+    // Keep the membrane behind that patch on both sides of a shallow turn.
+    let tail_first = pose.yaw.sin() >= 0. || (shape.volume && !fish.depth_order);
     let has_sail = !shape.look.show_reference && shape.look.fin_folds.shaped_dorsal_copies() > 0;
     let sail_near = has_sail && near > 0.;
     // At full expression this dorsal stays behind the trunk and on one

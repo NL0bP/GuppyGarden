@@ -1,18 +1,24 @@
 //! Rest surfaces from examples/blender/export_game_mesh.py. Deform in the
 //! local frame of the swimming spine, before applying the inspector camera.
 use super::*;
-use crate::fish_art::line_skin::{cheek_uv, iris};
+use crate::fish_art::line_skin::{JOINT, JOINT_LENGTH, LIPS, cheek_uv, iris};
 
 const RINGS: usize = 47;
 const MUZZLE: usize = 40;
 const LIP_EDGE: usize = MUZZLE + 4;
 const ROWS: usize = 17;
+const FIRST_CROWN: usize = 20;
+const FIRST_TEMPLE: usize = 26;
+const BRIDGE: usize = 32;
 const DATA: &[u8; 4 * RINGS * (1 + ROWS * 3) * 4] =
     include_bytes!("../../../assets/guppy-body-3d.bin");
 
 struct Ring {
     along: f32,
     flank: [Vec3; ROWS],
+    normal: [Vec3; ROWS],
+    arc: [f32; ROWS],
+    snout_distance: [f32; ROWS],
 }
 
 fn surface(sex: Sex, form: Option<Outline>) -> &'static [Ring; RINGS] {
@@ -21,10 +27,73 @@ fn surface(sex: Sex, form: Option<Outline>) -> &'static [Ring; RINGS] {
         let mut bytes = DATA.chunks_exact(4);
         let mut read = || f32::from_le_bytes(bytes.next().unwrap().try_into().unwrap());
         std::array::from_fn(|_| {
-            std::array::from_fn(|_| Ring {
+            let mut rings: [Ring; RINGS] = std::array::from_fn(|_| Ring {
                 along: read(),
                 flank: std::array::from_fn(|_| Vec3::new(read(), read(), read())),
-            })
+                normal: [Vec3::ZERO; ROWS],
+                arc: [0.; ROWS],
+                snout_distance: [0.; ROWS],
+            });
+            // Narrow the snout beyond the eye sockets. Leave the bridge
+            // broad, with a shallower taper than the fleshy corners below.
+            for ring in &mut rings[BRIDGE..] {
+                let tip = smooth(0.915, 1., ring.along);
+                for (j, point) in ring.flank.iter_mut().enumerate() {
+                    point.y *= 1. - tip * (0.02 + 0.019 * smooth(0., 8., j as f32));
+                }
+            }
+            // Bring the two rolls closer together at rest. The jaw still
+            // projects forward and the centre of the bite stays fixed.
+            let rim = rings[LIP_EDGE].flank;
+            for j in 0..ROWS {
+                let edge = rim[j];
+                let opposite = rim[ROWS - 1 - j];
+                let mid = 0.5 * (edge + opposite);
+                // Taper the rolls into the corners while keeping the bite level.
+                let lateral = edge.y / rim[ROWS / 2].y;
+                for ring in &mut rings[MUZZLE + 1..LIP_EDGE] {
+                    let p = &mut ring.flank[j];
+                    p.z = egui::lerp(p.z..=mid.z, 0.32 * lateral * lateral);
+                }
+                let lip = &mut rings[LIP_EDGE - 1].flank[j];
+                lip.z = egui::lerp(lip.z..=edge.z, 0.40);
+                rings[LIP_EDGE].flank[j] = mid + (edge - mid) * Vec3::new(0.68, 1., 0.52);
+            }
+            // The profile turns forward at the chin and folds back inside the
+            // lips. Derive these normals once in the Blender frame (+Z up).
+            // Mirror the adjacent sample along the midline to avoid a ridge.
+            for i in 1..=LIP_EDGE {
+                // Unroll by actual surface distance, not by the height of
+                // the profile: the broad forehead needs as much UV space as
+                // the same length of skin on the cheek.
+                let ring = &mut rings[i];
+                for j in 1..ROWS {
+                    ring.arc[j] = ring.arc[j - 1] + ring.flank[j].distance(ring.flank[j - 1]);
+                }
+                let total = ring.arc[ROWS - 1];
+                for a in &mut ring.arc {
+                    *a /= total;
+                }
+                for j in 0..ROWS {
+                    if i > BRIDGE {
+                        // The skin under the mouth turns nearly vertical. Its
+                        // projection on the spine collapses to a few texels.
+                        let last = &rings[i - 1];
+                        rings[i].snout_distance[j] = last.snout_distance[j]
+                            + last.flank[j].distance(rings[i].flank[j]);
+                    }
+                    let along = rings[i + 1].flank[j] - rings[i - 1].flank[j];
+                    let arc = if j == 0 {
+                        Vec3::Y
+                    } else if j == ROWS - 1 {
+                        -Vec3::Y
+                    } else {
+                        rings[i].flank[j + 1] - rings[i].flank[j - 1]
+                    };
+                    rings[i].normal[j] = along.cross(arc).normalize_or_zero();
+                }
+            }
+            rings
         })
     });
     &bodies[match form {
@@ -114,7 +183,6 @@ pub(super) fn paint(
     let small = fish.elevation.is_none() && fish.length < 310.;
     let longitudinal = if small { 2 } else { 1 };
     let vertical = if small { 4 } else { 1 };
-    let stride = ((ROWS - 1) / vertical + 1) as u32;
     let root = tail_root(sex);
     let length = shape.body_station(sex, LIP) - shape.base;
     let joint = caudal::joint_radius(shape, sex);
@@ -124,13 +192,7 @@ pub(super) fn paint(
     } else {
         (eye_x - root) / (LIP - root)
     };
-    let temple = if traced {
-        22
-    } else if sex == Sex::Dam {
-        26
-    } else {
-        24
-    };
+    let temple = FIRST_TEMPLE;
     let (yaw, forward) = fish.pose.yaw.sin_cos();
     let (tilt, level) = fish.elevation.unwrap_or((0., 1.));
     let sides: &[f32] = if fish.elevation.is_some() || yaw.abs() > 0.10 {
@@ -140,31 +202,42 @@ pub(super) fn paint(
     } else {
         &[-1.]
     };
-    let surface_count = (MUZZLE / longitudinal + 2 + RINGS - MUZZLE) * stride as usize;
-    let count = (surface_count + if small { 21 } else { 97 }) * sides.len();
+    let stride = ((ROWS - 1) / vertical + 1) as u32;
+    let cover = shape.look.ornaments & guppy_garden::lineage::SHEER_BODY == 0;
+    let cover_rings = if cover { (FIRST_TEMPLE - FIRST_CROWN) / longitudinal + 1 } else { 0 };
+    let surface_count = (MUZZLE / longitudinal + 4 + RINGS - MUZZLE + cover_rings) * stride as usize;
+    let count = (surface_count + if small { 21 } else { 106 }) * sides.len();
     mesh.vertices.reserve(count);
     mesh.indices.reserve(count * 3);
     if fish.depth_order {
         depths.reserve(count);
     }
-    let pigment = shape.look.head_color.unwrap_or_else(|| {
-        if shape.look.ornaments & guppy_garden::lineage::KOI_CAP != 0 {
-            [237, 114, 55]
-        } else {
-            shape.look.body
-        }
-    });
-
     for &side in sides {
+        let view = Vec3::new(yaw * level, side * forward * level, tilt);
+        let reflection = (view + Vec3::new(0.23, -0.29 * side, 0.93)).normalize_or_zero();
         // Duplicate the boundaries so no triangle interpolates between tiles.
         let mut previous = Vec3::ZERO;
         let mut centre = Vec3::ZERO;
-        for (start, end, step) in [
-            (0, temple, longitudinal),
-            (temple, MUZZLE, longitudinal),
-            (MUZZLE, RINGS - 1, 1),
+        let joint_end = if traced { 0 } else { 4 };
+        // Fade the full resolution gill cover over the wrap at equal depth.
+        // Never double the density of a translucent skin.
+        for (start, end, step, wrap) in [
+            (0, joint_end, longitudinal, false),
+            (joint_end, FIRST_CROWN, longitudinal, false),
+            (FIRST_CROWN, temple, longitudinal, true),
+            (FIRST_CROWN, temple, longitudinal, false),
+            (temple, MUZZLE, longitudinal, true),
+            (MUZZLE, RINGS - 1, 1, false),
         ] {
+            let gill = start == FIRST_CROWN && !wrap;
+            if start == end || (gill && !cover) {
+                continue;
+            }
             let lips = start == MUZZLE;
+            let glossy = !small && (start == temple || lips);
+            let start_vertex = mesh.vertices.len();
+            let start_index = mesh.indices.len();
+            let mut shine = [0u8; ROWS * (MUZZLE - FIRST_TEMPLE + 1)];
             for i in (start..=end).step_by(step) {
                 let ring = &rings[i];
                 let src = root + ring.along * (LIP - root);
@@ -210,15 +283,22 @@ pub(super) fn paint(
                     1. - smooth(0., 0.14, ring.along)
                 };
                 let first = mesh.vertices.len() as u32;
-                let tex_x = if traced && ring.along <= orbit_x {
-                    root + (eye_x - root) * ring.along / orbit_x
-                } else if ring.along > socket {
-                    egui::lerp(eye_x..=0.980, (ring.along - socket) / (1. - socket))
+                let photo_x = |along: f32| if traced && along <= orbit_x {
+                    root + (eye_x - root) * along / orbit_x
+                } else if along > socket {
+                    egui::lerp(eye_x..=0.980, (along - socket) / (1. - socket))
                 } else {
-                    src
+                    root + along * (LIP - root)
                 };
+                let tex_x = photo_x(ring.along.min(rings[BRIDGE].along));
                 let (t, b) = motion::body_section(sex, tex_x);
                 let spine = fish.spine.sample(station);
+                let face = smooth(0.74, 0.91, ring.along);
+                let stretch = if traced { 1. } else {
+                    egui::lerp(1.0..=f32::from(shape.look.head_length_pct) * 0.01,
+                        1. - smooth(0.92, 0.99, ring.along))
+                };
+                let inverse = Vec3::new(stretch.recip(), length / width, skull.recip());
                 for j in (0..ROWS).step_by(vertical) {
                     let p = ring.flank[j];
                     let h = ((back - p.z) / span).clamp(0., 1.);
@@ -260,28 +340,37 @@ pub(super) fn paint(
                             fish.spine.sample(u)
                         },
                     );
+                    let n = if face > 0. && i <= LIP_EDGE {
+                        (ring.normal[j] * inverse).normalize_or_zero()
+                    } else {
+                        Vec3::ZERO
+                    };
+                    if glossy {
+                        let spot = smooth(0.91, 1., n.dot(reflection));
+                        let intensity = if i > MUZZLE { 68. } else { 42. * face };
+                        shine[(i - start) * ROWS + j] = (intensity * spot) as u8;
+                    }
+                    // Same illumination on both copies of the shared lip
+                    // boundary. Under the lower roll, catch the short shadow
+                    // before reflected light reaches the underside of the jaw.
+                    let head_light = || {
+                        let shadow = smooth(0.976, 0.998, ring.along) * smooth(0.5, 0.94, h);
+                        0.68 + 0.32 * n.dot(view).max(0.) + 0.17 * n.z
+                            + 0.28 * (-n.z).max(0.) - 0.085 * shadow
+                    };
                     let (uv, color) = if lips {
-                        let mut tone: [u8; 3] = match i - MUZZLE {
-                            0 => [138, 106, 79],
-                            1 => [189, 154, 118],
-                            2 => [216, 182, 151],
-                            3 => [204, 161, 130],
-                            4 => [157, 107, 75],
-                            _ => [55, 27, 21],
-                        };
-                        if i <= LIP_EDGE {
-                            let sidewall = (p.y / 0.072).powi(2);
-                            let shade = 0.91 - 0.19 * sidewall - 0.12 * q;
-                            let flesh = 0.49 - 0.24 * sidewall;
-                            for (c, inherited) in tone.iter_mut().zip(pigment) {
-                                *c = (egui::lerp(f32::from(inherited)..=f32::from(*c), flesh)
-                                    * shade) as u8;
-                            }
-                        }
-                        (
-                            INNER_UV,
-                            fish.light * Color32::from_rgb(tone[0], tone[1], tone[2]),
-                        )
+                        // The inner rings recede into the mouth. The outer
+                        // rings roll into the skin without a painted border.
+                        let roll = i - MUZZLE;
+                        let lateral = side * p.y / rings[MUZZLE].flank[ROWS / 2].y;
+                        let edge = [1., 0.87, 0.66, 0.42, 0.105, 0., 0.][roll];
+                        let uv = LIPS.lerp_inside(vec2(0.5 + 0.5 * lateral, 0.5 + 0.5 * q * edge));
+                        let occlusion = [1., 1., 1., 0.98, 0.80, 0.50, 0.36][roll];
+                        let lip_light = occlusion * (0.83 + 0.18 * n.dot(view).max(0.)
+                            + 0.12 * n.z - 0.07 * lateral * lateral
+                            + 0.24 * edge * (-n.z).max(0.));
+                        let gain = egui::lerp(head_light()..=lip_light, smooth(0., 2., roll as f32));
+                        (uv, fins::lit(fish.light, gain))
                     } else {
                         let outward = (1. - q * q).max(0.).sqrt();
                         let facing =
@@ -291,32 +380,27 @@ pub(super) fn paint(
                         let band = 1. - smooth(0., 0.38, (q + 0.33 + tilt * 0.43).abs());
                         let mut gain = 0.59 + 0.22 * facing.min(1.) + 0.15 * outward - 0.12 * q
                             + 0.12 * band * facing.min(1.);
-                        if ring.along > 0.92 {
-                            let jaw = smooth(0.92, 0.98, ring.along);
-                            gain *= 1. - 0.17 * jaw * (p.y / 0.085).powi(2);
+                        if face > 0. {
+                            gain = egui::lerp(gain..=head_light(), face);
                         }
-                        if ring.along > 0.978 {
-                            let fold = 1. - smooth(0., 0.022, 1. - ring.along);
-                            let crease = 0.72 * (1. - fold).sqrt();
-                            gain *= 1. - 0.53 * fold * (1. - smooth(0., 0.24, (q - crease).abs()));
-                        }
-                        let uv = if start == temple {
-                            cheek_uv(tex_x, across)
+                        let uv = if end == joint_end {
+                            // End the patch on the same ring at both detail levels.
+                            let fade = 1. - smooth(0., 0.027, ring.along);
+                            gain = egui::lerp(gain..=1., fade);
+                            JOINT.lerp_inside(vec2(across, (src - root) / JOINT_LENGTH))
+                        } else if wrap {
+                            cheek_uv(tex_x + ring.snout_distance[j], side * ring.arc[j])
                         } else {
                             pos2(tex_x / ATLAS_WIDTH, tex_y / ATLAS_HEIGHT)
                         };
-                        // Let the overlapping bases of the first rays show
-                        // through the end of the peduncle. Keep the two
-                        // pigment maps independent for crosses and edits.
-                        let light = fins::lit(fish.light, gain);
-                        let light = if !traced && ring.along < 0.012 {
-                            let joint = 1. - smooth(0., 0.012, ring.along);
-                            let edge = 1. - smooth(0.75, 1., q.abs());
-                            light.gamma_multiply(1. - 0.69 * joint * edge)
-                        } else {
-                            light
-                        };
-                        (uv, light)
+                        (uv, fins::lit(fish.light, gain))
+                    };
+                    let color = if gill {
+                        let edge = (j.min(ROWS - 1 - j)) as f32;
+                        let fade = smooth(0., 5., edge) * (1. - smooth(23., 26., i as f32));
+                        color.gamma_multiply(fade)
+                    } else {
+                        color
                     };
                     fish.vertex(mesh, depths, point, uv, color);
                 }
@@ -333,6 +417,9 @@ pub(super) fn paint(
                         mesh.add_triangle(first, first + row, first + row + 1);
                     }
                 }
+            }
+            if glossy && shine.iter().any(|&a| a > 0) {
+                reflected_light(mesh, depths, fish, start_vertex, start_index, &shine);
             }
         }
         let scale = if traced {
@@ -360,6 +447,37 @@ pub(super) fn paint(
     }
 }
 
+// Vertex colour multiplies the pigment and clips at white. Reflected light
+// must also show on dark fish. Reuse only lit triangles, at the exact same
+// depth, so the stable depth sort keeps the reflection next to its surface.
+fn reflected_light(
+    mesh: &mut Mesh,
+    depths: &mut Vec<f32>,
+    fish: &FishPose<'_>,
+    start: usize,
+    first: usize,
+    shine: &[u8],
+) {
+    let mut mapped = [u32::MAX; ROWS * (MUZZLE - FIRST_TEMPLE + 1)];
+    for i in (first..mesh.indices.len()).step_by(3) {
+        let tri = [0, 1, 2].map(|j| mesh.indices[i + j] as usize - start);
+        if tri.iter().all(|&j| shine[j] == 0) {
+            continue;
+        }
+        let [a, b, c] = tri.map(|j| {
+            if mapped[j] == u32::MAX {
+                let p = mesh.vertices[start + j].pos;
+                let z = if fish.depth_order { depths[start + j] } else { 0. };
+                let tint = Color32::from_rgba_unmultiplied(231, 244, 255, shine[j]);
+                mapped[j] = mesh.vertices.len() as u32;
+                fish.vertex(mesh, depths, Vec3::new(p.x, p.y, z), INNER_UV, tint * fish.light);
+            }
+            mapped[j]
+        });
+        mesh.add_triangle(a, b, c);
+    }
+}
+
 // The eye follows the deformed cheek, but its diameter is independent of
 // the texture's vertical stretch. A low dome exposes the rim in a head-on view.
 fn cornea(
@@ -375,6 +493,25 @@ fn cornea(
     let (cx, cy, iris) = iris(shape.sex);
     // Keep the eye rigid in the local frame of the skull during a turn.
     let (origin, tangent) = fish.spine.sample(centre.x);
+    let facing = side * tangent.x;
+    let on_cornea = |x: f32, y: f32| {
+        // Wrap the outer edge down into the socket. Without this return
+        // the far rim can be seen floating past the face in a shallow turn.
+        let r2 = x * x + y * y;
+        let dome = 0.41 - 0.35 * r2 - 0.21 * x + 0.10 * y - 0.20 * y * y
+            - 0.10 * x * (1. - smooth(0.20, 0.78, r2))
+            - 0.39 * smooth(0.86 * 0.86, 1.12 * 1.12, r2);
+        let mut point = fish.spatial_point(
+            centre.x + x * radius,
+            centre.y + radius * y,
+            side * (centre.z + radius * dome),
+            (origin + tangent * (x * radius), tangent),
+        );
+        // The painter sorts whole triangles by mean depth. Keep the
+        // visible iris above the socket without lifting the far eye.
+        point.z += radius * fish.length * 0.22 * facing.max(0.);
+        point
+    };
     static COARSE: OnceLock<[Vec2; 10]> = OnceLock::new();
     static FINE: OnceLock<[Vec2; 24]> = OnceLock::new();
     fn circle<const N: usize>() -> [Vec2; N] {
@@ -395,20 +532,14 @@ fn cornea(
     for (row, &r) in rings.iter().enumerate() {
         for dir in if row == 0 { &circle[..1] } else { circle } {
             let (x, y) = (r * dir.x, r * dir.y);
-            let u = centre.x + x * radius;
-            let dome = 0.36 - 0.45 * r * r - 0.12 * x + 0.09 * y;
-            let point = fish.spatial_point(
-                u,
-                centre.y + radius * y,
-                side * (centre.z + radius * dome),
-                (origin + tangent * (x * radius), tangent),
-            );
+            let point = on_cornea(x, y);
             let uv = pos2(
                 (cx + x * iris) / ATLAS_WIDTH,
                 (cy + y * iris / shape.aspect) / ATLAS_HEIGHT,
             );
-            let gain = 1. - 0.17 * y - 0.23 * smooth(0.90, 1.12, r);
-            fish.vertex(mesh, depths, point, uv, fins::lit(fish.light, gain));
+            let gain = 1. - 0.17 * y - 0.18 * smooth(0.90, 1.12, r);
+            let rim = 1. - smooth(0.70, 1.05, r);
+            fish.vertex(mesh, depths, point, uv, fins::lit(fish.light, gain).gamma_multiply(rim));
         }
         if row == 0 {
             continue;
@@ -422,6 +553,26 @@ fn cornea(
             } else {
                 motion::visible_triangle(mesh, a - n, a, b, side);
                 motion::visible_triangle(mesh, a - n, b, b - n, side);
+            }
+        }
+    }
+    // Narrow reflection of the illuminated water surface. Move it over
+    // the dome with the view, fading at grazing angles and on small cards.
+    if !small && facing > 0. {
+        let (tilt, level) = fish.elevation.unwrap_or((0., 1.));
+        let strength = smooth(0., 0.64, facing * level) * smooth(3., 9., radius * fish.length);
+        if strength > 0. {
+            let first = mesh.vertices.len() as u32;
+            let x = 0.45 * tangent.y - 0.13;
+            let y = -0.37 - 0.20 * tilt;
+            let depth = 0.19 * radius * fish.length;
+            let centre = on_cornea(x, y) + Vec3::Z * depth;
+            let shine = Color32::from_rgba_unmultiplied(219, 246, 255, (165. * strength) as u8);
+            fish.vertex(mesh, depths, centre, INNER_UV, shine);
+            for (i, dir) in circle.iter().step_by(3).enumerate() {
+                let point = on_cornea(x + 0.19 * dir.x, y + 0.078 * dir.y) + Vec3::Z * depth;
+                fish.vertex(mesh, depths, point, INNER_UV, Color32::TRANSPARENT);
+                mesh.add_triangle(first, first + 1 + i as u32, first + 1 + (i as u32 + 1) % 8);
             }
         }
     }

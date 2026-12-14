@@ -8,14 +8,15 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
+## What's New in Build 119
+
+- Fixed stretched forehead and front-facing muzzle texture on adult 3D fish. Skin detail now follows the forehead into the chin while preserving the original photo around the gill covers.
+- Refined the upper lip and lower-jaw lighting. The updated texture is used in 3D mode and leaves flat portraits unchanged.
+
 ## What's New in Build 118
 
 - Choose **Atlas → Edit model** to compare the adult 3D fish with the selected photo or video still. Adjust the head, body, tail, fins, colours and spots in one view.
 - **Save model** updates the selected strain and sex in the Atlas and screensaver. Fish already in the nursery keep their genomes. Choose **Original model** and save to undo a saved edit.
-
-## What's New in Build 117
-
-- Code review/cleanup: fixed bin test compilation (`Appearance` in `line_tests`), removed unused functions/imports and `dead_code` warnings; synced outdated UI/format tests with current code.
 
 ## Play in Browser
 

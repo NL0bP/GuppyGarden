@@ -2,6 +2,11 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 119
+
+- Fixed stretched forehead and muzzle texture on adult 3D guppies. Continuous mapping preserves volume and skin detail from frontal and top views while retaining the original photo's scales around the gill covers.
+- Refined the upper lip and lower-jaw lighting. The volume model's texture is kept separate from flat portraits.
+
 ## Build 118
 
 - The Atlas now offers Edit model. Compare a fish with a matching photo or video still when available, or open a PNG or JPEG. Mark the outline to fit proportions and sample colours.

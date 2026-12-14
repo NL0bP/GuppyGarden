@@ -21,6 +21,8 @@ mod show_fins;
 mod show_sails;
 mod decoration;
 mod translucency;
+mod volume;
+pub(super) use volume::{JOINT, JOINT_LENGTH, LIPS, cheek_uv};
 use show_fins::{Finish, Veins};
 use translucency::{Material, ReferenceDye, Tissue};
 
@@ -36,6 +38,7 @@ const MAX_TEXELS: usize = 9 * 1024 * 1024;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Pigment {
+    volume: bool,
     grass: Option<GrassColour>,
     sex: usize,
     body: [u8; 3],
@@ -104,62 +107,6 @@ pub(super) fn iris(sex: Sex) -> (f32, f32, f32) {
     if sex == Sex::Sire { (0.926, 0.477, 0.024) } else { (0.916, 0.453, 0.030) }
 }
 
-// An eye-free copy of the cheek fits beside the show caudal strip (ends
-// at u=0.861). Only the volume mesh uses this patch. The flat portrait
-// and the domed corneas still sample the original, inherited iris.
-pub(super) fn cheek_uv(u: f32, across: f32) -> bevy_egui::egui::Pos2 {
-    bevy_egui::egui::pos2((u + 0.5) / ATLAS_WIDTH, (1. + 0.4 * across) / ATLAS_HEIGHT)
-}
-
-fn pack_cheek(image: &mut ColorImage, source: &Template, sex: Sex) {
-    let (w, h) = (source.width, source.height);
-    let (cx, cy, radius) = iris(sex);
-    for x in w * 4 / 5..(w * 99 / 100) {
-        let u = (x as f32 + 0.5) / w as f32;
-        let dx = u - cx;
-        let (top, bottom) = body_section(sex, u.min(0.98));
-        let muzzle = smooth(cx, 0.975, u);
-        for row in 0..(2 * h / 5) {
-            // Unwrap each section onto the same number of texels. Near the
-            // lips the source profile narrows down to a handful of pixels.
-            let across = (row as f32 + 0.5) / (0.4 * h as f32);
-            let v = top + (bottom - top) * across;
-            let dy = (v - cy) * h as f32 / w as f32;
-            let d2 = (dx * dx + dy * dy) / (radius * radius);
-            let y = v * h as f32 - 0.5;
-            let y0 = y.floor() as usize;
-            let mut colour = image[(x, y0)].lerp_to_gamma(image[(x, y0 + 1)], y.fract());
-            if d2 < 2.6 {
-                // Continue temple scales across the socket without stretching
-                // the dark pupil over the crown or transferring an iris rim.
-                let temple = (w as f32 * (cx - 1.94 * radius + dx * 0.25)) as usize;
-                let sample = image[(temple, y0)].lerp_to_gamma(image[(temple, y0 + 1)], y.fract());
-                colour = colour.lerp_to_gamma(sample, 1. - smooth(1.06, 2.6, d2));
-            }
-            if u > cx - 1.65 * radius {
-                // Use neighbouring cheek relief, never its colour, for the
-                // part of the upper jaw foreshortened in the side photograph.
-                let sx = x - (w as f32 * 0.155) as usize;
-                let sy = (0.31 * h as f32) as usize + row * 3 / 4;
-                let grain = source.samples[sy * w + sx].tissue.relief();
-                let weight = muzzle.max(1. - smooth(0.8, 2.6, d2));
-                // The colour near the snout comes from the same head. Diffuse
-                // the last sliver of profile across the width of the forehead.
-                let centre = ((top + (bottom - top) * (0.32 + across * 0.36)) * h as f32) as usize;
-                let diffuse = image[(x, centre)];
-                let fade = muzzle * smooth(1.4, 3.2, d2);
-                colour = colour.lerp_to_gamma(diffuse, 0.58 * fade);
-                let [r, g, b, a] = colour.to_srgba_unmultiplied();
-                let detail = (grain * weight * 0.54).clamp(-27., 32.);
-                let [r, g, b] = [r, g, b].map(|c| (f32::from(c) + detail) as u8);
-                let density = a.saturating_add(((255 - a) as f32 * 0.76 * weight) as u8);
-                colour = Color32::from_rgba_unmultiplied(r, g, b, density);
-            }
-            image[(x + w / 2, h + row)] = colour;
-        }
-    }
-}
-
 pub(super) fn show_sail_uv(
     look: Appearance, age: BroodAge, dorsal: bool, q: f32, t: f32,
 ) -> Option<bevy_egui::egui::Pos2> {
@@ -212,6 +159,7 @@ fn white_sail(female: bool, ray: u8, tone: u8) -> [u8; 3] {
 fn pigments(sex: Sex, look: Appearance, small: bool, age: BroodAge) -> Pigment {
     let uncoloured = age.pigment() == 0.;
     Pigment {
+        volume: age.is_adult(),
         grass: look.grass.filter(|_| !uncoloured),
         sex: sex.slot(),
         body: if uncoloured { [165, 166, 151] } else { look.body },
@@ -250,6 +198,10 @@ fn pigments(sex: Sex, look: Appearance, small: bool, age: BroodAge) -> Pigment {
     }
 }
 
+pub(super) fn volume_enabled(ctx: &Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(Id::new("guppy.line.3d")).unwrap_or(false))
+}
+
 pub(super) fn texture_at_age(
     ctx: &Context,
     sex: Sex,
@@ -257,7 +209,17 @@ pub(super) fn texture_at_age(
     small: bool,
     age: BroodAge,
 ) -> Arc<TextureHandle> {
-    let key = pigments(sex, look, small, age);
+    let mut key = pigments(sex, look, small, age);
+    key.volume = age.is_adult() && volume_enabled(ctx);
+    texture(ctx, sex, key)
+}
+
+// The outline inspector always uses a volume, including in a 2D game.
+pub(super) fn outline_texture(ctx: &Context, sex: Sex, look: Appearance) -> Arc<TextureHandle> {
+    texture(ctx, sex, pigments(sex, look, false, BroodAge::ADULT))
+}
+
+fn texture(ctx: &Context, sex: Sex, key: Pigment) -> Arc<TextureHandle> {
     let store = Id::new("guppy.line.skins");
     if let Some(existing) = ctx.data_mut(|d| d.get_temp_mut_or_default::<Cache>(store).get(key)) {
         return existing;
@@ -309,10 +271,11 @@ fn atlas(sex: Sex, key: Pigment) -> ColorImage {
         decoration::paint(&mut image, source, sex, &key, spot);
     }
     age.enlarge_eye(&mut image, sex, source.width, source.height);
-    if age.is_adult() {
-        pack_cheek(&mut image, source, sex);
+    if key.volume {
+        volume::pack_cheek(&mut image, source, sex);
+        volume::pack_joint(&mut image, source, sex, key.show_sail);
     }
-    // Solid swatch below the snout, for lips and internal anatomy.
+    // Solid swatch below the snout for internal anatomy and ribbon rays.
     let ix = (image.width() as f32 * INNER_UV.x) as usize;
     let iy = (image.height() as f32 * INNER_UV.y) as usize;
     for y in iy-1..=iy+1 {

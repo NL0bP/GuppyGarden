@@ -29,7 +29,7 @@ pub(in crate::fish_art) fn inspect(
     form: Outline,
 ) {
     let sex = Sex::Sire;
-    let texture = line_skin::texture_at_age(painter.ctx(), sex, look, false, BroodAge::ADULT);
+    let texture = line_skin::outline_texture(painter.ctx(), sex, look);
     // Keep this fitting session independent of the fish's recorded measurements.
     look.tail_length = if form == Outline::Fan { 64 } else { 60 };
     let shape = Caudal::new(sex, look, 1. / texture.aspect_ratio());

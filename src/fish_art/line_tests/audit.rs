@@ -691,8 +691,8 @@ fn blender_surface_is_visible_from_each_inspector_angle() {
             });
             let mesh = super::meshes(&out).next().unwrap();
             assert!(mesh.is_valid() && mesh.vertices.iter().all(|v| v.pos.is_finite()));
-            let lips = mesh.vertices.iter().filter(|v| v.uv == crate::fish_art::line_skin::INNER_UV);
-            assert!(lips.count() >= 2 * 7 * 17);
+            let lips = mesh.vertices.iter().filter(|v| crate::fish_art::line_skin::LIPS.contains(v.uv));
+            assert_eq!(lips.count(), 2 * 7 * 17);
             let image = super::rasterized(&out, [w, h]);
             let coverage = image.pixels.iter().filter(|p| p.a() > 150).count();
             assert!(coverage > w*h/100, "{sex:?} {name} covered only {coverage} pixels");
@@ -752,7 +752,10 @@ fn female_ventral_fins_meet_the_3d_belly_at_each_body_depth() {
 fn corneas_are_round_in_profile_and_separate_in_front_of_the_tank() {
     use crate::fish_art::{InspectionAngle, inspect_line, line_skin};
     let export = std::env::var_os("GUPPY_VOLUME_AUDIT_DIR").map(std::path::PathBuf::from);
-    for (sex, strain) in [(Sex::Sire, Strain::RedMosaic), (Sex::Dam, Strain::BackgroundGrey)] {
+    for (sex, strain) in [
+        (Sex::Sire, Strain::RedMosaic), (Sex::Dam, Strain::BackgroundGrey),
+        (Sex::Sire, Strain::TuxedoKoi), (Sex::Dam, Strain::RedKoiAlbino),
+    ] {
         let standard = Genome::founder(strain, sex).appearance(sex);
         let (cx, cy, radius) = line_skin::iris(sex);
         for (length, depth, width) in [(100, 100, 100), (55, 155, 55), (155, 55, 155)] {
@@ -762,6 +765,8 @@ fn corneas_are_round_in_profile_and_separate_in_front_of_the_tank() {
             for (name, angle) in [
                 ("profile", InspectionAngle::default()),
                 ("face", InspectionAngle::FRONT),
+                ("crown", InspectionAngle { yaw: 1.55, elevation: 0.65 }),
+                ("approach", InspectionAngle { yaw: 1.29, elevation: 0.06 }),
                 ("oblique", InspectionAngle { yaw: 0.81, elevation: 0.16 }),
             ] {
                 let save_image = export.is_some() && width == 100;
@@ -794,9 +799,62 @@ fn corneas_are_round_in_profile_and_separate_in_front_of_the_tank() {
                     let mid = pupils[0].pos.lerp(pupils[1].pos, 0.5);
                     let gap = pupils[0].pos.distance(pupils[1].pos);
                     assert!(gap > 1.);
+                    // Opposite edges of the mouth meet in a level slit above
+                    // the eyes, even when the skull is widened in the editor.
+                    let lips: Vec<_> = mesh.vertices.iter()
+                        .filter(|v| line_skin::LIPS.contains(v.uv)).collect();
+                    assert_eq!(lips.len(), 2 * 7 * 17);
+                    let mut line = Vec::new();
+                    for side in lips.chunks_exact(7 * 17) {
+                        let rim = &side[4 * 17..5 * 17];
+                        for k in 0..=8 {
+                            line.push(rim[k].pos.lerp(rim[16 - k].pos, 0.5));
+                        }
+                    }
+                    let slit = Rect::from_points(&line);
+                    assert!(slit.width() > 0.58 * gap && slit.width() < gap,
+                        "{strain:?} head {width}%, mouth/eyes {}", slit.width() / gap);
+                    assert!(slit.height() < 0.02 * gap && slit.bottom() < mid.y);
                     for v in &mesh.vertices {
                         if iris_uv(v.uv).length() < 1.01 {
                             assert!((v.pos.x - mid.x).abs() > 0.22 * gap, "{sex:?} iris across forehead");
+                        }
+                    }
+                }
+                let eye = pupils[0].pos.lerp(pupils[1].pos, 0.5);
+                let r = mesh.vertices.iter().filter(|v| (iris_uv(v.uv).length() - 0.98).abs() < 0.001)
+                    .map(|v| (v.pos.y - eye.y).abs()).fold(0., f32::max);
+                if name == "face" && width == 100 {
+                    // Across the forehead the photographic grain must vary in
+                    // both directions. A folded profile produces identical
+                    // pixels on the two sides and long horizontal stripes.
+                    let face = super::raster_view(&out, [112, 220], Some((eye, 54. / r)));
+                    let mut across = 0u32;
+                    let mut along = 0u32;
+                    let mut mirror = 0u32;
+                    for y in 8..52 {
+                        for x in 4..108 {
+                            let p = face[(x, y)];
+                            assert!(p.a() > 100, "{strain:?} gap at {x},{y}");
+                            let diff = |a, b| super::rgb_gap(p, face[(a, b)]) as u32;
+                            across += diff(x + 3, y);
+                            along += diff(x, y + 3);
+                            mirror += diff(111 - x, y);
+                        }
+                    }
+                    assert!(mirror > across / 3 && across * 2 > along,
+                        "{strain:?} forehead detail {across} across, {along} along, {mirror} mirrored");
+                }
+                if name == "approach" && width == 100 {
+                    // Across the far socket the silhouette must not break into a
+                    // second, detached crescent when the cornea turns edge-on.
+                    let detail = super::raster_view(&out, [240, 96], Some((eye, 32. / r)));
+                    for y in 20..76 {
+                        let mut outside = false;
+                        for x in 120..240 {
+                            let alpha = detail[(x, y)].a();
+                            assert!(!outside || alpha < 128, "{strain:?} detached rim at {x},{y}");
+                            outside |= alpha == 0;
                         }
                     }
                 }
@@ -804,6 +862,8 @@ fn corneas_are_round_in_profile_and_separate_in_front_of_the_tank() {
                     let dir = export.as_ref().unwrap();
                     std::fs::create_dir_all(dir).unwrap();
                     save(&dir.join(format!("{strain:?}-{sex:?}-{name}.png")), &super::rasterized(&out, [w, h]));
+                    let detail = super::raster_view(&out, [520, 360], Some((eye, 54. / r)));
+                    save(&dir.join(format!("{strain:?}-{sex:?}-{name}-head.png")), &detail);
                 }
             }
         }
@@ -812,7 +872,7 @@ fn corneas_are_round_in_profile_and_separate_in_front_of_the_tank() {
 
 #[test]
 fn blender_surface_feeds_with_the_upturned_mouth_at_both_detail_levels() {
-    use crate::fish_art::{LineView, Pose, draw_line_at_age, line_skin::INNER_UV};
+    use crate::fish_art::{LineView, Pose, draw_line_at_age, line_skin::LIPS};
     use egui::{LayerId, pos2};
     for sex in [Sex::Sire, Sex::Dam] {
         let look = Genome::founder(Strain::YellowPearl, sex).appearance(sex);
@@ -832,7 +892,7 @@ fn blender_surface_feeds_with_the_upturned_mouth_at_both_detail_levels() {
             });
             let mesh = super::meshes(&out).next().unwrap();
             let rows = if size < 100. { 5 } else { 17 };
-            let mut rim = mesh.vertices.iter().filter(|v| v.uv == INNER_UV).skip(rows * 4);
+            let mut rim = mesh.vertices.iter().filter(|v| LIPS.contains(v.uv)).skip(rows * 4);
             let upper = rim.next().unwrap().pos;
             let lower = rim.nth(rows - 2).unwrap().pos;
             assert!(upper.lerp(lower, 0.5).distance(target) < 0.01);
