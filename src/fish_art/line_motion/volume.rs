@@ -105,13 +105,13 @@ fn surface(sex: Sex, form: Option<Outline>) -> &'static [Ring; RINGS] {
 
 // The caudal web and the last body ring share the same root section.
 pub(super) fn peduncle_scale(shape: &Caudal, along: f32) -> f32 {
-    let change = (f32::from(shape.look.peduncle_pct) - 100.) / 100.;
+    let change = (f32::from(shape.look.dimension(VisualMeasure::Peduncle)) - 100.) / 100.;
     1. + change * (1. - smooth(0.035, 0.255, along))
 }
 
 fn width_scale(shape: &Caudal, along: f32) -> f32 {
-    let trunk = f32::from(shape.look.body_width_pct) / 100.;
-    let skull = f32::from(shape.look.head_width_pct) / 100.;
+    let trunk = f32::from(shape.look.dimension(VisualMeasure::BodyWidth)) / 100.;
+    let skull = f32::from(shape.look.dimension(VisualMeasure::HeadWidth)) / 100.;
     egui::lerp(trunk..=skull, smooth(0.55, 0.84, along))
 }
 
@@ -155,6 +155,13 @@ pub(super) fn pectoral_depth(shape: &Caudal, src: f32, depth: f32) -> f32 {
 
 // Food contact is the midpoint of the two lip edges, in the same animated
 // frame as the mesh. The lower jaw projects forward beneath the upper one.
+pub(super) fn mouth_station(shape: &Caudal) -> Vec2 {
+    let rim = &surface(shape.sex, None)[LIP_EDGE].flank;
+    let mid = (rim[0] + rim[ROWS - 1]) * 0.5;
+    let length = shape.body_station(shape.sex, LIP) - shape.base;
+    vec2(shape.base + mid.x * length, -mid.z * length)
+}
+
 pub(super) fn mouth(fish: &FishPose<'_>, shape: &Caudal) -> Pos2 {
     let rim = &surface(shape.sex, None)[LIP_EDGE].flank;
     let length = shape.body_station(shape.sex, LIP) - shape.base;
@@ -268,7 +275,7 @@ pub(super) fn paint(
                     // Leave the pectoral insertion and the two lip edges fixed.
                     let cheek =
                         smooth(0.72, 0.86, ring.along) * (1. - smooth(0.93, 1., ring.along));
-                    skull += cheek * (f32::from(shape.look.head_depth_pct) - 100.) / 100.;
+                    skull += cheek * (f32::from(shape.look.dimension(VisualMeasure::HeadDepth)) - 100.) / 100.;
                 }
                 let back = ring.flank[0].z;
                 let span = back - ring.flank[ROWS - 1].z;
@@ -295,7 +302,7 @@ pub(super) fn paint(
                 let spine = fish.spine.sample(station);
                 let face = smooth(0.74, 0.91, ring.along);
                 let stretch = if traced { 1. } else {
-                    egui::lerp(1.0..=f32::from(shape.look.head_length_pct) * 0.01,
+                    egui::lerp(1.0..=f32::from(shape.look.dimension(VisualMeasure::HeadLength)) * 0.01,
                         1. - smooth(0.92, 0.99, ring.along))
                 };
                 let inverse = Vec3::new(stretch.recip(), length / width, skull.recip());
@@ -425,14 +432,14 @@ pub(super) fn paint(
         let scale = if traced {
             1.
         } else {
-            (f32::from(shape.look.head_length_pct) * f32::from(shape.look.head_depth_pct)).sqrt()
+            (f32::from(shape.look.dimension(VisualMeasure::HeadLength)) * f32::from(shape.look.dimension(VisualMeasure::HeadDepth))).sqrt()
                 / 100.
         };
         // On very short or shallow edited heads, keep the rim on the cheek.
         let fit = if traced {
             1.
         } else {
-            let shorter = shape.look.head_length_pct.min(shape.look.head_depth_pct);
+            let shorter = shape.look.dimension(VisualMeasure::HeadLength).min(shape.look.dimension(VisualMeasure::HeadDepth));
             scale.min(1.25 * f32::from(shorter) / 100.)
         };
         let r = length * 0.041 * fit;
@@ -581,29 +588,41 @@ fn cornea(
 // The female photograph ends on a sloped, rounded fan. Follow its actual
 // free boundary (pixel pairs in guppy-female.png), leaving the folded
 // pelvic ahead of it out of the texture. Each ray opens about its own root.
+const ANAL_TIPS: [(f32, f32); 11] = [
+    (362., 305.),
+    (366., 309.),
+    (373., 308.),
+    (382., 306.),
+    (391., 303.),
+    (400., 299.),
+    (410., 295.),
+    (420., 289.),
+    (430., 283.),
+    (440., 276.),
+    (451., 267.),
+];
+
+pub(super) fn female_anal_uv(q: f32, reach: f32) -> Pos2 {
+    let at = q * (ANAL_TIPS.len() - 1) as f32;
+    let i = (at as usize).min(ANAL_TIPS.len() - 2);
+    let (x, y) = ANAL_TIPS[i];
+    let (nx, ny) = ANAL_TIPS[i + 1];
+    let src = egui::lerp(x..=nx, at - i as f32) / 1024.;
+    let tip = egui::lerp(y..=ny, at - i as f32) / 320.;
+    let (_, bottom) = motion::body_section(Sex::Dam, src);
+    pos2(src / ATLAS_WIDTH, egui::lerp((bottom + 0.009)..=tip, reach) / ATLAS_HEIGHT)
+}
+
 pub(super) fn anal_fan(
     mesh: &mut Mesh,
     depths: &mut Vec<f32>,
     fish: &FishPose<'_>,
     shape: &Caudal,
 ) {
-    const TIPS: [(f32, f32); 11] = [
-        (362., 305.),
-        (366., 309.),
-        (373., 308.),
-        (382., 306.),
-        (391., 303.),
-        (400., 299.),
-        (410., 295.),
-        (420., 289.),
-        (430., 283.),
-        (440., 276.),
-        (451., 267.),
-    ];
-    let spread = f32::from(shape.look.anal_spread_pct) / 100.;
-    let scale = f32::from(shape.look.anal_scale_pct) / 100.;
+    let spread = f32::from(shape.look.dimension(VisualMeasure::AnalSpread)) / 100.;
+    let scale = f32::from(shape.look.dimension(VisualMeasure::AnalScale)) / 100.;
     let trailing = shape.look.ornaments & RIBBON != 0 && shape.look.lower_ribbon_pct[0] == 0;
-    for (i, (x, y)) in TIPS.into_iter().enumerate() {
+    for (i, (x, y)) in ANAL_TIPS.into_iter().enumerate() {
         let src = x / 1024.;
         let (top, photo_bottom) = motion::body_section(Sex::Dam, src);
         let bottom = female_belly(src, photo_bottom);
@@ -658,8 +677,8 @@ pub(super) fn gonopodium(
     let (top, bottom) = motion::body_section(Sex::Sire, joint);
     let base = shape.body_station(Sex::Sire, joint);
     let height = shape.body_y(top, bottom, shape.depth_scale(Sex::Sire, joint));
-    let scale = (1. - shape.base) * f32::from(shape.look.anal_scale_pct) * 0.01;
-    let spread = (f32::from(shape.look.anal_spread_pct) - 100.) / 100.;
+    let scale = (1. - shape.base) * f32::from(shape.look.dimension(VisualMeasure::AnalScale)) * 0.01;
+    let spread = (f32::from(shape.look.dimension(VisualMeasure::AnalSpread)) - 100.) / 100.;
     // On a very shallow male the vent sits higher than the narrowest part
     // of the peduncle. Let the rays slope down rather than enter the flank.
     let clearance = f32::from(17u8.saturating_sub(shape.look.body_depth_pct)) * 0.007;

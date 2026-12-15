@@ -26,14 +26,14 @@ pub enum ColorRegion {
 pub struct DecorativeSpot {
     pub region: ColorRegion,
     pub center: [u8; 2],
-    pub radii: [u8; 2],
+    pub radii: [u16; 2],
     pub rgb: [u8; 3],
 }
 
 impl DecorativeSpot {
     fn valid(self) -> bool {
         self.center.into_iter().all(|n| n <= 100)
-            && self.radii.into_iter().all(|n| (1..=60).contains(&n))
+            && !self.radii.contains(&0)
     }
 
     fn express(Pair(maternal, paternal): Pair<Option<Self>>) -> Option<Self> {
@@ -41,13 +41,67 @@ impl DecorativeSpot {
             (Some(a), Some(b)) if a.region == b.region => Some(Self {
                 region: a.region,
                 center: std::array::from_fn(|i| mean(Pair(a.center[i], b.center[i]))),
-                radii: std::array::from_fn(|i| mean(Pair(a.radii[i], b.radii[i]))),
+                radii: std::array::from_fn(|i| a.radii[i].midpoint(b.radii[i])),
                 rgb: mean_rgb(a.rgb, b.rgb),
             }),
             // Different regions use different coordinates. Display the maternal
             // spot in this case, retaining both copies for later generations.
             _ => maternal.or(paternal),
         }
+    }
+}
+
+// Anal, pectoral, pelvic, dorsal, caudal. Coordinates are thousandths of body length
+// from the tail joint, positive toward the mouth and toward the back.
+type FinContour = [[i32; 2]; 4];
+type ContourLoci = [Pair<Option<FinContour>>; 5];
+
+fn empty_contours() -> ContourLoci {
+    [Pair(None, None); 5]
+}
+
+fn no_contours(contours: &ContourLoci) -> bool {
+    *contours == empty_contours()
+}
+
+// GGFSH 11 / GGROE 10 encode only the first three loci with 16-bit coordinates.
+fn extended_contours(contours: &ContourLoci) -> bool {
+    contours[3..].iter().any(|pair| pair.0.is_some() || pair.1.is_some())
+        || contours[..3].iter().any(|pair| {
+            [pair.0, pair.1].into_iter().flatten().flatten().flatten()
+                .any(|value| i16::try_from(value).is_err())
+        })
+}
+
+fn serialize_contours<S: serde::Serializer>(contours: &ContourLoci, serializer: S) -> Result<S::Ok, S::Error> {
+    let count = if extended_contours(contours) { 5 } else { 3 };
+    contours[..count].serialize(serializer)
+}
+
+fn deserialize_contours<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<ContourLoci, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Stored {
+        All(ContourLoci),
+        Legacy([Pair<Option<FinContour>>; 3]),
+    }
+    match Stored::deserialize(deserializer)? {
+        Stored::All(all) => Ok(all),
+        Stored::Legacy(legacy) => {
+            let mut all = empty_contours();
+            all[..3].copy_from_slice(&legacy);
+            Ok(all)
+        }
+    }
+}
+
+fn express_contour(Pair(a, b): Pair<Option<FinContour>>) -> Option<FinContour> {
+    // Match the dorsal rule. A traced fin overrides a preset, two traces blend.
+    match (a, b) {
+        (Some(a), Some(b)) => Some(std::array::from_fn(|i| {
+            std::array::from_fn(|j| a[i][j].midpoint(b[i][j]))
+        })),
+        _ => a.or(b),
     }
 }
 
@@ -354,6 +408,9 @@ impl CoverPigments {
 /// Adult colour and geometry used by the renderer and specimen comparisons.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct Appearance {
+    /// Values above the legacy eight-bit range, indexed by VisualMeasure.
+    pub extended_dimensions: [u16; VisualMeasure::ALL.len()],
+    pub fin_contours: [Option<FinContour>; 5],
     pub spots: [Option<DecorativeSpot>; 6],
     pub head_length_pct: u8,
     pub head_depth_pct: u8,
@@ -435,7 +492,7 @@ impl Appearance {
         let reach = if form == Round {
             0
         } else {
-            (self.tail_length + 1) / 3
+            ((u16::from(self.tail_length) + 1) / 3) as u8
         };
         if self.dorsal_form == DorsalForm::Natural {
             self.dorsal_length_pct = 56 + reach;
@@ -631,8 +688,12 @@ impl Appearance {
             "{} body, {} tail. {} · {}% of body length · {}° · {} edge · strength {}/100",
             self.body_colour_label(),
             self.tail_colour_label(),
-            self.tail_form.label(),
-            self.tail_length,
+            if self.fin_contours[4].is_some() {
+                pick("Свободный контур", "Custom contour")
+            } else {
+                self.tail_form.label()
+            },
+            self.dimension(VisualMeasure::TailLength),
             self.tail_angle,
             edge,
             self.tail_quality,
@@ -667,18 +728,24 @@ impl Appearance {
             .unwrap_or_else(|| visible_colour_word(dorsal));
         description.push_str(tr(". Спинной плавник — "));
         description.push_str(label);
-        if self.dorsal_form != DorsalForm::Natural {
+        if self.fin_contours[3].is_some() {
+            description.push_str(pick(" · свободный контур", " · custom contour"));
+        } else if self.dorsal_form != DorsalForm::Natural {
             description.push_str(tr(" · форма: "));
             description.push_str(self.dorsal_form.label());
         }
-        for (region, color) in [
+        for (i, (region, color)) in [
             (tr(". Анальный плавник — "), self.anal_color),
             (tr(". Грудные плавники — "), self.pectoral),
             (tr(". Брюшные плавники — "), self.pelvic_color),
-        ] {
+        ].into_iter().enumerate() {
             if let Some(color) = color {
                 description.push_str(region);
                 description.push_str(visible_colour_word(color));
+            }
+            if self.fin_contours[i].is_some() {
+                description.push_str(if color.is_some() { " · " } else { region });
+                description.push_str(pick("свободный контур", "custom contour"));
             }
         }
         description
@@ -903,6 +970,13 @@ impl FinDetails {
 /// have no measured segregation ratios in the reference photographs.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Selection {
+    #[serde(
+        default = "empty_contours",
+        skip_serializing_if = "no_contours",
+        serialize_with = "serialize_contours",
+        deserialize_with = "deserialize_contours"
+    )]
+    fin_contours: ContourLoci,
     #[serde(default = "empty_spots", skip_serializing_if = "no_spots")]
     spots: SpotLoci,
     body: Pair<Option<[u8; 3]>>,
@@ -945,6 +1019,19 @@ pub(super) struct Selection {
 }
 
 impl Selection {
+    pub(super) fn has_extended_contours(&self) -> bool {
+        extended_contours(&self.fin_contours)
+    }
+
+    pub(super) fn has_fin_contours(&self) -> bool {
+        !no_contours(&self.fin_contours)
+    }
+
+    pub(super) fn has_large_spots(&self) -> bool {
+        self.spots.iter().any(|pair| [pair.0, pair.1].into_iter().flatten()
+            .any(|spot| spot.radii.into_iter().any(|r| r > 60)))
+    }
+
     pub(super) fn has_spots(&self) -> bool {
         !no_spots(&self.spots)
     }
@@ -1013,6 +1100,7 @@ impl Selection {
             && grass == reference_grass
             && self.workshop_coat == reference.workshop_coat
             && self.fin_variation == reference.fin_variation
+            && self.fin_contours == reference.fin_contours
             && self.spots == reference.spots
             && self.dorsal_form == reference.dorsal_form
             && self.explicit_tail_form == reference.explicit_tail_form
@@ -1169,6 +1257,7 @@ impl Selection {
             Locus(allele, allele)
         };
         let mut traits = Self {
+            fin_contours: empty_contours(),
             spots: empty_spots(),
             body: Pair::same(body),
             fin: Pair::same(fin),
@@ -1406,6 +1495,14 @@ impl Selection {
                 self.workshop_coat.cross(sire.workshop_coat, rng)
             },
             fin_variation: self.fin_variation.cross(sire.fin_variation, rng),
+            fin_contours: std::array::from_fn(|i| {
+                let (a, b) = (self.fin_contours[i], sire.fin_contours[i]);
+                if a.0 == a.1 && b.0 == b.1 {
+                    Pair(a.0, b.0)
+                } else {
+                    a.cross(b, rng)
+                }
+            }),
             spots: std::array::from_fn(|i| {
                 let (a, b) = (self.spots[i], sire.spots[i]);
                 if a.0 == a.1 && b.0 == b.1 {
@@ -1430,6 +1527,9 @@ impl Selection {
             && self.angle.inherited(dam.angle, sire.angle)
             && self.edge.inherited(dam.edge, sire.edge)
             && self.quality.inherited(dam.quality, sire.quality)
+            && self.fin_contours.iter().enumerate().all(|(i, contour)| {
+                contour.inherited(dam.fin_contours[i], sire.fin_contours[i])
+            })
             && self.spots.iter().enumerate().all(|(i, spot)| {
                 spot.inherited(dam.spots[i], sire.spots[i])
             })
@@ -1984,6 +2084,8 @@ impl Selection {
         let head_color = self.fin_details.region_colors.resolve(ColorRegion::Head, body);
         let dorsal_form = DorsalForm::intermediate(self.dorsal_form.0, self.dorsal_form.1);
         Appearance {
+            extended_dimensions: [0; VisualMeasure::ALL.len()],
+            fin_contours: self.fin_contours.map(express_contour),
             spots: self.spots.map(DecorativeSpot::express),
             head_length_pct: 100,
             head_depth_pct: 100,
@@ -2133,10 +2235,18 @@ impl super::GenotypeSpec {
         self.selection.fin = Pair::same(rgb);
     }
     pub fn set_tail_form(&mut self, form: TailForm) {
+        self.set_fin_contour(4, None);
         self.selection.form = Pair::same(form);
         self.selection.explicit_tail_form = Pair::same(true);
     }
+    pub fn set_fin_contour(&mut self, index: usize, contour: Option<FinContour>) {
+        if let Some(slot) = self.selection.fin_contours.get_mut(index) {
+            *slot = Pair::same(contour);
+        }
+    }
+
     pub fn set_dorsal_form(&mut self, form: DorsalForm) {
+        self.set_fin_contour(3, None);
         self.selection.dorsal_form = Pair::same(form);
     }
     pub fn set_region_color(&mut self, region: ColorRegion, rgb: [u8; 3]) {

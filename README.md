@@ -8,18 +8,13 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
-## What's New in Build 121
+## What's New in Build 126
 
-- Move the gold points to reshape the dorsal fin live, including a forward overhang. Shape fitting and colour sampling work independently.
+- The tail and dorsal fin retain their radiating folds and rippled edges as you move the handles. The side view follows the guides for all five fins. Fast drags now register reliably. Custom contours are inherited and travel with .fsh and .roe files. New contours require build 126 or later.
 
-## What's New in Build 120
+## What's New in Build 125
 
-- Drag the four gold points to trace the dorsal fin. Guides can extend beyond the photo. **Fit shape** uses the marked outline to estimate fin shape, height and length.
-
-## What's New in Build 119
-
-- Fixed stretched forehead and front-facing muzzle texture on adult 3D fish. Skin detail now follows the forehead into the chin while preserving the original photo around the gill covers.
-- Refined the upper lip and lower-jaw lighting. The updated texture is used in 3D mode and leaves flat portraits unchanged.
+- In Outline mode you can drag all 28 landmarks beyond the photo. Hold a point at the panel edge to keep moving it. The view zooms out as you drag to keep the whole outline visible.
 
 ## Play in Browser
 

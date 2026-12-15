@@ -1,4 +1,4 @@
-use super::{Appearance, Caudal, FishPose, Sex, Vec2, Vec3, fins, motion, smooth, tail_root, vec2};
+use super::{VisualMeasure, Appearance, Caudal, FishPose, Sex, Vec2, Vec3, fins, motion, smooth, tail_root, vec2};
 
 pub(super) fn slack(fish: &FishPose<'_>, look: &Appearance) -> f32 {
     if fish.neutral {
@@ -20,7 +20,7 @@ pub(super) fn dorsal_point(
     if free == 0. || slack == 0. {
         return spread;
     }
-    let relative_length = smooth(14., 54., f32::from(shape.look.dorsal_length_pct));
+    let relative_length = smooth(14., 54., f32::from(shape.look.dimension(VisualMeasure::DorsalLength)));
     let bend = slack * smooth(0., 0.75, free) * (0.65 + 0.35 * relative_length);
     let (sin, cos) = (-1.75 * bend).sin_cos();
     let ray = vec2(spread.x, spread.y) - attached;

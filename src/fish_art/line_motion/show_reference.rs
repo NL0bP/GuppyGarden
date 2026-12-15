@@ -6,8 +6,8 @@ pub(super) fn tail_point(shape: &Caudal, q: f32) -> Vec2 {
     use TailForm::*;
 
     let look = &shape.look;
-    let length = f32::from(look.tail_length) / 100.;
-    let half = (f32::from(look.tail_angle) * 0.5).to_radians();
+    let length = f32::from(look.dimension(VisualMeasure::TailLength)) / 100.;
+    let half = (f32::from(look.dimension(VisualMeasure::TailAngle)) * 0.5).to_radians();
     let s = q.abs();
     let arc = (1. - s * s).sqrt();
     let rounded = 0.42 + 0.58 * arc;
@@ -20,7 +20,7 @@ pub(super) fn tail_point(shape: &Caudal, q: f32) -> Vec2 {
             let radius = 1. - 0.10 * t * t;
             vec2(theta.cos(), q.signum() * theta.sin()) * radius
         }
-        Triangle | AcuteFan | Flag => vec2(1., q * half.tan()),
+        Triangle | AcuteFan | Flag => vec2(1., q * half.sin() / half.cos().max(0.001)),
         Round => vec2(rounded, 0.50 * q),
         Needle => {
             let bulb = 0.20 + 0.20 * arc;
@@ -160,12 +160,12 @@ pub(super) fn dorsal(
     let (joint, axis) = shape.caudal_axis(sex);
     let across = vec2(axis.y, -axis.x);
     let axis_length = axis.length();
-    let height = f32::from(shape.look.dorsal_height_pct) / 100.;
-    let span = f32::from(shape.look.dorsal_length_pct) / 100.;
+    let height = f32::from(shape.look.dimension(VisualMeasure::DorsalHeight)) / 100.;
+    let span = f32::from(shape.look.dimension(VisualMeasure::DorsalLength)) / 100.;
     let tip = if shape.look.tail_form == TailForm::Round {
         0.
     } else {
-        f32::from(shape.look.tail_length) * shape.age.fins() / 300.
+        f32::from(shape.look.dimension(VisualMeasure::TailLength)) * shape.age.fins() / 300.
     };
     let front = span - tip;
     let attached = (front - 0.31).max(front * 0.34);

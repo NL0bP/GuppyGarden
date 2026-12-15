@@ -59,7 +59,7 @@ fn extended_shape_decorative_spots_validate_each_copy_and_clear_cleanly() {
     assert!(!spec.set_spot(6, Some(spot)));
     assert!(!spec.set_spot(0, Some(DecorativeSpot { center: [101, 0], ..spot })));
     assert!(!spec.set_spot(0, Some(DecorativeSpot { radii: [0, 1], ..spot })));
-    assert!(!spec.set_spot(0, Some(DecorativeSpot { radii: [2, 61], ..spot })));
+    assert!(!spec.set_spot(0, Some(DecorativeSpot { radii: [2, 0], ..spot })));
     assert_eq!(spec.build().unwrap(), original);
     assert!(spec.set_spot(0, Some(spot)));
     let value = serde_json::to_value(spec.build().unwrap()).unwrap();

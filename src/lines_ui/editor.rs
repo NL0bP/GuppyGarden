@@ -189,69 +189,13 @@ fn dorsal_form_silhouette(ui: &Ui, rect: egui::Rect, form: DorsalForm) {
     );
 }
 
-pub(super) fn displayed_measure(spec: &GenotypeSpec, measure: VisualMeasure) -> u8 {
-    let Ok(genome) = spec.build() else { return spec.visual_measure(measure)[0] };
-    let look = genome.appearance(spec.sex);
-    match measure {
-        VisualMeasure::BodyLength => look.body_length_mm,
-        VisualMeasure::BodyDepth => look.body_depth_pct,
-        VisualMeasure::DorsalHeight => look.dorsal_height_pct,
-        VisualMeasure::DorsalLength => look.dorsal_length_pct,
-        VisualMeasure::TailLength => look.tail_length,
-        VisualMeasure::TailAngle => look.tail_angle,
-        VisualMeasure::AnalScale => look.anal_scale_pct,
-        VisualMeasure::PectoralScale => look.pectoral_scale_pct,
-        VisualMeasure::PelvicScale => look.pelvic_scale_pct,
-        VisualMeasure::HeadLength => look.head_length_pct,
-        VisualMeasure::HeadDepth => look.head_depth_pct,
-        VisualMeasure::HeadWidth => look.head_width_pct,
-        VisualMeasure::BodyWidth => look.body_width_pct,
-        VisualMeasure::Peduncle => look.peduncle_pct,
-        VisualMeasure::AnalSpread => look.anal_spread_pct,
-        VisualMeasure::PectoralSpread => look.pectoral_spread_pct,
-        VisualMeasure::PelvicSpread => look.pelvic_spread_pct,
-    }
+pub(super) fn displayed_measure(spec: &GenotypeSpec, measure: VisualMeasure) -> u16 {
+    spec.build().map(|g| g.appearance(spec.sex).dimension(measure))
+        .unwrap_or_else(|_| u16::from(spec.visual_measure(measure)[0]))
 }
 
-fn displayed_at(spec: &GenotypeSpec, measure: VisualMeasure, allele: u8) -> u8 {
-    let mut candidate = *spec;
-    if candidate.set_visual_measure(measure, allele).is_ok() {
-        displayed_measure(&candidate, measure)
-    } else {
-        allele
-    }
-}
-
-fn displayed_range(spec: &GenotypeSpec, measure: VisualMeasure) -> std::ops::RangeInclusive<u8> {
-    let range = measure.range();
-    if direct_measure(measure) { return range; }
-    let first = displayed_at(spec, measure, *range.start());
-    let last = displayed_at(spec, measure, *range.end());
-    first.min(last)..=first.max(last)
-}
-
-fn direct_measure(measure: VisualMeasure) -> bool {
-    use VisualMeasure::*;
-    matches!(measure, HeadLength | HeadDepth | HeadWidth | BodyWidth | Peduncle |
-        AnalScale | PectoralScale | PelvicScale | AnalSpread | PectoralSpread | PelvicSpread)
-}
-
-pub(super) fn set_displayed_measure(spec: &mut GenotypeSpec, measure: VisualMeasure, target: u8) {
-    let range = measure.range();
-    if direct_measure(measure) {
-        let _ = spec.set_visual_measure(measure, target.clamp(*range.start(), *range.end()));
-        return;
-    }
-    let mut best = (*range.start(), u8::MAX);
-    for allele in range {
-        let visible = displayed_at(spec, measure, allele);
-        let distance = visible.abs_diff(target);
-        if distance < best.1 {
-            best = (allele, distance);
-            if distance == 0 { break; }
-        }
-    }
-    let _ = spec.set_visual_measure(measure, best.0);
+pub(super) fn set_displayed_measure(spec: &mut GenotypeSpec, measure: VisualMeasure, target: u16) {
+    spec.set_adult_measure(measure, target);
 }
 
 fn allele_pair_combo(ui: &mut Ui, salt: impl std::hash::Hash, value: &mut [bool; 2], labels: [&str; 4]) {
@@ -483,15 +427,15 @@ fn fish_portrait(ui: &mut Ui, sex: Sex, look: &Appearance, title: &str, t: f32) 
                 &guppy_garden::localized_format!(
                     "Корпус {} мм · высота {}%. Хвост {}% · угол {}°. Спинной плавник · высота {}%, длина {}%. Анальный {}, грудные {}, брюшные {}%.",
                     "Body {} mm · depth {}%. Tail {}% · angle {}°. Dorsal fin · height {}%, length {}%. Anal {}, pectoral {}, pelvic {}%.",
-                    look.body_length_mm,
-                    look.body_depth_pct,
-                    look.tail_length,
-                    look.tail_angle,
-                    look.dorsal_height_pct,
-                    look.dorsal_length_pct,
-                    look.anal_scale_pct,
-                    look.pectoral_scale_pct,
-                    look.pelvic_scale_pct
+                    look.dimension(VisualMeasure::BodyLength),
+                    look.dimension(VisualMeasure::BodyDepth),
+                    look.dimension(VisualMeasure::TailLength),
+                    look.dimension(VisualMeasure::TailAngle),
+                    look.dimension(VisualMeasure::DorsalHeight),
+                    look.dimension(VisualMeasure::DorsalLength),
+                    look.dimension(VisualMeasure::AnalScale),
+                    look.dimension(VisualMeasure::PectoralScale),
+                    look.dimension(VisualMeasure::PelvicScale)
                 ),
             );
         });
@@ -513,5 +457,5 @@ fn portrait(ui: &mut Ui, design: &mut Editor, t: f32) {
     ui.label(look.description());
     ui.label(genome.genotype_description(sex));
     ui.strong(tr("Сравнение с выставочным стандартом"));
-    field_guide::standard_comparison(ui, design.standard, look, f32::from(look.body_length_mm));
+    field_guide::standard_comparison(ui, design.standard, look, f32::from(look.dimension(VisualMeasure::BodyLength)));
 }

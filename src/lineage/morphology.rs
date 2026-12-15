@@ -164,7 +164,76 @@ impl BodyMeasure {
     }
 }
 
+// Save explicit adult dimensions in VisualMeasure::ALL order. Unedited
+// copies follow the normal sex, strain and developmental calculations.
+type Targets = [Pair<Option<u16>>; VisualMeasure::ALL.len()];
+fn no_targets() -> Targets {
+    [Pair::same(None); VisualMeasure::ALL.len()]
+}
+fn is_default_targets(values: &Targets) -> bool {
+    *values == no_targets()
+}
+
+impl super::Appearance {
+    pub fn dimension(&self, measure: VisualMeasure) -> u16 {
+        let extra = self.extended_dimensions[measure as usize];
+        if extra != 0 { return extra; }
+        u16::from(match measure {
+            VisualMeasure::BodyLength => self.body_length_mm,
+            VisualMeasure::BodyDepth => self.body_depth_pct,
+            VisualMeasure::TailLength => self.tail_length,
+            VisualMeasure::TailAngle => self.tail_angle,
+            VisualMeasure::DorsalHeight => self.dorsal_height_pct,
+            VisualMeasure::DorsalLength => self.dorsal_length_pct,
+            VisualMeasure::AnalScale => self.anal_scale_pct,
+            VisualMeasure::PectoralScale => self.pectoral_scale_pct,
+            VisualMeasure::PelvicScale => self.pelvic_scale_pct,
+            VisualMeasure::HeadLength => self.head_length_pct,
+            VisualMeasure::HeadDepth => self.head_depth_pct,
+            VisualMeasure::HeadWidth => self.head_width_pct,
+            VisualMeasure::BodyWidth => self.body_width_pct,
+            VisualMeasure::Peduncle => self.peduncle_pct,
+            VisualMeasure::AnalSpread => self.anal_spread_pct,
+            VisualMeasure::PectoralSpread => self.pectoral_spread_pct,
+            VisualMeasure::PelvicSpread => self.pelvic_spread_pct,
+        })
+    }
+
+    pub fn set_dimension(&mut self, measure: VisualMeasure, value: u16) {
+        self.extended_dimensions[measure as usize] = if value > 255 { value } else { 0 };
+        let field = match measure {
+            VisualMeasure::BodyLength => &mut self.body_length_mm,
+            VisualMeasure::BodyDepth => &mut self.body_depth_pct,
+            VisualMeasure::TailLength => &mut self.tail_length,
+            VisualMeasure::TailAngle => &mut self.tail_angle,
+            VisualMeasure::DorsalHeight => &mut self.dorsal_height_pct,
+            VisualMeasure::DorsalLength => &mut self.dorsal_length_pct,
+            VisualMeasure::AnalScale => &mut self.anal_scale_pct,
+            VisualMeasure::PectoralScale => &mut self.pectoral_scale_pct,
+            VisualMeasure::PelvicScale => &mut self.pelvic_scale_pct,
+            VisualMeasure::HeadLength => &mut self.head_length_pct,
+            VisualMeasure::HeadDepth => &mut self.head_depth_pct,
+            VisualMeasure::HeadWidth => &mut self.head_width_pct,
+            VisualMeasure::BodyWidth => &mut self.body_width_pct,
+            VisualMeasure::Peduncle => &mut self.peduncle_pct,
+            VisualMeasure::AnalSpread => &mut self.anal_spread_pct,
+            VisualMeasure::PectoralSpread => &mut self.pectoral_spread_pct,
+            VisualMeasure::PelvicSpread => &mut self.pelvic_spread_pct,
+        };
+        *field = value.min(255) as u8;
+    }
+}
+
 impl super::GenotypeSpec {
+    pub fn set_adult_measure(&mut self, measure: VisualMeasure, value: u16) {
+        let value = match measure {
+            VisualMeasure::BodyLength => value.max(1),
+            VisualMeasure::TailAngle => value.min(180),
+            _ => value,
+        };
+        self.morphology.targets[measure as usize] = Pair::same(Some(value));
+    }
+
     pub(super) fn requires_extended_shape(&self) -> bool {
         VisualMeasure::ALL.into_iter().any(|measure| {
             let range = measure.legacy_range();
@@ -197,6 +266,7 @@ impl super::GenotypeSpec {
         if !range.contains(&value) {
             return Err(tr("Промер за границами модели"));
         }
+        self.morphology.targets[measure as usize] = Pair::same(None);
         match measure {
             VisualMeasure::BodyLength => self.morphology.length = Pair::same(value),
             VisualMeasure::BodyDepth => self.morphology.depth = Pair::same(value),
@@ -223,6 +293,13 @@ impl super::GenotypeSpec {
         if values.into_iter().any(|n| !measure.range().contains(&n)) {
             return Err(tr("Промер за границами модели"));
         }
+        let visual = match measure {
+            BodyMeasure::Length => VisualMeasure::BodyLength,
+            BodyMeasure::Depth => VisualMeasure::BodyDepth,
+            BodyMeasure::DorsalHeight => VisualMeasure::DorsalHeight,
+            BodyMeasure::DorsalLength => VisualMeasure::DorsalLength,
+        };
+        self.morphology.targets[visual as usize] = Pair::same(None);
         *measure.locus_mut(&mut self.morphology) = Pair(values[0], values[1]);
         Ok(())
     }
@@ -232,6 +309,8 @@ impl super::GenotypeSpec {
 /// ranges are game parameters, not estimates of particular mapped guppy genes.
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub(super) struct Morphology {
+    #[serde(default = "no_targets", skip_serializing_if = "is_default_targets")]
+    targets: Targets,
     length: Pair<u8>,
     depth: Pair<u8>,
     dorsal_height: Pair<u8>,
@@ -271,6 +350,7 @@ impl Default for Morphology {
             anal_scale: neutral_scale(),
             pectoral_scale: neutral_scale(),
             pelvic_scale: neutral_scale(),
+            targets: no_targets(),
             shape: neutral_shape(),
         }
     }
@@ -333,6 +413,7 @@ impl Morphology {
             anal_scale: neutral_scale(),
             pectoral_scale: neutral_scale(),
             pelvic_scale: neutral_scale(),
+            targets: no_targets(),
             shape: neutral_shape(),
         }
     }
@@ -346,10 +427,15 @@ impl Morphology {
             pectoral_scale: Self::cross_scale(self.pectoral_scale, sire.pectoral_scale, rng),
             pelvic_scale: Self::cross_scale(self.pelvic_scale, sire.pelvic_scale, rng),
             shape: std::array::from_fn(|i| Self::cross_scale(self.shape[i], sire.shape[i], rng)),
+            targets: std::array::from_fn(|i| {
+                let (a, b) = (self.targets[i], sire.targets[i]);
+                if a == b && a.0 == a.1 { a } else { a.cross(b, rng) }
+            }),
         }
     }
     pub(super) fn inherited(self, dam: Self, sire: Self) -> bool {
-        self.length.inherited(dam.length, sire.length)
+        self.targets.iter().enumerate().all(|(i, pair)| pair.inherited(dam.targets[i], sire.targets[i]))
+            && self.length.inherited(dam.length, sire.length)
             && self.depth.inherited(dam.depth, sire.depth)
             && self
                 .dorsal_height
@@ -371,6 +457,12 @@ impl Morphology {
                 .all(|(i, pair)| pair.inherited(dam.shape[i], sire.shape[i]))
     }
     pub(super) fn valid(self) -> bool {
+        let Pair(a, b) = self.targets[VisualMeasure::TailAngle as usize];
+        if self.targets[VisualMeasure::BodyLength as usize].has(Some(0))
+            || a.unwrap_or(0) > 180 || b.unwrap_or(0) > 180
+        {
+            return false;
+        }
         BodyMeasure::ALL.into_iter().all(|m| {
             let p = m.value(self);
             let range = m.range();
@@ -388,6 +480,23 @@ impl Morphology {
                     let range = measure.range();
                     range.contains(&pair.0) && range.contains(&pair.1)
                 })
+    }
+
+    pub(super) fn has_targets(&self) -> bool {
+        !is_default_targets(&self.targets)
+    }
+
+    pub(super) fn express_targets(&self, look: &mut super::Appearance) {
+        for measure in VisualMeasure::ALL {
+            let Pair(a, b) = self.targets[measure as usize];
+            if a.is_none() && b.is_none() { continue; }
+            let stock = look.dimension(measure);
+            let sum = u32::from(a.unwrap_or(stock)) + u32::from(b.unwrap_or(stock));
+            look.set_dimension(measure, sum.div_ceil(2) as u16);
+            if measure == VisualMeasure::TailLength {
+                look.tail_length_delta = 0;
+            }
+        }
     }
 
     pub(super) fn express_shape(self, look: &mut super::Appearance) {

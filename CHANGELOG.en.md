@@ -2,6 +2,26 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 126
+
+- The tail and dorsal fin retain their radiating folds and rippled edges as you move the handles. The side view follows the guides for all five fins. Fast drags now register reliably. Custom contours are inherited and travel with .fsh and .roe files. New contours require build 126 or later.
+
+## Build 125
+
+- In Outline mode you can drag all 28 landmarks beyond the photo. Hold a point at the panel edge to keep moving it. The view zooms out as you drag to keep the whole outline visible.
+
+## Build 124
+
+- Example shows the original atlas image for the selected strain and sex on the right. The editable fish stays on the left. Select Outline to show landmarks or Previous photo to return to the image you had open.
+
+## Build 123
+
+- The photo now has 28 landmarks. Use All points to isolate the head and body, tail or an individual fin. Drag to reshape the model. The anal, pectoral and pelvic fins each have a base, two edges and a tip. Paired fins change symmetrically. Outlines are inherited and saved in GGFSH 11 and GGROE 10.
+
+## Build 122
+
+- Templates set the starting proportions. For all 17 measurements and spot radii, type a value or drag past the end of the scale. Edited measurements are inherited and saved in .fsh and .roe files. (GGFSH 10, GGROE 9)
+
 ## Build 121
 
 - Free dorsal contours are stored in the genome and inherited. Fish with these contours use GGFSH 9 and GGROE 8. Landmark order no longer blocks fitting or sampling.

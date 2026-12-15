@@ -33,23 +33,35 @@ pub(in crate::fish_art) fn measure_side(
     let mut depths = Vec::new();
     tail(&mut mesh, &mut depths, &fish, sex, &shape);
     let count = mesh.vertices.len() / NODES.len();
-    let joint = mesh.vertices[count / 2 * NODES.len()].pos;
+    let joint = if look.fin_contours[4].is_some() {
+        let root = shape.caudal_axis(sex).0;
+        fish.project(root.x,root.y,0.,fish.spine.sample(root.x))
+    } else {
+        mesh.vertices[count / 2 * NODES.len()].pos
+    };
     let aft = joint - fish.mouth(sex, &shape);
     let down = vec2(aft.y, -aft.x);
     let length2 = aft.length_sq();
     let along = |p: Pos2| (p - joint).dot(aft) / length2;
-    let percent = |value: f32| (value * 100.).round() as u8;
+    let percent = |value: f32| (value * 100.).round() as u16;
     let rays = mesh.vertices.chunks_exact(NODES.len());
     let mut tips = rays.clone().map(|ray| ray.last().unwrap().pos);
-    look.tail_length = percent(tips.clone().map(along).fold(0., f32::max));
+    let max_reach = if look.fin_contours[4].is_some() {
+        mesh.vertices.iter().map(|v|along(v.pos)).fold(0., f32::max)
+    } else {
+        tips.clone().map(along).fold(0., f32::max)
+    };
+    look.set_dimension(VisualMeasure::TailLength, percent(max_reach));
     let [upper, lower] = [tips.next().unwrap(), tips.next_back().unwrap()].map(|p| p - joint);
     let cosine = upper.dot(lower) / (upper.length() * lower.length());
-    look.tail_angle = cosine.clamp(-1., 1.).acos().to_degrees().round() as u8;
+    if look.fin_contours[4].is_none() {
+        look.tail_angle = cosine.clamp(-1., 1.).acos().to_degrees().round() as u8;
+    }
 
     mesh.vertices.clear();
     mesh.indices.clear();
     body(&mut mesh, &mut depths, &fish, sex, &shape);
-    look.body_depth_pct = percent(body_depth(sex, &mesh, down) / length2);
+    look.set_dimension(VisualMeasure::BodyDepth, percent(body_depth(sex, &mesh, down) / length2));
     mesh.vertices.clear();
     mesh.indices.clear();
     let rows = dorsal(&mut mesh, &mut depths, &fish, sex, &shape);
@@ -66,8 +78,15 @@ pub(in crate::fish_art) fn measure_side(
             height = height.max((root - tip).dot(down) / length2);
         }
     }
-    look.dorsal_length_pct = percent(back - front);
-    look.dorsal_height_pct = percent(height);
+    if look.fin_contours[3].is_some() {
+        front = mesh.vertices.iter().map(|v| along(v.pos)).fold(f32::INFINITY, f32::min);
+        back = mesh.vertices.iter().map(|v| along(v.pos)).fold(f32::NEG_INFINITY, f32::max);
+        let bounds = mesh.vertices.iter().map(|v| (v.pos-joint).dot(down)/length2)
+            .fold((f32::INFINITY,f32::NEG_INFINITY), |(lo,hi),y|(lo.min(y),hi.max(y)));
+        height = bounds.1-bounds.0;
+    }
+    look.set_dimension(VisualMeasure::DorsalLength, percent(back - front));
+    look.set_dimension(VisualMeasure::DorsalHeight, percent(height));
     let dorsal_tip_pct = if back.is_finite() {
         (100. * back).round() as i16
     } else {

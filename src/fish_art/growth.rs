@@ -1,6 +1,6 @@
 use super::smooth;
 use bevy_egui::egui::{ColorImage, vec2};
-use guppy_garden::{Sex, lineage::Appearance};
+use guppy_garden::{Sex, lineage::{Appearance, VisualMeasure as M}};
 
 /// A reconstruction of one recorded fish. The final stop uses the adult
 /// dimensions already stored in its genome; the intervening weeks are illustrative.
@@ -98,10 +98,7 @@ impl BroodAge {
         }
         let week = f32::from(self.0);
         let fins = self.fins();
-        let from = |a: u8, b: u8, amount: f32| {
-            (f32::from(a) + (f32::from(b) - f32::from(a)) * amount).round() as u8
-        };
-        let adult_mm = f32::from(adult.body_length_mm);
+        let adult_mm = f32::from(adult.dimension(M::BodyLength));
         let at_birth = (7. + 0.085 * (adult_mm - 30.)).clamp(6., 8.);
         let at_four = at_birth + 5.6;
         let length = if self.0 <= 4 {
@@ -109,15 +106,21 @@ impl BroodAge {
         } else {
             at_four + (adult_mm - at_four) * (week - 4.) / 8.
         };
-        Appearance {
-            fin_folds: if self.source_sex(Sex::Sire) == Sex::Dam { Default::default() } else { adult.fin_folds },
-            body_length_mm: length.round() as u8,
-            body_depth_pct: from(19, adult.body_depth_pct, smooth(3., 12., week)),
-            dorsal_height_pct: from(4, adult.dorsal_height_pct, fins),
-            dorsal_length_pct: from(10, adult.dorsal_length_pct, fins),
-            tail_length: from(17, adult.tail_length, fins),
-            tail_angle: from(42, adult.tail_angle, fins),
-            ..adult
+        let mut young = adult;
+        if self.source_sex(Sex::Sire) == Sex::Dam {
+            young.fin_folds = Default::default();
         }
+        young.set_dimension(M::BodyLength, length.round() as u16);
+        for (measure, start, fraction) in [
+            (M::BodyDepth, 19., smooth(3., 12., week)),
+            (M::DorsalHeight, 4., fins),
+            (M::DorsalLength, 10., fins),
+            (M::TailLength, 17., fins),
+            (M::TailAngle, 42., fins),
+        ] {
+            let end = f32::from(adult.dimension(measure));
+            young.set_dimension(measure, (start + (end - start) * fraction).round() as u16);
+        }
+        young
     }
 }

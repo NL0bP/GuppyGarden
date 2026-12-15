@@ -1123,7 +1123,10 @@ impl Genome {
     }
 
     pub(crate) fn exchange_version(self) -> u8 {
-        if self.selection.has_free_dorsal() { 9 }
+        if self.selection.has_extended_contours() { 12 }
+        else if self.selection.has_fin_contours() { 11 }
+        else if self.morphology.has_targets() || self.selection.has_large_spots() { 10 }
+        else if self.selection.has_free_dorsal() { 9 }
         else if self.selection.has_spots() || self.genotype().requires_extended_shape() { 8 }
         else if self.selection.requires_editor_exchange() { 7 }
         else if [self.morphology.anal_scale, self.morphology.pectoral_scale, self.morphology.pelvic_scale]
@@ -1132,7 +1135,10 @@ impl Genome {
     }
 
     pub(crate) fn roe_exchange_version(self) -> u8 {
-        if self.selection.has_free_dorsal() { 8 }
+        if self.selection.has_extended_contours() { 11 }
+        else if self.selection.has_fin_contours() { 10 }
+        else if self.morphology.has_targets() || self.selection.has_large_spots() { 9 }
+        else if self.selection.has_free_dorsal() { 8 }
         else if self.selection.has_spots() || self.genotype().requires_extended_shape() { 7 }
         else if self.selection.requires_editor_exchange() { 6 }
         else if [self.morphology.anal_scale, self.morphology.pectoral_scale, self.morphology.pelvic_scale]
@@ -1349,6 +1355,7 @@ impl Genome {
         appearance.pectoral_scale_pct = self.morphology.mean_scale(self.morphology.pectoral_scale);
         appearance.pelvic_scale_pct = self.morphology.mean_scale(self.morphology.pelvic_scale);
         self.morphology.express_shape(&mut appearance);
+        self.morphology.express_targets(&mut appearance);
         appearance
     }
 

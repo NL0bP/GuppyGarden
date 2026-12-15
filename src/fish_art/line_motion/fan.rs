@@ -10,7 +10,7 @@ pub(super) fn opening_dose(look: &Appearance) -> f32 {
 }
 
 pub(super) fn half_opening(look: &Appearance) -> f32 {
-    (f32::from(look.tail_angle.clamp(12, 178)) * 0.5).to_radians()
+    (f32::from(look.dimension(VisualMeasure::TailAngle)) * 0.5).to_radians()
 }
 
 // Rim offsets from the leading insertion. The Scarlet profile is traced clockwise
@@ -188,8 +188,8 @@ pub(super) fn dorsal(
     // Their leading edge is smooth compared with the deep folds on a show sail.
     let relief_scale = 1. - 0.64 * swept;
     let body = 1. - shape.base;
-    let height = body * f32::from(shape.look.dorsal_height_pct) * 0.01;
-    let width = body * f32::from(shape.look.dorsal_length_pct) * egui::lerp(0.0092..=0.01, swept);
+    let height = body * f32::from(shape.look.dimension(VisualMeasure::DorsalHeight)) * 0.01;
+    let width = body * f32::from(shape.look.dimension(VisualMeasure::DorsalLength)) * egui::lerp(0.0092..=0.01, swept);
     let insertion_shift = (f32::from(folds.swept_insertion) * 0.01 / copies - 0.43 * swept) * dose;
     let pivot = shape.base + (0.406 + insertion_shift) * body;
     let first = mesh.vertices.len() as u32;

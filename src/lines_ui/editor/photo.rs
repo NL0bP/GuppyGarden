@@ -1,22 +1,79 @@
 use super::{
-    ColorRegion, DorsalForm, GenotypeSpec, Sex, TailForm, VisualMeasure, egui, set_displayed_measure,
-    silhouette,
+    ColorRegion, GenotypeSpec, Sex, VisualMeasure, egui, set_displayed_measure, silhouette,
 };
 use egui::{Color32, Pos2, Rect, Ui, pos2, vec2};
 use guppy_garden::localization::pick;
 use image::RgbImage;
 
+#[derive(Clone, Copy)]
+pub(super) struct GuideState {
+    image: egui::TextureId,
+    points: [Pos2; 28],
+    edited: [bool; 28],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Original,
+    Outline,
+    Sampler,
+}
+
 pub(super) struct Photo {
     image: RgbImage,
     texture: egui::TextureHandle,
-    points: [Pos2; 11],
-    dragging: Option<usize>,
-    drag_extent: Option<egui::Vec2>,
-    detected: bool,
-    pub(super) guides: bool,
+    points: [Pos2; 28],
+    group: usize,
+    edited: [bool; 28],
+    length_scale: f32,
+    dragging: Option<Drag>,
+    pub(super) mode: Mode,
 }
 
-const LABELS: [(&str, &str); 11] = [
+#[cfg(test)]
+mod drag_tests;
+
+struct Drag {
+    index: usize,
+    pointer: Pos2,
+    start_scale: f32,
+    scale: f32,
+}
+
+impl Drag {
+    fn advance(&mut self, pointer: Pos2, area: Rect, dt: f32) -> egui::Vec2 {
+        // Use relative motion so a change of zoom never moves a stationary landmark.
+        let delta = pointer - self.pointer;
+        self.pointer = pointer;
+        let edge = |position: f32, movement: f32, span: f32| {
+            if movement * position < 0. {
+                return 0.;
+            }
+            let band = (span * 0.05).min(16.).max(1.);
+            let pressure = ((position.abs() - span * 0.5 + band) / band).clamp(0., 1.);
+            position.signum() * pressure * pressure
+        };
+        let offset = pointer - area.center();
+        let outward = vec2(
+            edge(offset.x, delta.x, area.width()),
+            edge(offset.y, delta.y, area.height()),
+        );
+        // Holding at an edge keeps extending the contour, even at the edge of
+        // the physical screen. Use the initial zoom for a constant speed.
+        delta / self.scale + outward * (dt * area.height() * 0.55 / self.start_scale)
+    }
+}
+
+// Each fan starts at its socket, then follows the outer edge in texture order.
+const FIN_POINTS: [[usize; 4]; 5] = [
+    [16, 17, 18, 19],
+    [20, 21, 22, 23],
+    [24, 25, 26, 27],
+    [6, 7, 9, 10],
+    [1, 4, 8, 5],
+];
+
+const LABELS: [(&str, &str); 16] = [
     ("Рот", "Mouth"),
     ("Основание хвоста", "Tail base"),
     ("Спина", "Back"),
@@ -30,9 +87,67 @@ const LABELS: [(&str, &str); 11] = [
     ),
     ("Середина кромки хвоста", "Middle of tail edge"),
     ("Вершина спинного плавника", "Dorsal peak"),
-    ("Передняя кромка спинного плавника", "Leading edge of dorsal fin"),
+    (
+        "Передняя кромка спинного плавника",
+        "Leading edge of dorsal fin",
+    ),
+    ("Задняя граница головы", "Back of head"),
+    ("Верх головы", "Crown"),
+    ("Низ головы", "Chin"),
+    ("Верх хвостового стебля", "Upper peduncle"),
+    ("Низ хвостового стебля", "Lower peduncle"),
 ];
 
+const GROUPS: [(&str, &str); 7] = [
+    ("Все точки", "All points"),
+    ("Голова и тело", "Head and body"),
+    ("Хвост", "Tail"),
+    ("Спинной", "Dorsal"),
+    ("Анальный", "Anal"),
+    ("Грудные", "Pectoral"),
+    ("Брюшные", "Pelvic"),
+];
+
+fn group_of(i: usize) -> usize {
+    match i {
+        0..=3 | 11..=15 => 1,
+        4 | 5 | 8 => 2,
+        6 | 7 | 9 | 10 => 3,
+        _ => 4 + (i - 16) / 4,
+    }
+}
+
+fn axes(mouth: Pos2, root: Pos2) -> (egui::Vec2, egui::Vec2) {
+    let axis = mouth - root;
+    let up = axis.rot90() * if axis.x < 0. { -1. } else { 1. };
+    (axis, up)
+}
+
+fn guide_color(index: usize) -> Color32 {
+    match group_of(index) {
+        3 => Color32::GOLD,
+        4 => Color32::from_rgb(255, 142, 92),
+        5 => Color32::from_rgb(131, 197, 255),
+        6 => Color32::from_rgb(244, 154, 255),
+        _ => Color32::from_rgb(78, 241, 207),
+    }
+}
+
+fn guide_label(i: usize) -> String {
+    if let Some(&(ru, en)) = LABELS.get(i) {
+        return pick(ru, en).into();
+    }
+    let (ru, en) = GROUPS[group_of(i)];
+    let part = [
+        pick("основание", "base"),
+        pick("задний край", "rear edge"),
+        pick("вершина", "tip"),
+        pick("передний край", "front edge"),
+    ][i % 4];
+    format!("{} · {part}", pick(ru, en))
+}
+
+#[cfg(test)]
 pub(super) fn example(sex: Sex) -> RgbImage {
     let bytes: &[u8] = match sex {
         Sex::Sire => include_bytes!("../../../assets/guppy-male.png"),
@@ -70,14 +185,71 @@ impl Photo {
                 .map(|[x, y]| [x * w as f32, y * h as f32])
             })
             .map(Pos2::from);
+        let (axis, up) = axes(points[0], points[1]);
+        let at = |x: f32, y: f32| points[1] + axis * x + up * y;
+        let mut guides = [Pos2::ZERO; 28];
+        guides[..11].copy_from_slice(&points);
+        // Initial landmarks are suggestions, not measurements from the bitmap.
+        guides[11..].copy_from_slice(&[
+            at(0.78, 0.),
+            at(0.86, 0.078),
+            at(0.86, -0.08),
+            at(0.04, 0.068),
+            at(0.04, -0.068),
+            at(0.40, -0.115),
+            at(0.18, -0.14),
+            at(0.22, -0.21),
+            at(0.34, -0.18),
+            at(0.70, -0.025),
+            at(0.51, 0.015),
+            at(0.50, -0.065),
+            at(0.61, -0.10),
+            at(0.54, -0.13),
+            at(0.42, -0.16),
+            at(0.43, -0.24),
+            at(0.51, -0.21),
+        ]);
         Self {
             image,
             texture,
-            points,
+            points: guides,
+            group: 0,
+            edited: [false; 28],
+            length_scale: 0.,
             dragging: None,
-            drag_extent: None,
-            detected: found.is_some(),
-            guides: true,
+            mode: Mode::Outline,
+        }
+    }
+
+    pub(super) fn state(&self) -> GuideState {
+        GuideState {
+            image: self.texture.id(),
+            points: self.points,
+            edited: self.edited,
+        }
+    }
+
+    pub(super) fn restore(&mut self, state: GuideState) {
+        if self.texture.id() == state.image {
+            self.points = state.points;
+            self.edited = state.edited;
+        }
+    }
+
+    pub(super) fn load_fins(&mut self, spec: &GenotypeSpec) {
+        if let Ok(genome) = spec.build() {
+            let look = genome.appearance(spec.sex);
+            let root = self.points[1];
+            let (axis, up) = axes(self.points[0], root);
+            for (index, ids) in FIN_POINTS.iter().enumerate() {
+                if let Some(points) = crate::fish_art::fin_landmarks(&look, index) {
+                    for (&id, p) in ids.iter().zip(points) {
+                        if id != 1 {
+                            self.points[id] = root + axis * p.x + up * p.y;
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -89,74 +261,109 @@ impl Photo {
         for p in &mut self.points {
             p.x = self.image.width() as f32 - p.x;
         }
-        self.detected = false;
+    }
+
+    pub(super) fn parts(&mut self, ui: &mut Ui, spec: &mut GenotypeSpec) {
+        let (ru, en) = GROUPS[self.group];
+        egui::ComboBox::from_id_salt("photo-landmarks")
+            .selected_text(pick(ru, en))
+            .show_ui(ui, |ui| {
+                for (i, &(ru, en)) in GROUPS.iter().enumerate() {
+                    ui.selectable_value(&mut self.group, i, pick(ru, en));
+                }
+            });
+        if self.group >= 2
+            && ui
+                .button(pick("Сбросить контур", "Reset outline"))
+                .clicked()
+        {
+            let index = [4, 3, 0, 1, 2][self.group - 2];
+            spec.set_fin_contour(index, None);
+            for id in FIN_POINTS[index] {
+                self.edited[id] = false;
+            }
+        }
+    }
+
+    fn fit_fin(&self, spec: &mut GenotypeSpec, index: usize) {
+        use VisualMeasure::*;
+        let root = self.points[1];
+        let (axis, up) = axes(self.points[0], root);
+        if axis.length() < 0.001 {
+            return;
+        }
+        let contour = FIN_POINTS[index].map(|id| {
+            let offset = self.points[id] - root;
+            [axis, up].map(|v| (1000. * offset.dot(v) / axis.length_sq()).round() as i32)
+        });
+        spec.set_fin_contour(index, Some(contour));
+        let measures = [
+            [AnalScale, AnalSpread],
+            [PectoralScale, PectoralSpread],
+            [PelvicScale, PelvicSpread],
+            [DorsalLength, DorsalHeight],
+            [TailLength, TailAngle],
+        ][index];
+        let values = crate::fish_art::contour_dimensions(index, contour);
+        for (m, value) in measures.into_iter().zip(values) {
+            set_displayed_measure(spec, m, value);
+        }
+    }
+
+    fn rebase_fins(&self, spec: &mut GenotypeSpec) {
+        if let Ok(genome) = spec.build() {
+            for (index, contour) in genome.appearance(spec.sex).fin_contours.iter().enumerate() {
+                if contour.is_some() || (self.group == 2 && index == 4) {
+                    self.fit_fin(spec, index);
+                }
+            }
+        }
     }
 
     pub(super) fn fit(&self, spec: &mut GenotypeSpec) {
-        let [mouth, root, back, belly, top, bottom, _, _, edge, ..] = self.points;
-        let length = mouth.distance(root);
-        if length < 0.001 {
-            return;
-        }
-        let axis = (mouth - root) / length;
-        let pct = |d: f32| (100. * d.abs() / length).round() as u8;
-        let depth = (belly - back).dot(axis.rot90()).abs();
-        if depth > 0. {
-            set_displayed_measure(spec, VisualMeasure::BodyDepth, pct(depth));
-        }
-        let span = (root - edge).dot(axis).abs();
-        let upper = top - root;
-        let lower = bottom - root;
-        if upper.length_sq() > 0. && lower.length_sq() > 0. {
-            let angle = upper.normalized().dot(lower.normalized()).clamp(-1., 1.)
-                .acos().to_degrees().round() as u8;
-            let current = spec.build().map(|g| g.appearance(spec.sex).tail_form);
-            if span > 0. && matches!(current,
-                Ok(TailForm::Fan | TailForm::Round | TailForm::Triangle | TailForm::AcuteFan))
-            {
-                let rounded = (top.lerp(bottom, 0.5) - edge).dot(axis) > 0.11 * root.distance(edge);
-                spec.set_tail_form(match (rounded, pct(span), angle) {
-                    (true, 0..=34, _) => TailForm::Round,
-                    (true, _, _) => TailForm::Fan,
-                    (_, _, 0..=48) => TailForm::AcuteFan,
-                    _ => TailForm::Triangle,
-                });
+        if self.group == 0 || self.group == 1 {
+            self.fit_body(spec, 2);
+            for i in [11, 12, 14] {
+                if self.group == 1 || self.edited[i] || (i != 11 && self.edited[i + 1]) {
+                    self.fit_body(spec, i);
+                }
             }
-            set_displayed_measure(spec, VisualMeasure::TailAngle, angle);
         }
-        if span > 0. {
-            set_displayed_measure(spec, VisualMeasure::TailLength, pct(span));
+        if self.group == 0 || self.group == 2 {
+            self.fit_fin(spec, 4);
         }
-        self.fit_dorsal(spec);
+        if self.group == 0 || self.group == 3 {
+            self.fit_fin(spec, 3);
+        }
+        for index in 0..3 {
+            if self.group == 4 + index || self.group == 0 {
+                self.fit_fin(spec, index);
+            }
+        }
     }
 
-    fn fit_dorsal(&self, spec: &mut GenotypeSpec) {
-        let [mouth, root, _, _, _, _, origin, rear, _, peak, shoulder] = self.points;
-        let length = mouth.distance(root);
-        if length < 0.001 {
+    fn fit_body(&self, spec: &mut GenotypeSpec, i: usize) {
+        use VisualMeasure::*;
+        let [mouth, root, ..] = self.points;
+        let (axis, up) = axes(mouth, root);
+        if axis.length() < 0.001 {
             return;
         }
-        let axis = (mouth - root) / length;
-        let up = vec2(axis.y, -axis.x) * if axis.x < 0. { -1. } else { 1. };
-        let rim = [rear, peak, shoulder].map(|p| {
-            let offset = (p - origin) * (100. / length);
-            [offset.dot(axis), offset.dot(up)]
-        });
-        let extent = |i: usize| {
-            let min = rim.iter().map(|p| p[i]).fold(0., f32::min);
-            let max = rim.iter().map(|p| p[i]).fold(0., f32::max);
-            (max - min).round() as u8
+        let depth =
+            |j: usize| (self.points[j] - self.points[j + 1]).dot(up).abs() / axis.length_sq();
+        // Rest section depths at 86% and 4% along the male and female meshes.
+        let female = spec.sex == Sex::Dam;
+        let (measure, ratio) = match i {
+            0 | 1 => (BodyLength, axis.length() * self.length_scale / 100.),
+            2 | 3 => (BodyDepth, depth(2)),
+            11 => (
+                HeadLength,
+                (mouth - self.points[11]).dot(axis).abs() / axis.length_sq() / 0.22,
+            ),
+            12 | 13 => (HeadDepth, depth(12) / if female { 0.163 } else { 0.157 }),
+            _ => (Peduncle, depth(14) / if female { 0.140 } else { 0.136 }),
         };
-        set_displayed_measure(spec, VisualMeasure::DorsalLength, extent(0));
-        set_displayed_measure(spec, VisualMeasure::DorsalHeight, extent(1));
-        // Retain signed offsets even outside the slider range and in a forward overhang.
-        let width = super::displayed_measure(spec, VisualMeasure::DorsalLength).max(1) as f32;
-        let height = super::displayed_measure(spec, VisualMeasure::DorsalHeight).max(1) as f32;
-        let fixed = |v: f32| (1000. * v).round() as i16;
-        spec.set_dorsal_form(DorsalForm::Free {
-            attachment: fixed((origin - root).dot(axis) / length),
-            rim: rim.map(|[x, y]| [fixed(x / width), fixed(y / height)]),
-        });
+        set_displayed_measure(spec, measure, (100. * ratio).round() as u16);
     }
 
     // Median of a small patch rejects specular highlights on individual scales.
@@ -176,7 +383,19 @@ impl Photo {
     }
 
     pub(super) fn palette(&self, spec: &mut GenotypeSpec) {
-        let [mouth, root, back, belly, top, bottom, origin, tip, _, peak, _] = self.points;
+        let [
+            mouth,
+            root,
+            back,
+            belly,
+            top,
+            bottom,
+            origin,
+            tip,
+            _,
+            peak,
+            ..,
+        ] = self.points;
         let mid = back.lerp(belly, 0.49);
         let radius = (mouth.distance(root) * 0.017).clamp(1., 18.) as i32;
         for (region, at) in [
@@ -189,35 +408,61 @@ impl Photo {
         }
     }
 
-    pub(super) fn draw(&mut self, ui: &mut Ui, area: Rect, spec: &mut GenotypeSpec) -> Option<[u8; 3]> {
+    pub(super) fn draw(
+        &mut self,
+        ui: &mut Ui,
+        area: Rect,
+        spec: &mut GenotypeSpec,
+    ) -> Option<[u8; 3]> {
+        if self.mode != Mode::Outline {
+            self.dragging = None;
+        }
         let painter = ui.painter_at(area);
         painter.rect_filled(area, 6., Color32::from_rgb(6, 23, 29));
         let size = self.texture.size_vec2();
-        // Keep the same photo framing when switching between guides and the sampler.
+        if self.mode == Mode::Original {
+            // The comparison view depends only on the source frame, never on a dragged point.
+            let scale = (area.width() / size.x).min(area.height() / size.y);
+            painter.image(
+                self.texture.id(),
+                Rect::from_center_size(area.center(), size * scale),
+                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                Color32::WHITE,
+            );
+            return None;
+        }
         let frame = area.shrink2(vec2(area.width() * 0.055, area.height() * 0.10));
-        // Freeze the scale during a drag. Once released, fit even points
-        // pulled outside the panel, so the next drag can extend them further.
-        let extent = self.drag_extent.unwrap_or_else(|| {
-            self.points.iter().fold(size, |bounds, p| {
-                bounds.max((p.to_vec2() - size * 0.5).abs() * 2.)
-            })
-        });
-        let scale = (frame.width() / extent.x).min(frame.height() / extent.y);
-        let rect = Rect::from_center_size(area.center(), size * scale);
-        painter.image(
-            self.texture.id(),
-            rect,
-            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-            Color32::WHITE,
-        );
-        let screen = |p: Pos2| area.shrink(9.).clamp(rect.min + p.to_vec2() * scale);
+        let center = area.center();
+        let origin = (size * 0.5).to_pos2();
+        let fit = |points: &[Pos2; 28], bounds: Rect| {
+            let extent = points
+                .iter()
+                .fold(size, |extent, p| extent.max((*p - origin).abs() * 2.));
+            (bounds.width().max(1.) / extent.x).min(bounds.height().max(1.) / extent.y)
+        };
+        let texture = self.texture.id();
+        let paint = |scale: f32| {
+            let rect = Rect::from_center_size(center, size * scale);
+            painter.image(
+                texture,
+                rect,
+                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                Color32::WHITE,
+            );
+            rect
+        };
+        let mut scale = self
+            .dragging
+            .as_ref()
+            .map_or_else(|| fit(&self.points, frame), |d| d.scale);
         let response = ui.interact(
             area,
             ui.id().with("reference-image"),
             egui::Sense::click_and_drag(),
         );
-        let local = |p: Pos2| ((p - rect.min) / scale).to_pos2();
-        if !self.guides {
+        if self.mode == Mode::Sampler {
+            let rect = paint(scale);
+            let local = |p: Pos2| ((p - rect.min) / scale).to_pos2();
             if let Some(p) = response.hover_pos().filter(|p| rect.contains(*p)) {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
                 let rgb = self.sample(local(p), 1);
@@ -233,48 +478,152 @@ impl Photo {
             }
             return None;
         }
+        let group = self.group;
+        let visible = |i| group == 0 || group == group_of(i) || (group == 2 && i == 1);
         let nearest = |p: Pos2| {
             self.points
                 .iter()
                 .enumerate()
-                .map(|(i, &point)| (i, screen(point).distance(p)))
+                .filter(|(i, _)| visible(*i))
+                .map(|(i, &point)| (i, (center + (point - origin) * scale).distance(p)))
                 .min_by(|a, b| a.1.total_cmp(&b.1))
                 .filter(|(_, d)| *d < 17.)
                 .map(|(i, _)| i)
         };
         let hover = response.hover_pos().and_then(nearest);
-        if response.drag_started() {
-            self.dragging = ui.input(|i| i.pointer.press_origin()).and_then(nearest);
-            self.drag_extent = self.dragging.map(|_| extent);
-        }
-        if (response.dragged() || response.drag_stopped())
-            && let (Some(i), Some(p)) = (self.dragging, response.interact_pointer_pos())
-        {
-            let point = local(p);
-            if self.points[i] != point {
-                self.points[i] = point;
-                if matches!(i, 6 | 7 | 9 | 10) {
-                    self.fit_dorsal(spec);
+        // A whole gesture can fit in one frame. egui clears press_origin on
+        // release, and drag_started may never fire, so capture the raw press
+        // and use the matching release position even outside the image.
+        let (press, pointer, down, dt) = ui.input(|input| {
+            let mut press = None;
+            let mut release = None;
+            for event in &input.events {
+                if let egui::Event::PointerButton {
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    pos,
+                    ..
+                } = event
+                {
+                    if *pressed {
+                        press = Some(*pos);
+                        release = None;
+                    } else {
+                        release = Some(*pos);
+                    }
                 }
             }
+            (
+                press,
+                release.or(input.pointer.interact_pos()),
+                input.pointer.primary_down(),
+                input.stable_dt.min(0.05),
+            )
+        });
+        let transform = ui.ctx().layer_transform_from_global(response.layer_id);
+        let local = |p: Pos2| transform.map_or(p, |t| t * p);
+        if let Some(global) = press
+            && response.enabled()
+            && ui.ctx().layer_id_at(global) == Some(response.layer_id)
+            && response.interact_rect.contains(local(global))
+            && let Some(index) = nearest(local(global))
+        {
+            let pointer = local(global);
+            self.dragging = Some(Drag {
+                index,
+                pointer,
+                start_scale: scale,
+                scale,
+            });
+            self.length_scale =
+                f32::from(super::displayed_measure(spec, VisualMeasure::BodyLength))
+                    / self.points[0].distance(self.points[1]).max(0.001);
         }
-        if response.drag_stopped() {
+        if let Some(drag) = &mut self.dragging
+            && let Some(p) = pointer.map(local)
+        {
+            let i = drag.index;
+            let dt = if down && press.is_none() { dt } else { 0. };
+            let point = self.points[i] + drag.advance(p, area, dt);
+            if self.points[i] != point {
+                self.points[i] = point;
+                self.edited[i] = true;
+                // Zoom out in this frame, before drawing either the image or the
+                // overlay. Keep this zoom until release so dragging back is stable.
+                scale = scale.min(fit(&self.points, area.shrink(9.)));
+                drag.scale = scale;
+                match group_of(i) {
+                    1 => {
+                        self.fit_body(spec, i);
+                        if i <= 1 {
+                            self.rebase_fins(spec);
+                        }
+                    }
+                    2 => self.fit_fin(spec, 4),
+                    3 => self.fit_fin(spec, 3),
+                    part => self.fit_fin(spec, part - 4),
+                }
+                ui.ctx().request_repaint();
+            }
+        }
+        if self.dragging.is_some() && !down {
             self.dragging = None;
-            self.drag_extent = None;
+            scale = fit(&self.points, frame);
             ui.ctx().request_repaint();
         }
-        let active = self.dragging.or(hover);
-        let points = self.points.map(screen);
-        let accent = Color32::from_rgb(78, 241, 207);
-        for (a, b) in [(0, 1), (2, 3), (1, 4), (1, 5), (1, 8), (6, 7), (6, 9), (6, 10), (7, 9), (9, 10)] {
-            painter.line_segment(
-                [points[a], points[b]],
-                (2.5, Color32::from_black_alpha(140)),
-            );
-            let color = if matches!(a, 6 | 7 | 9) { Color32::GOLD } else { accent };
-            painter.line_segment([points[a], points[b]], (1., color));
+        paint(scale);
+        let active = self.dragging.as_ref().map(|d| d.index).or(hover);
+        let points = self.points.map(|p| center + (p - origin) * scale);
+        let line = |a: usize, b: usize| {
+            if visible(a) && visible(b) {
+                let edge = [points[a], points[b]];
+                painter.line_segment(edge, (2.5, Color32::from_black_alpha(140)));
+                painter.line_segment(edge, (1., guide_color(b)));
+            }
+        };
+        for (a, b) in [
+            (0, 1),
+            (2, 3),
+            (12, 13),
+            (14, 15),
+            (11, 12),
+            (11, 13),
+            (12, 0),
+            (13, 0),
+        ] {
+            line(a, b);
+        }
+        for (index, ids) in FIN_POINTS.into_iter().enumerate() {
+            let [base, rear, tip, front] = ids;
+            if !visible(tip) {
+                continue;
+            }
+            if index >= 3 {
+                let color = guide_color(tip);
+                let rim =
+                    crate::fish_art::fan_outline(ids.map(|i| points[i].to_vec2()), index == 3)
+                        .map(|p| p.to_pos2());
+                painter.add(egui::Shape::line(
+                    rim.to_vec(),
+                    (3., Color32::from_black_alpha(140)),
+                ));
+                painter.add(egui::Shape::line(rim.to_vec(), (1.5, color)));
+                for at in [rear, tip, front] {
+                    painter
+                        .line_segment([points[base], points[at]], (1., color.gamma_multiply(0.55)));
+                }
+            } else {
+                for at in [rear, tip, front] {
+                    line(base, at);
+                }
+                line(rear, tip);
+                line(tip, front);
+            }
         }
         for (i, p) in points.into_iter().enumerate() {
+            if !visible(i) {
+                continue;
+            }
             painter.circle_filled(
                 p,
                 if active == Some(i) { 7. } else { 5. },
@@ -282,42 +631,38 @@ impl Photo {
             );
             painter.circle_stroke(
                 p,
-                5.,
-                (
-                    2.,
-                    if matches!(i, 6 | 7 | 9 | 10) {
-                        Color32::GOLD
-                    } else {
-                        accent
-                    },
-                ),
+                if active == Some(i) { 7. } else { 5. },
+                (2., guide_color(i)),
             );
         }
         if let Some(index) = active {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
-            let (ru, en) = LABELS[index];
-            response.on_hover_text(pick(ru, en));
+            response.on_hover_text(guide_label(index));
         }
         None
     }
 
     pub(super) fn hint(&self) -> &'static str {
-        if !self.guides {
+        if self.mode == Mode::Original {
+            return pick(
+                "Исходное фото · Для разметки нажмите «Контур».",
+                "Original photo · Select Outline to show the landmarks.",
+            );
+        }
+        if self.mode == Mode::Sampler {
             pick(
                 "Щёлкните на фото, чтобы взять цвет.",
                 "Click the photo to sample a colour.",
             )
         } else if self.points[0].distance(self.points[1]) < 0.001 {
-            pick("Разведите точки рта и основания хвоста.", "Separate the mouth and tail base.")
-        } else if self.detected {
             pick(
-                "Уточните точки перетаскиванием. Золотые точки сразу меняют спинной плавник.",
-                "Drag to refine. Gold points reshape the dorsal fin live.",
+                "Разведите точки рта и основания хвоста.",
+                "Separate the mouth and tail base.",
             )
         } else {
             pick(
-                "Совместите точки с контуром. Золотые точки сразу меняют спинной плавник.",
-                "Align points with the outline. Gold points reshape the dorsal fin live.",
+                "Тяните точки за фото. Удерживайте у края панели, чтобы двигать дальше.",
+                "Drag points beyond the photo. Hold at the panel edge to keep extending.",
             )
         }
     }

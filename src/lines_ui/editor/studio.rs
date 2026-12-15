@@ -1,4 +1,4 @@
-use super::{photo::Photo, *};
+use super::{photo::{Mode, Photo}, *};
 use VisualMeasure as M;
 use fish_art::InspectionAngle;
 use guppy_garden::lineage::DecorativeSpot;
@@ -18,22 +18,34 @@ enum Panel {
     Standard,
 }
 
+type Change = (GenotypeSpec, Option<photo::GuideState>);
+
 #[derive(Default)]
 pub(super) struct Studio {
     panel: Panel,
     photo: Option<Photo>,
+    sample: bool,
+    previous_photo: Option<Photo>,
     error: Option<&'static str>,
     region: Option<ColorRegion>,
     angle: InspectionAngle,
     animate: bool,
     compare_lengths: bool,
     spot: usize,
-    undo: Vec<GenotypeSpec>,
-    redo: Vec<GenotypeSpec>,
+    undo: Vec<Change>,
+    redo: Vec<Change>,
     dragging: bool,
 }
 
 impl Studio {
+    fn exchange(&mut self, spec: &mut GenotypeSpec, (saved, state): Change) -> Change {
+        let current = (std::mem::replace(spec, saved), self.photo.as_ref().map(Photo::state));
+        if let (Some(photo), Some(state)) = (&mut self.photo, state) {
+            photo.restore(state);
+        }
+        current
+    }
+
     fn history(&mut self, ui: &mut Ui, spec: &mut GenotypeSpec) {
         if ui
             .add_enabled(
@@ -43,7 +55,8 @@ impl Studio {
             .clicked()
             && let Some(old) = self.undo.pop()
         {
-            self.redo.push(std::mem::replace(spec, old));
+            let current = self.exchange(spec, old);
+            self.redo.push(current);
         }
         if ui
             .add_enabled(
@@ -53,7 +66,8 @@ impl Studio {
             .clicked()
             && let Some(next) = self.redo.pop()
         {
-            self.undo.push(std::mem::replace(spec, next));
+            let current = self.exchange(spec, next);
+            self.undo.push(current);
         }
     }
 
@@ -65,37 +79,78 @@ impl Studio {
         }
     }
 
-    fn source(&mut self, ui: &mut Ui, spec: &mut GenotypeSpec) {
-        let mut result = photo_io::pick_photo(ui);
+    fn show_sample(&mut self, ctx: &egui::Context, guide: &field_guide::GuidePage,
+                   strain: Strain, spec: &GenotypeSpec) {
+        if !self.sample {
+            self.previous_photo = self.photo.take();
+            self.photo = guide.model_photo(strain, spec.sex).map(|image| {
+                let mut photo = Photo::new(ctx, image);
+                photo.load_fins(spec);
+                photo
+            });
+            self.sample = true;
+        }
+        if let Some(photo) = &mut self.photo {
+            photo.mode = Mode::Original;
+            self.angle = self.side();
+        }
+        self.error = None;
+    }
+
+    fn source(&mut self, ui: &mut Ui, spec: &mut GenotypeSpec,
+              guide: &field_guide::GuidePage, strain: Strain) {
+        let result = photo_io::pick_photo(ui);
         if ui
-            .button(pick("Образец", "Example"))
+            .selectable_label(self.sample && self.photo.as_ref().is_none_or(|p| p.mode == Mode::Original),
+                              pick("Образец", "Example"))
             .on_hover_text(pick(
-                "Встроенное фото выбранного пола",
-                "Bundled photo for the selected sex",
+                "Исходное фото выбранной линии и пола из атласа без разметки",
+                "Original atlas photo for this strain and sex without landmarks",
             ))
             .clicked()
         {
-            result = Some(Ok(photo::example(spec.sex)));
+            self.show_sample(ui.ctx(), guide, strain, spec);
         }
         match result {
             Some(Ok(image)) => {
-                self.photo = Some(Photo::new(ui.ctx(), image));
+                let mut photo = Photo::new(ui.ctx(), image);
+                photo.load_fins(spec);
+                self.photo = Some(photo);
+                self.sample = false;
+                self.previous_photo = None;
                 self.angle = self.side();
                 self.error = None;
             }
             Some(Err(message)) => self.error = Some(message),
             None => {}
         }
-        if self.photo.is_some() && ui.button(pick("Убрать", "Clear")).clicked() {
+        if self.sample && self.previous_photo.is_some()
+            && ui.button(pick("К прежнему фото", "Previous photo")).clicked()
+        {
+            self.photo = self.previous_photo.take();
+            self.sample = false;
+            self.angle = self.side();
+            self.error = None;
+        }
+        if (self.photo.is_some() || self.sample) && ui.button(pick("Убрать", "Clear")).clicked() {
             self.photo = None;
+            self.previous_photo = None;
+            self.sample = false;
             self.error = None;
             self.angle = self.side();
         }
         if let Some(photo) = &mut self.photo {
             ui.separator();
-            ui.selectable_value(&mut photo.guides, true, pick("Контур", "Outline"));
-            ui.selectable_value(&mut photo.guides, false, pick("Пипетка", "Sampler"));
-            if photo.guides {
+            if !self.sample {
+                ui.selectable_value(&mut photo.mode, Mode::Original, pick("Фото", "Photo"));
+            }
+            ui.selectable_value(&mut photo.mode, Mode::Outline, pick("Контур", "Outline"));
+            ui.selectable_value(&mut photo.mode, Mode::Sampler, pick("Пипетка", "Sampler"));
+            if photo.mode == Mode::Original {
+                return;
+            }
+            if photo.mode == Mode::Outline {
+                photo.parts(ui, spec);
                 if ui.button(pick("Отразить точки", "Flip points")).clicked() {
                     photo.reflect_guides();
                 }
@@ -112,8 +167,8 @@ impl Studio {
                     });
             }
             let hint = pick(
-                "Высота тела, форма, длина и угол хвоста, форма, высота и длина спинного плавника. Проверьте точки на фото в профиль.",
-                "Body depth, tail shape, length and angle, dorsal shape, height and length. Check the points on a side photo.",
+                "Перенести выбранную часть. «Все точки» переносит высоту корпуса, отмеченные промеры и все пять контуров плавников.",
+                "Apply the selected part. All points applies body depth, adjusted measurements and all five fin outlines.",
             );
             if ui
                 .button(pick("Взять пропорции", "Fit shape"))
@@ -137,7 +192,7 @@ impl Studio {
             {
                 photo.palette(spec);
             }
-        } else {
+        } else if !self.sample {
             ui.weak(pick(
                 "Перетащите фото одной рыбки в профиль · PNG / JPEG",
                 "Drop a side photo of one fish · PNG / JPEG",
@@ -173,7 +228,7 @@ impl Studio {
                 // Fit a 71 mm adult with this shape so length edits visibly
                 // scale the specimen instead of zooming it back to full size.
                 if compare_lengths {
-                    fit * f32::from(fish.body_length_mm) / 71.
+                    fit * f32::from(fish.dimension(M::BodyLength)) / 71.
                 } else {
                     fit
                 }
@@ -224,6 +279,13 @@ impl Studio {
                     }
                 }
                 small(ui, photo.hint());
+            } else if self.sample {
+                let painter = ui.painter_at(rect);
+                painter.rect_filled(rect, 6., egui::Color32::from_rgb(6, 23, 29));
+                painter.text(rect.center(), egui::Align2::CENTER_CENTER,
+                    pick("Для этой линии и пола нет снимка в атласе.\nМожно открыть своё фото.",
+                         "No atlas photo for this strain and sex.\nYou can open your own photo."),
+                    egui::TextStyle::Body.resolve(ui.style()), ui.visuals().text_color());
             } else {
                 let mut reference = GenotypeSpec::from_strain(Strain::BackgroundGrey, sex);
                 reference.set_tail_form(standard);
@@ -313,10 +375,12 @@ impl AtlasEditor {
         if std::mem::take(&mut self.initial_photo)
             && guide
                 .edit_target()
-                .is_some_and(|(strain, _)| strain == self.strain)
+                .is_some_and(|target| target == self.target())
             && let Some(image) = guide.edit_photo()
         {
-            self.studio.photo = Some(Photo::new(ui.ctx(), image));
+            let mut photo = Photo::new(ui.ctx(), image);
+            photo.load_fins(&self.spec);
+            self.studio.photo = Some(photo);
             self.studio.angle = self.studio.side();
         }
         let (strain, sex) = self.target();
@@ -428,7 +492,11 @@ impl AtlasEditor {
                 Action::Close => return true,
                 Action::Switch(target, sex) => {
                     let mut next = Self::new(catalogue, target, sex);
-                    if target == strain {
+                    if self.studio.sample {
+                        next.initial_photo = false;
+                        next.studio.panel = self.studio.panel;
+                        next.studio.show_sample(ui.ctx(), guide, target, &next.spec);
+                    } else if target == strain {
                         next.studio.photo = self.studio.photo.take();
                         next.initial_photo = false;
                         next.studio.angle = next.studio.side();
@@ -443,10 +511,11 @@ impl AtlasEditor {
         let studio = &mut self.studio;
         let spec = &mut self.spec;
         let before = *spec;
+        let guides = studio.photo.as_ref().map(Photo::state);
         if restore {
             *spec = original;
         }
-        crate::appearance::control_row(ui, |ui| studio.source(ui, spec));
+        crate::appearance::control_row(ui, |ui| studio.source(ui, spec, guide, strain));
         if let Some(error) = studio.error {
             ui.colored_label(ui.visuals().error_fg_color, error);
         }
@@ -492,8 +561,14 @@ impl AtlasEditor {
                 }
                 if ui.selectable_label(current == panel, label).clicked() {
                     studio.panel = panel;
-                    if let Some(photo) = studio.photo.as_mut() {
-                        photo.guides = !matches!(panel, Panel::Colour | Panel::Spots);
+                    if let Some(photo) = studio.photo.as_mut()
+                        && photo.mode != Mode::Original
+                    {
+                        photo.mode = if matches!(panel, Panel::Colour | Panel::Spots) {
+                            Mode::Sampler
+                        } else {
+                            Mode::Outline
+                        };
                     }
                 }
             }
@@ -503,17 +578,18 @@ impl AtlasEditor {
             &guppy_garden::localized_format!(
                 "Корпус {} мм · высота {}%    Хвост {}% · {}°    Спинной {} × {}%    Анальный {}% · грудные {}% · брюшные {}%",
                 "Body {} mm · depth {}%    Tail {}% · {}°    Dorsal {} × {}%    Anal {}% · pectoral {}% · pelvic {}%",
-                look.body_length_mm,
-                look.body_depth_pct,
-                look.tail_length,
-                look.tail_angle,
-                look.dorsal_length_pct,
-                look.dorsal_height_pct,
-                look.anal_scale_pct,
-                look.pectoral_scale_pct,
-                look.pelvic_scale_pct
+                look.dimension(M::BodyLength),
+                look.dimension(M::BodyDepth),
+                look.dimension(M::TailLength),
+                look.dimension(M::TailAngle),
+                look.dimension(M::DorsalLength),
+                look.dimension(M::DorsalHeight),
+                look.dimension(M::AnalScale),
+                look.dimension(M::PectoralScale),
+                look.dimension(M::PelvicScale)
             ),
         );
+        let before_settings = *spec;
         // Keep the specimen, reference, tabs and save action fixed even at high UI zoom.
         egui::ScrollArea::vertical()
             .id_salt(("fish-settings", current as u8))
@@ -582,10 +658,14 @@ impl AtlasEditor {
                         ui,
                         self.standard,
                         look,
-                        look.body_length_mm as f32,
+                        look.dimension(M::BodyLength) as f32,
                     );
                 }
             });
+        if *spec != before_settings && let Some(photo) = &mut studio.photo
+        {
+            photo.load_fins(spec);
+        }
         let down = ui.input(|i| i.pointer.primary_down());
         if *spec != before {
             self.message.clear();
@@ -593,7 +673,7 @@ impl AtlasEditor {
                 if studio.undo.len() == 48 {
                     studio.undo.remove(0);
                 }
-                studio.undo.push(before);
+                studio.undo.push((before, guides));
                 studio.redo.clear();
             }
             studio.dragging = down;
@@ -662,12 +742,12 @@ fn spots(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance, index: &mut usi
                 egui::Slider::new(&mut spot.center[i], 0..=100)
                     .text([pick("Вдоль", "Along"), pick("Поперёк", "Across")][i]),
             );
-            col.add(egui::Slider::new(&mut spot.radii[i], 1..=60).text(
-                [
-                    pick("Радиус по длине", "Length radius"),
-                    pick("Радиус по высоте", "Height radius"),
-                ][i],
-            ));
+            col.horizontal(|ui| {
+                let label = [pick("Радиус по длине", "Length radius"),
+                    pick("Радиус по высоте", "Height radius")][i];
+                dimension_control(ui, &mut spot.radii[i], 1, 100, u16::MAX);
+                ui.label(label);
+            });
         }
     });
     if spot != initial {
@@ -675,11 +755,41 @@ fn spots(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance, index: &mut usi
     }
 }
 
+// Keep the scale fixed during a drag so the pointer can travel past the last tick.
+fn dimension_control(ui: &mut Ui, value: &mut u16, min: u16, track: u16, max: u16) -> bool {
+    let before = *value;
+    let slider = ui.add(
+        egui::Slider::new(value, min..=track)
+            .show_value(false)
+            .clamping(egui::SliderClamping::Never),
+    );
+    if slider.dragged() && track < max {
+        if let Some(pos) = slider.interact_pointer_pos() {
+            let beyond = pos.x - slider.rect.right();
+            if beyond > 0. {
+                let extra = beyond * f32::from(track - min) / slider.rect.width().max(1.);
+                *value = track.saturating_add(extra.round() as u16).min(max);
+            }
+        }
+    }
+    let number = ui.add(egui::DragValue::new(value).range(min..=max));
+    if track < max {
+        number.on_hover_text(pick(
+            "Введите число или потяните ползунок за правый край шкалы.",
+            "Type a number or drag the slider past the right edge.",
+        ));
+    }
+    *value != before
+}
+
 fn sliders(ui: &mut Ui, spec: &mut GenotypeSpec, measures: &[M]) {
     for &measure in measures {
         ui.push_id(measure as u8, |ui| {
             let mut value = displayed_measure(spec, measure);
-            let range = displayed_range(spec, measure);
+            let min = u16::from(measure == M::BodyLength);
+            let max = if measure == M::TailAngle { 180 } else { u16::MAX };
+            // The track covers common proportions. The number remains editable beyond it.
+            let track = if measure == M::TailAngle { 180 } else { u16::from(*measure.range().end()) };
             ui.horizontal(|ui| {
                 let width = ui.available_width();
                 let label = measure.label();
@@ -689,10 +799,7 @@ fn sliders(ui: &mut Ui, spec: &mut GenotypeSpec, measures: &[M]) {
                 )
                 .on_hover_text(label);
                 ui.spacing_mut().slider_width = (ui.available_width() - 62.).max(40.);
-                if ui
-                    .add(egui::Slider::new(&mut value, range).clamping(egui::SliderClamping::Edits))
-                    .changed()
-                {
+                if dimension_control(ui, &mut value, min, track, max) {
                     set_displayed_measure(spec, measure, value);
                 }
             });
@@ -719,7 +826,7 @@ fn fin_forms(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance) {
         egui::ComboBox::from_id_salt("appearance-tail-form")
             .width(ui.available_width().min(250.))
             .truncate()
-            .selected_text(look.tail_form.label())
+            .selected_text(if look.fin_contours[4].is_some() { pick("По точкам", "Traced") } else { look.tail_form.label() })
             .show_ui(ui, |ui| {
                 for &form in TailForm::ALL {
                     if ui
@@ -736,7 +843,7 @@ fn fin_forms(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance) {
         egui::ComboBox::from_id_salt("appearance-dorsal-form")
             .width(ui.available_width().min(250.))
             .truncate()
-            .selected_text(look.dorsal_form.label())
+            .selected_text(if look.fin_contours[3].is_some() { pick("По точкам", "Traced") } else { look.dorsal_form.label() })
             .show_ui(ui, |ui| {
                 for &form in DorsalForm::ALL {
                     if dorsal_form_option(ui, look.dorsal_form, form) {
@@ -770,13 +877,13 @@ fn region_colour(
         if let Some(photo) = &mut studio.photo {
             if ui
                 .selectable_label(
-                    !photo.guides && studio.region.unwrap_or(ColorRegion::Body) == region,
+                    photo.mode == Mode::Sampler && studio.region.unwrap_or(ColorRegion::Body) == region,
                     region.label(),
                 )
                 .clicked()
             {
                 studio.region = Some(region);
-                photo.guides = false;
+                photo.mode = Mode::Sampler;
             }
         } else {
             ui.label(region.label());

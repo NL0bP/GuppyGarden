@@ -10,11 +10,14 @@ use bevy_egui::egui::{
 };
 use guppy_garden::{
     Sex,
-    lineage::{Appearance, DorsalForm, DUMBO, RIBBON, TailForm},
+    lineage::{Appearance, VisualMeasure, DorsalForm, DUMBO, RIBBON, TailForm},
 };
 use std::sync::OnceLock;
 
 mod fan;
+mod trace_uv;
+mod traced;
+pub(crate) use traced::{fin_landmarks, contour_dimensions, fan_outline};
 mod caudal;
 mod fin_rest;
 mod maternity;
@@ -76,16 +79,19 @@ fn c7_parent_has_short_shallow_outer_rays_and_a_round_female_fan() {
 
 impl Caudal {
     fn new(sex: Sex, look: Appearance, aspect: f32) -> Self {
-        let ratio = f32::from(look.tail_length.clamp(12, 120)) / 100.;
+        let ratio = f32::from(look.dimension(VisualMeasure::TailLength)) / 100.;
         let base = ratio / (1. + ratio);
-        let half_angle = (f32::from(look.tail_angle.clamp(12, 122)) * 0.5).to_radians();
+        let half_angle = (f32::from(look.dimension(VisualMeasure::TailAngle)) * 0.5).to_radians();
         // A rounded fan is bounded by the outer ray length. Extending its
         // terminal rays all the way to the plane of the middle ray creates
         // the tall, narrow contour of a delta at large opening angles.
         let roundness = if look.tail_form == TailForm::Fan {
-            smooth(81., 107., f32::from(look.tail_angle))
+            smooth(81., 107., f32::from(look.dimension(VisualMeasure::TailAngle)))
         } else { 0. };
-        let stock_height = base * egui::lerp(half_angle.tan()..=half_angle.sin(), roundness);
+        // Beyond the old range, open the outer rays around the joint
+        // instead of extending a tangent to infinity at 180 degrees.
+        let flat = half_angle.sin() / half_angle.cos().max(61_f32.to_radians().cos());
+        let stock_height = base * egui::lerp(flat..=half_angle.sin(), roundness);
         let opening = fan::half_opening(&look);
         let height = egui::lerp(stock_height..=base * 0.92 * opening.sin(), fan::opening_dose(&look));
         Self {
@@ -126,8 +132,8 @@ impl Caudal {
         // Use the inherited proportions, so fish already in the nursery and
         // offspring with the same fin measurements share the same contour.
         let (length, spread) = if sex == Sex::Dam { (0.76, 0.92) } else { (1., 1.) };
-        smooth(61., 69., f32::from(self.look.tail_length) / length)
-            * smooth(84., 95., f32::from(self.look.tail_angle) / spread)
+        smooth(61., 69., f32::from(self.look.dimension(VisualMeasure::TailLength)) / length)
+            * smooth(84., 95., f32::from(self.look.dimension(VisualMeasure::TailAngle)) / spread)
     }
 
     fn ray(&self, q: f32, broad_fan: f32) -> (f32, f32) {
@@ -222,7 +228,7 @@ impl Caudal {
             let (vertical, axial) = (outline_q * half).sin_cos();
             let radius = 1. - scalloped - notch - 0.018 * s * s - 0.013 * q - 0.14 * smooth(0.82, 1., s);
             (egui::lerp(adult..=radius * axial, dose),
-             egui::lerp(outline_q * height..=radius * vertical / half.sin(), dose))
+             egui::lerp(outline_q * height..=radius * vertical / half.sin().max(f32::EPSILON), dose))
         } else {
             (adult, outline_q * height)
         };
@@ -231,6 +237,11 @@ impl Caudal {
         if let Some((outline, dose)) = caudal::measured_rim(self, q) {
             let quality = 1. - scalloped - notch;
             rim = egui::lerp(rim..=vec2(outline.x * (quality + bow), outline.y * quality), dose);
+        }
+        if self.look.tail_angle > 122 && dose < 1. {
+            let half = fan::half_opening(&self.look);
+            let factor = half.cos().max(0.) / 61_f32.to_radians().cos();
+            rim.x *= 1. - (1. - factor) * s * s * (1. - dose);
         }
         (egui::lerp(early..=rim.x, grown), egui::lerp(q * 0.80..=rim.y, grown))
     }
@@ -264,7 +275,7 @@ impl Caudal {
         let root = tail_root(sex);
         let along = (u - root) / (1. - root);
         let trunk = smooth(0.01, 0.31, along);
-        let depth = f32::from(self.look.body_depth_pct);
+        let depth = f32::from(self.look.dimension(VisualMeasure::BodyDepth));
         let flank_change = if sex == Sex::Sire {
             let (top, bottom) = motion::body_section(sex, u);
             // Follow the source belly toward the jaw. A thin flank must not
@@ -299,7 +310,7 @@ impl Caudal {
             // The muzzle rings curve back towards the cheek. Keep that small
             // turn intact so neighbouring sections cannot cross on short heads.
             let weight = smooth(0.47, 0.83, along) * (1. - smooth(0.88, 0.985, along));
-            let extra = (f32::from(self.look.head_length_pct) - 100.) / 100.;
+            let extra = (f32::from(self.look.dimension(VisualMeasure::HeadLength)) - 100.) / 100.;
             station - (LIP - src) * self.body_scale * weight * extra
         } else {
             station
@@ -317,7 +328,7 @@ impl Caudal {
         let dorsal_side = ((bottom - v) / (bottom - top).max(0.01)).clamp(0., 1.);
         let dose = f32::from(self.look.line_pigments.white_body) / 255. * self.age.fins();
         let lift = 0.047 * (1. - self.base) * shoulder * dorsal_side * dose;
-        v - lift / (self.aspect * self.body_scale * depth)
+        v - lift / (self.aspect * self.body_scale * depth.max(0.001))
     }
 
     fn lower_fin_point(&self, sex: Sex, src: f32, v: f32, bottom: f32) -> (f32, f32) {
@@ -375,18 +386,18 @@ impl Caudal {
     }
 
     fn length_per_size(&self) -> f32 {
-        2. * f32::from(self.look.body_length_mm) / (28. * 1.62 * (1. - self.base))
+        2. * f32::from(self.look.dimension(VisualMeasure::BodyLength)) / (28. * 1.62 * (1. - self.base))
     }
 
     fn paired_pelvics(&self) -> bool {
-        self.sex == Sex::Dam || self.volume
+        self.sex == Sex::Dam || self.volume || self.look.fin_contours[2].is_some()
             || self.look.pelvic_scale_pct != 100 || self.look.pelvic_spread_pct != 100
     }
 
     fn envelope(&self) -> f32 {
         let body = (1. - self.base) * 0.01;
-        let half_depth = f32::from(self.look.body_depth_pct) * 0.5;
-        let upper = body * (half_depth + f32::from(self.look.dorsal_height_pct));
+        let half_depth = f32::from(self.look.dimension(VisualMeasure::BodyDepth)) * 0.5;
+        let upper = body * (half_depth + f32::from(self.look.dimension(VisualMeasure::DorsalHeight)));
         let [reach, drop] = self.look.lower_ribbon_pct.map(f32::from);
         // A ray's measured drop is its central stroke. Allow for the sideways
         // spread of the pair and the changing angle of the distal membrane.
@@ -554,6 +565,7 @@ impl FishPose<'_> {
 }
 
 fn tail(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, shape: &Caudal) {
+    if traced::paint(mesh, depths, fish, shape, 4, 0., 0.) { return; }
     let male = sex == Sex::Sire;
     let root_mid = if male { 0.501 } else { 0.539 };
     let root_half = if male { 0.083 } else { 0.154 };
@@ -714,8 +726,10 @@ fn axial_column(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex
 
 fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, shape: &Caudal) {
     axial_column(mesh, depths, fish, sex, shape);
+    let custom_anal = traced::paint(mesh, depths, fish, shape, 0, 0., 0.);
     if shape.volume {
         volume::paint(mesh, depths, fish, sex, shape, None);
+        if custom_anal { return; }
         if sex == Sex::Sire {
             volume::gonopodium(mesh, depths, fish, shape);
         } else {
@@ -735,7 +749,7 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
     let start = if sex == Sex::Sire { 6 } else { 3 };
     let stations = &STATIONS[start..];
     let anal_joint = if sex == Sex::Sire { 0.636 } else { 0.446 };
-    let anal_spread = f32::from(shape.look.anal_spread_pct) / 100.;
+    let anal_spread = f32::from(shape.look.dimension(VisualMeasure::AnalSpread)) / 100.;
     let paired_male = sex == Sex::Sire && shape.paired_pelvics();
     let first = mesh.vertices.len() as u32;
     let joint_radius = caudal::joint_radius(shape, sex);
@@ -773,7 +787,7 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
                 let mut fin_scale = 1.;
                 let mut axial = 0.;
                 if src_u < anal_joint && shaped_v > bottom {
-                    fin_scale = f32::from(shape.look.anal_scale_pct) / 100.;
+                    fin_scale = f32::from(shape.look.dimension(VisualMeasure::AnalScale)) / 100.;
                     // The atlas stores a downward fan in females and a horizontal,
                     // slender bundle in males. Spread across the respective axis.
                     if sex == Sex::Dam && src_u >= 0.30 {
@@ -819,6 +833,9 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
             for row in 0..ROW_COUNT - 1 {
                 // In the flat male atlas the folded pelvic rays sit below the
                 // belly. Omit that patch when the paired meshes take their place.
+                if custom_anal && row >= 9 && stations[col] < anal_joint {
+                    continue;
+                }
                 if paired_male && row >= 9 && (0.65..0.75).contains(&stations[col]) {
                     continue;
                 }
@@ -851,12 +868,15 @@ fn pelvic_fin(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, shape
     let base = shape.body_station(sex, src);
     let width = if shape.volume { volume::pelvic_width(shape, src, depth) } else { 1. };
     let girth = (bottom - top) * shape.aspect * shape.body_scale * depth * 0.13 * width;
+    if traced::paint(mesh, depths, fish, shape, 2, side, girth) {
+        return;
+    }
     let ribbon = if shape.look.ornaments & RIBBON != 0 { 1.38 } else { 1. };
     let scale = shape.body_scale * ribbon * (if male { 0.64 } else { 1. })
         * (0.36 + 0.64 * shape.age.fins())
-        * (f32::from(shape.look.pelvic_scale_pct) / 100.);
+        * (f32::from(shape.look.dimension(VisualMeasure::PelvicScale)) / 100.);
     let colour = fins::lit(fish.light, if side * fish.pose.yaw.cos() > 0. { 1. } else { 0.80 });
-    let spread = f32::from(shape.look.pelvic_spread_pct) / 100.;
+    let spread = f32::from(shape.look.dimension(VisualMeasure::PelvicSpread)) / 100.;
     pelvic::paint_with_spread(mesh, fish.pose, side, scale, spread, pelvic::LINE_UV, |mesh, offset, uv| {
         // The photographed pelvics trail back along the belly. Keep the
         // leading edge below the flank and the trailing rays tucked in.
@@ -884,6 +904,9 @@ fn pectoral(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Se
     } else {
         (bottom - top) * insertion_depth * shape.aspect * shape.body_scale * depth
     };
+    if traced::paint(mesh, depths, fish, shape, 1, side, girth) {
+        return;
+    }
     let v = shape.shoulder_v(src, v, depth);
     let joint = fish.spatial_point(u, shape.body_y(anchor, v, depth), side * girth, spine);
     let dumbo = if shape.look.ornaments & DUMBO != 0 {
@@ -925,8 +948,8 @@ fn pectoral(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Se
         (1. - fish.effort + 0.16 * fish.display).clamp(0., 1.),
         vec2(ATLAS_WIDTH, ATLAS_HEIGHT),
         fish.light,
-        f32::from(shape.look.pectoral_scale_pct) / 100.,
-        f32::from(shape.look.pectoral_spread_pct) / 100.,
+        f32::from(shape.look.dimension(VisualMeasure::PectoralScale)) / 100.,
+        f32::from(shape.look.dimension(VisualMeasure::PectoralSpread)) / 100.,
     );
 }
 
@@ -959,8 +982,8 @@ fn traced_dorsal(
     };
     let origin = back(insert);
     let controls = rim.map(|[x, y]| origin + vec2(
-        f32::from(x) * f32::from(shape.look.dorsal_length_pct),
-        -f32::from(y) * f32::from(shape.look.dorsal_height_pct),
+        f32::from(x) * f32::from(shape.look.dimension(VisualMeasure::DorsalLength)),
+        -f32::from(y) * f32::from(shape.look.dimension(VisualMeasure::DorsalHeight)),
     ) * (body / 100000.));
     let base_span = ((origin.x - controls[0].x).max(0.) / body).min(insert);
     let first = mesh.vertices.len() as u32;
@@ -1003,6 +1026,9 @@ fn dorsal(
     sex: Sex,
     shape: &Caudal,
 ) -> DorsalRows {
+    if traced::paint(mesh, depths, fish, shape, 3, 0., 0.) {
+        return DorsalRows { nodes: NODES.len(), root_first: true };
+    }
     if let DorsalForm::Free { attachment, rim } = shape.look.dorsal_form {
         return traced_dorsal(mesh, depths, fish, sex, shape, attachment, rim);
     }
@@ -1024,12 +1050,12 @@ fn dorsal(
     };
     let root = tail_root(sex);
     let grass = if !custom && shape.grass_delta() { shape.age.fins() } else { 0. };
-    let length_pct = f32::from(shape.look.dorsal_length_pct);
+    let length_pct = f32::from(shape.look.dimension(VisualMeasure::DorsalLength));
     let trailing = if custom { 0. } else {
         0.17 * f32::from(shape.look.fin_folds.trailing_dorsal)
             * shape.age.fins() * (1. - shape.base)
     };
-    let height_pct = f32::from(shape.look.dorsal_height_pct);
+    let height_pct = f32::from(shape.look.dimension(VisualMeasure::DorsalHeight));
     let slack = fin_rest::slack(fish, &shape.look);
     let length = length_pct / 100. * (1. - root) / source_length;
     let height = height_pct / 100. / source_height;
@@ -1287,7 +1313,8 @@ pub(super) fn paint(
     // The usual portrait envelope does not include exceptional free rays
     // (especially enlarged Dumbo ears and dorsal overhang). Only refit
     // edited extremes, leaving the common millimetre scale intact otherwise.
-    let large_fins = matches!(look.dorsal_form, DorsalForm::Free { .. })
+    let large_fins = look.fin_contours.iter().any(Option::is_some)
+        || look.extended_dimensions.iter().any(|&v| v != 0) || matches!(look.dorsal_form, DorsalForm::Free { .. })
         || look.dorsal_length_pct > 96 || look.dorsal_height_pct > 70
         || look.anal_scale_pct > 200 || look.pectoral_scale_pct > 200 || look.pelvic_scale_pct > 200
         || look.anal_spread_pct > 100 || look.pectoral_spread_pct > 100 || look.pelvic_spread_pct > 100;

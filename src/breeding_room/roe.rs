@@ -16,6 +16,9 @@ const HEADERS: &[(u8, &[u8])] = &[
     (EDITOR_APPEARANCE_VERSION, b"GGROE 6\n"),
     (EXTENDED_SHAPE_VERSION, b"GGROE 7\n"),
     (8, b"GGROE 8\n"),
+    (9, b"GGROE 9\n"),
+    (10, b"GGROE 10\n"),
+    (11, b"GGROE 11\n"),
 ];
 
 pub(super) fn versioned_payload<'a>(

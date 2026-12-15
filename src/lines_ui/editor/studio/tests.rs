@@ -140,7 +140,7 @@ fn studio_fits_real_profiles_and_retains_rendered_genome_after_export() {
             let p = point(&frame(&ctx, session, size, vec![]), label);
             click(&ctx, session, size, p);
         };
-        press(&mut session, "Образец");
+        session.model.as_mut().unwrap().studio.photo = Some(Photo::new(&ctx, photo::example(sex)));
         assert_eq!(session.model.as_ref().unwrap().spec, original);
         press(&mut session, "Взять пропорции");
         assert_ne!(session.model.as_ref().unwrap().spec, original);

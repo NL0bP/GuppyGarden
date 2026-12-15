@@ -185,6 +185,8 @@ fn stock() -> Appearance {
         pelvic_color: None,
         dorsal_tint: 0,
         flank_spot: None,
+        extended_dimensions: Default::default(),
+        fin_contours: [None; 5],
         spots: [None; 6],
         pectoral: None,
         lower_ribbon_pct: [0, 0],

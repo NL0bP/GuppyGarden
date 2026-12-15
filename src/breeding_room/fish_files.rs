@@ -23,6 +23,9 @@ const FSH_HEADERS: &[(u8, &[u8])] = &[
     (EDITOR_APPEARANCE_VERSION, b"GGFSH 7\n"),
     (EXTENDED_SHAPE_VERSION, b"GGFSH 8\n"),
     (9, b"GGFSH 9\n"),
+    (10, b"GGFSH 10\n"),
+    (11, b"GGFSH 11\n"),
+    (12, b"GGFSH 12\n"),
 ];
 const MAX_SNAPSHOT_SIDE: usize = 512;
 const MAX_PNG_BYTES: usize = 256 * 1024;
