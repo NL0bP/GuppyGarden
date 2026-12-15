@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 121
+
+- Free dorsal contours are stored in the genome and inherited. Fish with these contours use GGFSH 9 and GGROE 8. Landmark order no longer blocks fitting or sampling.
+
 ## Build 120
 
 - Four gold landmarks trace the dorsal fin for shape fitting. Photo guides can now move beyond the image edges.

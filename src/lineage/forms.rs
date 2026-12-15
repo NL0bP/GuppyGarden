@@ -141,6 +141,9 @@ pub enum DorsalForm {
     Halfmoon,
     CurvedPointed,
     ShortRounded,
+    /// Attachment from the tail joint (thousandths of body length), then
+    /// rear, peak and leading edge in thousandths of the two fin measures.
+    Free { attachment: i16, rim: [[i16; 2]; 3] },
 }
 
 impl DorsalForm {
@@ -196,6 +199,7 @@ impl DorsalForm {
             Self::LongRounded => tr("Удлинённый округлый"),
             Self::Halfmoon => tr("Парусообразный"),
             Self::CurvedPointed => tr("Изогнутое остриё"),
+            Self::Free { .. } => guppy_garden::localization::pick("По точкам", "Custom outline"),
             Self::ShortRounded => tr("Короткий округлый"),
         }
     }
@@ -217,7 +221,7 @@ impl DorsalForm {
             .clamp(0., 1.)
         };
         match self {
-            Self::Natural => 1.,
+            Self::Natural | Self::Free { .. } => 1.,
             Self::CompactRound => 0.03 + 0.88 * ellipse,
             Self::TallFan => 0.06 + 0.94 * broad,
             Self::PhoenixRibbon => {
@@ -258,7 +262,7 @@ impl DorsalForm {
 
     fn outline(self) -> [i16; 5] {
         match self {
-            Self::Natural => [45, 70, 40, 0, 40],
+            Self::Natural | Self::Free { .. } => [45, 70, 40, 0, 40],
             Self::CompactRound => [25, 82, 22, 0, 88],
             Self::TallFan => [62, 100, 57, 0, 82],
             Self::PhoenixRibbon => [68, 87, 15, 24, 45],
@@ -277,6 +281,19 @@ impl DorsalForm {
     pub(crate) fn intermediate(first: Self, second: Self) -> Self {
         if first == second {
             return first;
+        }
+        // A traced contour is expressed over a preset. Blend two traced
+        // contours point by point without changing the inherited alleles.
+        match (first, second) {
+            (Self::Free { attachment: a, rim: r }, Self::Free { attachment: b, rim: s }) => {
+                let mean = |x: i16, y: i16| ((i32::from(x) + i32::from(y)) / 2) as i16;
+                return Self::Free {
+                    attachment: mean(a, b),
+                    rim: std::array::from_fn(|i| std::array::from_fn(|j| mean(r[i][j], s[i][j]))),
+                };
+            }
+            (free @ Self::Free { .. }, _) | (_, free @ Self::Free { .. }) => return free,
+            _ => {}
         }
         let a = first.outline();
         let b = second.outline();

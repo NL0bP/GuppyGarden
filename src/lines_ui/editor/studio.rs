@@ -116,10 +116,7 @@ impl Studio {
                 "Body depth, tail shape, length and angle, dorsal shape, height and length. Check the points on a side photo.",
             );
             if ui
-                .add_enabled(
-                    photo.valid(),
-                    egui::Button::new(pick("Взять пропорции", "Fit shape")),
-                )
+                .button(pick("Взять пропорции", "Fit shape"))
                 .on_hover_text(hint)
                 .clicked()
             {
@@ -131,10 +128,7 @@ impl Studio {
                 };
             }
             if ui
-                .add_enabled(
-                    photo.valid(),
-                    egui::Button::new(pick("Взять цвета", "Sample colours")),
-                )
+                .button(pick("Взять цвета", "Sample colours"))
                 .on_hover_text(pick(
                     "Голова, корпус, хвост и спинной плавник по точкам на фото.",
                     "Head, body, tail and dorsal from the marked photo.",
@@ -221,7 +215,7 @@ impl Studio {
             let view = vec2(ui.available_width(), height);
             let (rect, _) = ui.allocate_exact_size(view, egui::Sense::hover());
             if let Some(photo) = &mut self.photo {
-                if let Some(rgb) = photo.draw(ui, rect) {
+                if let Some(rgb) = photo.draw(ui, rect, spec) {
                     if self.panel == Panel::Spots {
                         let spot = look.spots[self.spot].unwrap_or_else(new_spot);
                         spec.set_spot(self.spot, Some(DecorativeSpot { rgb, ..spot }));

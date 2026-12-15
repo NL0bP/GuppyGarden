@@ -8,6 +8,10 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
+## What's New in Build 121
+
+- Move the gold points to reshape the dorsal fin live, including a forward overhang. Shape fitting and colour sampling work independently.
+
 ## What's New in Build 120
 
 - Drag the four gold points to trace the dorsal fin. Guides can extend beyond the photo. **Fit shape** uses the marked outline to estimate fin shape, height and length.
@@ -16,11 +20,6 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 - Fixed stretched forehead and front-facing muzzle texture on adult 3D fish. Skin detail now follows the forehead into the chin while preserving the original photo around the gill covers.
 - Refined the upper lip and lower-jaw lighting. The updated texture is used in 3D mode and leaves flat portraits unchanged.
-
-## What's New in Build 118
-
-- Choose **Atlas → Edit model** to compare the adult 3D fish with the selected photo or video still. Adjust the head, body, tail, fins, colours and spots in one view.
-- **Save model** updates the selected strain and sex in the Atlas and screensaver. Fish already in the nursery keep their genomes. Choose **Original model** and save to undo a saved edit.
 
 ## Play in Browser
 

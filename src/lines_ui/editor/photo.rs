@@ -11,6 +11,7 @@ pub(super) struct Photo {
     texture: egui::TextureHandle,
     points: [Pos2; 11],
     dragging: Option<usize>,
+    drag_extent: Option<egui::Vec2>,
     detected: bool,
     pub(super) guides: bool,
 }
@@ -74,6 +75,7 @@ impl Photo {
             texture,
             points,
             dragging: None,
+            drag_extent: None,
             detected: found.is_some(),
             guides: true,
         }
@@ -90,104 +92,71 @@ impl Photo {
         self.detected = false;
     }
 
-    // Work in the fish's frame so a tilted or mirrored photograph yields the same ratios.
-    fn measures(&self) -> Option<[(VisualMeasure, u8); 5]> {
-        let [mouth, root, back, belly, top, bottom, origin, tip, edge, peak, shoulder] = self.points;
+    pub(super) fn fit(&self, spec: &mut GenotypeSpec) {
+        let [mouth, root, back, belly, top, bottom, _, _, edge, ..] = self.points;
         let length = mouth.distance(root);
-        if length < 8. {
-            return None;
+        if length < 0.001 {
+            return;
         }
         let axis = (mouth - root) / length;
-        let normal = axis.rot90() * axis.x.signum();
         let pct = |d: f32| (100. * d.abs() / length).round() as u8;
-        let upper = root - top;
-        let lower = root - bottom;
-        let angle = upper
-            .normalized()
-            .dot(lower.normalized())
-            .clamp(-1., 1.)
-            .acos()
-            .to_degrees();
-        let depth = (belly - back).dot(normal);
-        let up = normal * -depth.signum();
-        let height = (peak - origin).dot(up);
-        let reach = |p: Pos2| (origin - p).dot(axis);
-        let span = (origin - tip).dot(axis);
-        if (root - edge).dot(axis) <= 0.
-            || upper.dot(axis) <= 0.
-            || lower.dot(axis) <= 0.
-            || upper.dot(normal) * lower.dot(normal) >= 0.
-            || depth.abs() < 2.
-            || height < 1.
-            || reach(peak) < 0.
-            || reach(peak) > span
-            || reach(shoulder) < 0.
-            || reach(shoulder) > reach(peak)
-            || (shoulder - origin).dot(up) < 0.
-            || span < 1.
-            || axis.x.abs() < 0.3
-        {
-            return None;
+        let depth = (belly - back).dot(axis.rot90()).abs();
+        if depth > 0. {
+            set_displayed_measure(spec, VisualMeasure::BodyDepth, pct(depth));
         }
-        Some([
-            (VisualMeasure::BodyDepth, pct(depth)),
-            (VisualMeasure::TailLength, pct((root - edge).dot(axis))),
-            (VisualMeasure::TailAngle, angle.round() as u8),
-            (VisualMeasure::DorsalHeight, pct(height)),
-            (VisualMeasure::DorsalLength, pct(span)),
-        ])
+        let span = (root - edge).dot(axis).abs();
+        let upper = top - root;
+        let lower = bottom - root;
+        if upper.length_sq() > 0. && lower.length_sq() > 0. {
+            let angle = upper.normalized().dot(lower.normalized()).clamp(-1., 1.)
+                .acos().to_degrees().round() as u8;
+            let current = spec.build().map(|g| g.appearance(spec.sex).tail_form);
+            if span > 0. && matches!(current,
+                Ok(TailForm::Fan | TailForm::Round | TailForm::Triangle | TailForm::AcuteFan))
+            {
+                let rounded = (top.lerp(bottom, 0.5) - edge).dot(axis) > 0.11 * root.distance(edge);
+                spec.set_tail_form(match (rounded, pct(span), angle) {
+                    (true, 0..=34, _) => TailForm::Round,
+                    (true, _, _) => TailForm::Fan,
+                    (_, _, 0..=48) => TailForm::AcuteFan,
+                    _ => TailForm::Triangle,
+                });
+            }
+            set_displayed_measure(spec, VisualMeasure::TailAngle, angle);
+        }
+        if span > 0. {
+            set_displayed_measure(spec, VisualMeasure::TailLength, pct(span));
+        }
+        self.fit_dorsal(spec);
     }
 
-    pub(super) fn fit(&self, spec: &mut GenotypeSpec) -> bool {
-        let Some(values) = self.measures() else {
-            return false;
+    fn fit_dorsal(&self, spec: &mut GenotypeSpec) {
+        let [mouth, root, _, _, _, _, origin, rear, _, peak, shoulder] = self.points;
+        let length = mouth.distance(root);
+        if length < 0.001 {
+            return;
+        }
+        let axis = (mouth - root) / length;
+        let up = vec2(axis.y, -axis.x) * if axis.x < 0. { -1. } else { 1. };
+        let rim = [rear, peak, shoulder].map(|p| {
+            let offset = (p - origin) * (100. / length);
+            [offset.dot(axis), offset.dot(up)]
+        });
+        let extent = |i: usize| {
+            let min = rim.iter().map(|p| p[i]).fold(0., f32::min);
+            let max = rim.iter().map(|p| p[i]).fold(0., f32::max);
+            (max - min).round() as u8
         };
-        // A broad, nearly straight trailing edge is a delta. Keep unusual outlines
-        // (e.g. swords) selected by the breeder instead of trying to infer them.
-        let current = spec.build().map(|g| g.appearance(spec.sex).tail_form);
-        if matches!(
-            current,
-            Ok(TailForm::Fan | TailForm::Round | TailForm::Triangle | TailForm::AcuteFan)
-        ) {
-            let [mouth, root, _, _, top, bottom, _, _, edge, ..] = self.points;
-            let axis = (mouth - root).normalized();
-            let rounded = (top.lerp(bottom, 0.5) - edge).dot(axis) > 0.11 * root.distance(edge);
-            spec.set_tail_form(match (rounded, values[1].1, values[2].1) {
-                (true, 0..=34, _) => TailForm::Round,
-                (true, _, _) => TailForm::Fan,
-                (_, _, 0..=48) => TailForm::AcuteFan,
-                _ => TailForm::Triangle,
-            });
-        }
-        // Match relative contour samples in the fish frame, independent of photo scale.
-        let [mouth, root, back, belly, _, _, origin, rear, _, peak, shoulder] = self.points;
-        let axis = (mouth - root).normalized();
-        let normal = axis.rot90();
-        let up = normal * (back - belly).dot(normal).signum();
-        let span = (origin - rear).dot(axis);
-        let height = (peak - origin).dot(up);
-        let peak_q = (peak - rear).dot(axis) / span;
-        let shoulder_q = (shoulder - rear).dot(axis) / span;
-        let shoulder_h = (shoulder - origin).dot(up) / height;
-        let rear_h = (rear - origin).dot(up) / height;
-        let score = |form: DorsalForm| {
-            let profile = |q| form.height_profile(q);
-            let max_h = (0..=32).map(|i| profile(i as f32 / 32.)).fold(0., f32::max);
-            (1. - profile(peak_q) / max_h).powi(2)
-                + (shoulder_h - profile(shoulder_q) / max_h).powi(2)
-                + (rear_h - profile(0.) / max_h).powi(2)
-                + (height / span - max_h * 0.65).powi(2) * 0.25
-        };
-        if let Some(form) = DorsalForm::ALL.iter().copied()
-            .filter(|f| *f != DorsalForm::Natural)
-            .min_by(|a, b| score(*a).total_cmp(&score(*b)))
-        {
-            spec.set_dorsal_form(form);
-        }
-        for (m, v) in values {
-            set_displayed_measure(spec, m, v);
-        }
-        true
+        set_displayed_measure(spec, VisualMeasure::DorsalLength, extent(0));
+        set_displayed_measure(spec, VisualMeasure::DorsalHeight, extent(1));
+        // Retain signed offsets even outside the slider range and in a forward overhang.
+        let width = super::displayed_measure(spec, VisualMeasure::DorsalLength).max(1) as f32;
+        let height = super::displayed_measure(spec, VisualMeasure::DorsalHeight).max(1) as f32;
+        let fixed = |v: f32| (1000. * v).round() as i16;
+        spec.set_dorsal_form(DorsalForm::Free {
+            attachment: fixed((origin - root).dot(axis) / length),
+            rim: rim.map(|[x, y]| [fixed(x / width), fixed(y / height)]),
+        });
     }
 
     // Median of a small patch rejects specular highlights on individual scales.
@@ -220,15 +189,20 @@ impl Photo {
         }
     }
 
-    pub(super) fn draw(&mut self, ui: &mut Ui, area: Rect) -> Option<[u8; 3]> {
+    pub(super) fn draw(&mut self, ui: &mut Ui, area: Rect, spec: &mut GenotypeSpec) -> Option<[u8; 3]> {
         let painter = ui.painter_at(area);
         painter.rect_filled(area, 6., Color32::from_rgb(6, 23, 29));
         let size = self.texture.size_vec2();
         // Keep the same photo framing when switching between guides and the sampler.
         let frame = area.shrink2(vec2(area.width() * 0.055, area.height() * 0.10));
-        let scale = (frame.width() / size.x)
-            .min(frame.height() / size.y)
-            .max(0.001);
+        // Freeze the scale during a drag. Once released, fit even points
+        // pulled outside the panel, so the next drag can extend them further.
+        let extent = self.drag_extent.unwrap_or_else(|| {
+            self.points.iter().fold(size, |bounds, p| {
+                bounds.max((p.to_vec2() - size * 0.5).abs() * 2.)
+            })
+        });
+        let scale = (frame.width() / extent.x).min(frame.height() / extent.y);
         let rect = Rect::from_center_size(area.center(), size * scale);
         painter.image(
             self.texture.id(),
@@ -271,14 +245,23 @@ impl Photo {
         let hover = response.hover_pos().and_then(nearest);
         if response.drag_started() {
             self.dragging = ui.input(|i| i.pointer.press_origin()).and_then(nearest);
+            self.drag_extent = self.dragging.map(|_| extent);
+        }
+        if (response.dragged() || response.drag_stopped())
+            && let (Some(i), Some(p)) = (self.dragging, response.interact_pointer_pos())
+        {
+            let point = local(p);
+            if self.points[i] != point {
+                self.points[i] = point;
+                if matches!(i, 6 | 7 | 9 | 10) {
+                    self.fit_dorsal(spec);
+                }
+            }
         }
         if response.drag_stopped() {
             self.dragging = None;
-        }
-        if response.dragged()
-            && let (Some(i), Some(p)) = (self.dragging, response.interact_pointer_pos())
-        {
-            self.points[i] = local(area.shrink(9.).clamp(p));
+            self.drag_extent = None;
+            ui.ctx().request_repaint();
         }
         let active = self.dragging.or(hover);
         let points = self.points.map(screen);
@@ -324,25 +307,18 @@ impl Photo {
                 "Щёлкните на фото, чтобы взять цвет.",
                 "Click the photo to sample a colour.",
             )
-        } else if self.measures().is_none() {
-            pick(
-                "Проверьте корпус и хвост. Золотые точки от головы к хвосту — начало, передняя кромка, вершина, задний край.",
-                "Check body and tail. Gold points from head to tail — origin, leading edge, peak, trailing edge.",
-            )
+        } else if self.points[0].distance(self.points[1]) < 0.001 {
+            pick("Разведите точки рта и основания хвоста.", "Separate the mouth and tail base.")
         } else if self.detected {
             pick(
-                "Уточните точки перетаскиванием. Золотые — спинной плавник.",
-                "Drag to refine. Gold points mark the dorsal fin.",
+                "Уточните точки перетаскиванием. Золотые точки сразу меняют спинной плавник.",
+                "Drag to refine. Gold points reshape the dorsal fin live.",
             )
         } else {
             pick(
-                "Совместите точки с контуром. Золотые — спинной плавник.",
-                "Align points with the outline. Gold marks the dorsal fin.",
+                "Совместите точки с контуром. Золотые точки сразу меняют спинной плавник.",
+                "Align points with the outline. Gold points reshape the dorsal fin live.",
             )
         }
-    }
-
-    pub(super) fn valid(&self) -> bool {
-        self.measures().is_some()
     }
 }

@@ -177,7 +177,11 @@ fn pigments(sex: Sex, look: Appearance, small: bool, age: BroodAge) -> Pigment {
         anal: look.anal_color.filter(|_| !uncoloured),
         pectoral: look.pectoral.filter(|_| !uncoloured),
         pelvic: look.pelvic_color.filter(|_| !uncoloured),
-        dorsal_form: look.dorsal_form,
+        // Traced contours share one rectangular membrane. Only the mesh changes.
+        dorsal_form: match look.dorsal_form {
+            DorsalForm::Free { .. } => DorsalForm::Free { attachment: 0, rim: [[0; 2]; 3] },
+            form => form,
+        },
         marks: if uncoloured { look.ornaments & (ALBINO | LUTINO) } else { look.ornaments },
         caudal_cobra_strength: look.caudal_cobra_strength,
         albino_caudal_print: look.albino_caudal_print.filter(|_| !uncoloured),

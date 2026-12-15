@@ -982,6 +982,11 @@ impl Selection {
         }
     }
 
+    pub(super) fn has_free_dorsal(self) -> bool {
+        matches!(self.dorsal_form.0, DorsalForm::Free { .. })
+            || matches!(self.dorsal_form.1, DorsalForm::Free { .. })
+    }
+
     pub(super) fn requires_editor_exchange(self) -> bool {
         !is_natural_dorsal_forms(&self.dorsal_form)
             || !is_no_explicit_tail_form(&self.explicit_tail_form)

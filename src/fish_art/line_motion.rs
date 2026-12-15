@@ -935,6 +935,67 @@ struct DorsalRows {
     root_first: bool,
 }
 
+// The free edge is parametric: the leading corner may extend past the
+// attachment, or two points may share the same horizontal coordinate.
+fn traced_dorsal(
+    mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex,
+    shape: &Caudal, attachment: i16, rim: [[i16; 2]; 3],
+) -> DorsalRows {
+    let (rear, front, texture_height) = if sex == Sex::Sire {
+        (0.285, 0.677, 0.19)
+    } else {
+        (0.304, 0.495, 0.115)
+    };
+    let body = 1. - shape.base;
+    let root = tail_root(sex);
+    let insert = (f32::from(attachment) / 1000.).clamp(0., 1.);
+    let back = |fraction: f32| {
+        let u = root + fraction * (1. - root);
+        let (top, bottom) = motion::body_section(sex, u);
+        let depth = shape.depth_scale(sex, u);
+        let y = shape.body_y(Caudal::body_anchor(sex, top, bottom),
+            shape.shoulder_v(u, top + 0.006, depth), depth);
+        vec2(shape.base + fraction * body, y)
+    };
+    let origin = back(insert);
+    let controls = rim.map(|[x, y]| origin + vec2(
+        f32::from(x) * f32::from(shape.look.dorsal_length_pct),
+        -f32::from(y) * f32::from(shape.look.dorsal_height_pct),
+    ) * (body / 100000.));
+    let base_span = ((origin.x - controls[0].x).max(0.) / body).min(insert);
+    let first = mesh.vertices.len() as u32;
+    const COLUMNS: u32 = 24;
+    const ROWS: u32 = 5;
+    for col in 0..=COLUMNS {
+        let q = col as f32 / COLUMNS as f32;
+        let base = back(insert - base_span * (1. - q));
+        let segment = usize::from(q >= 0.5);
+        let tip = controls[segment] + (controls[segment + 1] - controls[segment]) * (2. * q - segment as f32);
+        let source = egui::lerp(rear..=front, q);
+        for row in 0..ROWS {
+            let free = row as f32 / (ROWS - 1) as f32;
+            let (sweep, extend, sway) = fish.dorsal_flex(1. - q, free);
+            let mut point = base + (tip - base) * free;
+            let lift = base.y - point.y;
+            point.x += lift * sweep;
+            point.y = base.y - lift * extend;
+            let (mid, tangent) = fish.spine.sample(point.x.clamp(0., 1.));
+            let spine = (mid + tangent * (point.x - point.x.clamp(0., 1.)), tangent);
+            let v = dorsal_base(sex, source) + 0.012 - texture_height * free;
+            fish.vertex(mesh, depths,
+                fish.spatial_point(point.x, point.y, lift * sway, spine),
+                pos2(source / ATLAS_WIDTH, (1. + v) / ATLAS_HEIGHT),
+                fins::lit(fish.light, 1. + 0.29 * sway));
+            if col > 0 && row > 0 {
+                let a = first + (col - 1) * ROWS + row - 1;
+                mesh.add_triangle(a, a + 1, a + ROWS);
+                mesh.add_triangle(a + 1, a + ROWS + 1, a + ROWS);
+            }
+        }
+    }
+    DorsalRows { nodes: ROWS as usize, root_first: true }
+}
+
 fn dorsal(
     mesh: &mut Mesh,
     depths: &mut Vec<f32>,
@@ -942,6 +1003,9 @@ fn dorsal(
     sex: Sex,
     shape: &Caudal,
 ) -> DorsalRows {
+    if let DorsalForm::Free { attachment, rim } = shape.look.dorsal_form {
+        return traced_dorsal(mesh, depths, fish, sex, shape, attachment, rim);
+    }
     if shape.look.show_reference {
         show_reference::dorsal(mesh, depths, fish, sex, shape);
         return DorsalRows { nodes: NODES.len(), root_first: true };
@@ -1223,7 +1287,8 @@ pub(super) fn paint(
     // The usual portrait envelope does not include exceptional free rays
     // (especially enlarged Dumbo ears and dorsal overhang). Only refit
     // edited extremes, leaving the common millimetre scale intact otherwise.
-    let large_fins = look.dorsal_length_pct > 96 || look.dorsal_height_pct > 70
+    let large_fins = matches!(look.dorsal_form, DorsalForm::Free { .. })
+        || look.dorsal_length_pct > 96 || look.dorsal_height_pct > 70
         || look.anal_scale_pct > 200 || look.pectoral_scale_pct > 200 || look.pelvic_scale_pct > 200
         || look.anal_spread_pct > 100 || look.pectoral_spread_pct > 100 || look.pelvic_spread_pct > 100;
     if elevation.is_some() || (portrait && large_fins && underbelly.is_none() && birth_vent.is_none()) {
