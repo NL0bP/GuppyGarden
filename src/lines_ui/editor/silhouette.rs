@@ -2,7 +2,7 @@ use image::RgbImage;
 
 /// Approximate, editable landmarks for one side-on fish on a plain background.
 /// Coordinates stay in source pixels, including for a left-facing fish.
-pub(super) fn detect(img: &RgbImage) -> Option<[[f32; 2]; 9]> {
+pub(super) fn detect(img: &RgbImage) -> Option<[[f32; 2]; 11]> {
     let (w, h) = img.dimensions();
     if w < 64 || h < 24 {
         return None;
@@ -116,6 +116,7 @@ pub(super) fn detect(img: &RgbImage) -> Option<[[f32; 2]; 9]> {
         .find(|&p| rise(p).max(rise(p + 1)) < 0.9 * rise(notch))
         .unwrap_or(apex);
     let front = (apex..body).rev().find(|&p| rise(p) < 0.9 * rise(body))? + 1;
+    let shoulder = (apex + front) / 2;
     Some([
         point(100, mouth),
         point(root, waist),
@@ -124,9 +125,10 @@ pub(super) fn detect(img: &RgbImage) -> Option<[[f32; 2]; 9]> {
         point(upper, top(upper)),
         point(lower, bottom(lower)),
         point(front, top(front)),
-        // The opposite corner measures the full span and height independently.
-        point(rear, top(apex)),
+        point(rear, top(rear)),
         point(0, mid),
+        point(apex, top(apex)),
+        point(shoulder, top(shoulder)),
     ])
 }
 
@@ -152,7 +154,7 @@ mod tests {
         ] {
             let mut img = image::load_from_memory(png).unwrap().to_rgb8();
             for flipped in [false, true] {
-                let [nose, joint, back, belly, upper, lower, base, tip, edge] =
+                let [nose, joint, back, belly, upper, lower, base, tip, edge, apex, _] =
                     detect(&img).unwrap();
                 let x = |v| {
                     if flipped {
@@ -171,7 +173,7 @@ mod tests {
                 );
                 assert!(x(upper[0]) < x(joint[0]) && x(lower[0]) < x(joint[0]));
                 assert!(upper[1] < joint[1] && joint[1] < lower[1]);
-                assert!(tip[1] < back[1] && back[1] < belly[1]);
+                assert!(apex[1] < back[1] && back[1] < belly[1]);
                 image::imageops::flip_horizontal_in_place(&mut img);
             }
         }

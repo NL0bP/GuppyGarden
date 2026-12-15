@@ -8,6 +8,10 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
+## What's New in Build 120
+
+- Drag the four gold points to trace the dorsal fin. Guides can extend beyond the photo. **Fit shape** uses the marked outline to estimate fin shape, height and length.
+
 ## What's New in Build 119
 
 - Fixed stretched forehead and front-facing muzzle texture on adult 3D fish. Skin detail now follows the forehead into the chin while preserving the original photo around the gill covers.

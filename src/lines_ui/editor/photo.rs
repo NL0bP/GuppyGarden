@@ -1,5 +1,5 @@
 use super::{
-    ColorRegion, GenotypeSpec, Sex, TailForm, VisualMeasure, egui, set_displayed_measure,
+    ColorRegion, DorsalForm, GenotypeSpec, Sex, TailForm, VisualMeasure, egui, set_displayed_measure,
     silhouette,
 };
 use egui::{Color32, Pos2, Rect, Ui, pos2, vec2};
@@ -9,13 +9,13 @@ use image::RgbImage;
 pub(super) struct Photo {
     image: RgbImage,
     texture: egui::TextureHandle,
-    points: [Pos2; 9],
+    points: [Pos2; 11],
     dragging: Option<usize>,
     detected: bool,
     pub(super) guides: bool,
 }
 
-const LABELS: [(&str, &str); 9] = [
+const LABELS: [(&str, &str); 11] = [
     ("Рот", "Mouth"),
     ("Основание хвоста", "Tail base"),
     ("Спина", "Back"),
@@ -24,10 +24,12 @@ const LABELS: [(&str, &str); 9] = [
     ("Низ хвоста", "Bottom of tail"),
     ("Начало спинного плавника", "Dorsal origin"),
     (
-        "Дальний верхний угол габарита спинного плавника",
-        "Top rear corner of dorsal bounds",
+        "Задний край спинного плавника",
+        "Trailing edge of dorsal fin",
     ),
     ("Середина кромки хвоста", "Middle of tail edge"),
+    ("Вершина спинного плавника", "Dorsal peak"),
+    ("Передняя кромка спинного плавника", "Leading edge of dorsal fin"),
 ];
 
 pub(super) fn example(sex: Sex) -> RgbImage {
@@ -59,8 +61,10 @@ impl Photo {
                     [0.08, 0.16],
                     [0.08, 0.84],
                     [0.59, 0.34],
-                    [0.39, 0.18],
+                    [0.39, 0.29],
                     [0.05, 0.5],
+                    [0.46, 0.18],
+                    [0.53, 0.22],
                 ]
                 .map(|[x, y]| [x * w as f32, y * h as f32])
             })
@@ -88,7 +92,7 @@ impl Photo {
 
     // Work in the fish's frame so a tilted or mirrored photograph yields the same ratios.
     fn measures(&self) -> Option<[(VisualMeasure, u8); 5]> {
-        let [mouth, root, back, belly, top, bottom, origin, tip, edge] = self.points;
+        let [mouth, root, back, belly, top, bottom, origin, tip, edge, peak, shoulder] = self.points;
         let length = mouth.distance(root);
         if length < 8. {
             return None;
@@ -105,14 +109,21 @@ impl Photo {
             .acos()
             .to_degrees();
         let depth = (belly - back).dot(normal);
-        let height = (tip - origin).dot(normal);
+        let up = normal * -depth.signum();
+        let height = (peak - origin).dot(up);
+        let reach = |p: Pos2| (origin - p).dot(axis);
         let span = (origin - tip).dot(axis);
         if (root - edge).dot(axis) <= 0.
             || upper.dot(axis) <= 0.
             || lower.dot(axis) <= 0.
             || upper.dot(normal) * lower.dot(normal) >= 0.
             || depth.abs() < 2.
-            || height.abs() < 1.
+            || height < 1.
+            || reach(peak) < 0.
+            || reach(peak) > span
+            || reach(shoulder) < 0.
+            || reach(shoulder) > reach(peak)
+            || (shoulder - origin).dot(up) < 0.
             || span < 1.
             || axis.x.abs() < 0.3
         {
@@ -138,7 +149,7 @@ impl Photo {
             current,
             Ok(TailForm::Fan | TailForm::Round | TailForm::Triangle | TailForm::AcuteFan)
         ) {
-            let [mouth, root, _, _, top, bottom, _, _, edge] = self.points;
+            let [mouth, root, _, _, top, bottom, _, _, edge, ..] = self.points;
             let axis = (mouth - root).normalized();
             let rounded = (top.lerp(bottom, 0.5) - edge).dot(axis) > 0.11 * root.distance(edge);
             spec.set_tail_form(match (rounded, values[1].1, values[2].1) {
@@ -147,6 +158,31 @@ impl Photo {
                 (_, _, 0..=48) => TailForm::AcuteFan,
                 _ => TailForm::Triangle,
             });
+        }
+        // Match relative contour samples in the fish frame, independent of photo scale.
+        let [mouth, root, back, belly, _, _, origin, rear, _, peak, shoulder] = self.points;
+        let axis = (mouth - root).normalized();
+        let normal = axis.rot90();
+        let up = normal * (back - belly).dot(normal).signum();
+        let span = (origin - rear).dot(axis);
+        let height = (peak - origin).dot(up);
+        let peak_q = (peak - rear).dot(axis) / span;
+        let shoulder_q = (shoulder - rear).dot(axis) / span;
+        let shoulder_h = (shoulder - origin).dot(up) / height;
+        let rear_h = (rear - origin).dot(up) / height;
+        let score = |form: DorsalForm| {
+            let profile = |q| form.height_profile(q);
+            let max_h = (0..=32).map(|i| profile(i as f32 / 32.)).fold(0., f32::max);
+            (1. - profile(peak_q) / max_h).powi(2)
+                + (shoulder_h - profile(shoulder_q) / max_h).powi(2)
+                + (rear_h - profile(0.) / max_h).powi(2)
+                + (height / span - max_h * 0.65).powi(2) * 0.25
+        };
+        if let Some(form) = DorsalForm::ALL.iter().copied()
+            .filter(|f| *f != DorsalForm::Natural)
+            .min_by(|a, b| score(*a).total_cmp(&score(*b)))
+        {
+            spec.set_dorsal_form(form);
         }
         for (m, v) in values {
             set_displayed_measure(spec, m, v);
@@ -171,14 +207,14 @@ impl Photo {
     }
 
     pub(super) fn palette(&self, spec: &mut GenotypeSpec) {
-        let [mouth, root, back, belly, top, bottom, origin, tip, _] = self.points;
+        let [mouth, root, back, belly, top, bottom, origin, tip, _, peak, _] = self.points;
         let mid = back.lerp(belly, 0.49);
         let radius = (mouth.distance(root) * 0.017).clamp(1., 18.) as i32;
         for (region, at) in [
             (ColorRegion::Head, mouth.lerp(mid, 0.39)),
             (ColorRegion::Body, mid),
             (ColorRegion::Tail, root.lerp(top.lerp(bottom, 0.5), 0.66)),
-            (ColorRegion::Dorsal, origin.lerp(tip, 0.57)),
+            (ColorRegion::Dorsal, origin.lerp(tip, 0.5).lerp(peak, 0.38)),
         ] {
             spec.set_region_color(region, self.sample(at, radius));
         }
@@ -188,8 +224,10 @@ impl Photo {
         let painter = ui.painter_at(area);
         painter.rect_filled(area, 6., Color32::from_rgb(6, 23, 29));
         let size = self.texture.size_vec2();
-        let scale = ((area.width() - 18.) / size.x)
-            .min((area.height() - 18.) / size.y)
+        // Keep the same photo framing when switching between guides and the sampler.
+        let frame = area.shrink2(vec2(area.width() * 0.055, area.height() * 0.10));
+        let scale = (frame.width() / size.x)
+            .min(frame.height() / size.y)
             .max(0.001);
         let rect = Rect::from_center_size(area.center(), size * scale);
         painter.image(
@@ -198,13 +236,13 @@ impl Photo {
             Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
             Color32::WHITE,
         );
-        let screen = |p: Pos2| rect.min + p.to_vec2() * scale;
+        let screen = |p: Pos2| area.shrink(9.).clamp(rect.min + p.to_vec2() * scale);
         let response = ui.interact(
             area,
             ui.id().with("reference-image"),
             egui::Sense::click_and_drag(),
         );
-        let local = |p: Pos2| ((rect.clamp(p) - rect.min) / scale).to_pos2();
+        let local = |p: Pos2| ((p - rect.min) / scale).to_pos2();
         if !self.guides {
             if let Some(p) = response.hover_pos().filter(|p| rect.contains(*p)) {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
@@ -240,17 +278,18 @@ impl Photo {
         if response.dragged()
             && let (Some(i), Some(p)) = (self.dragging, response.interact_pointer_pos())
         {
-            self.points[i] = local(p);
+            self.points[i] = local(area.shrink(9.).clamp(p));
         }
         let active = self.dragging.or(hover);
         let points = self.points.map(screen);
         let accent = Color32::from_rgb(78, 241, 207);
-        for (a, b) in [(0, 1), (2, 3), (1, 4), (1, 5), (6, 7), (1, 8)] {
+        for (a, b) in [(0, 1), (2, 3), (1, 4), (1, 5), (1, 8), (6, 7), (6, 9), (6, 10), (7, 9), (9, 10)] {
             painter.line_segment(
                 [points[a], points[b]],
                 (2.5, Color32::from_black_alpha(140)),
             );
-            painter.line_segment([points[a], points[b]], (1., accent));
+            let color = if matches!(a, 6 | 7 | 9) { Color32::GOLD } else { accent };
+            painter.line_segment([points[a], points[b]], (1., color));
         }
         for (i, p) in points.into_iter().enumerate() {
             painter.circle_filled(
@@ -263,7 +302,7 @@ impl Photo {
                 5.,
                 (
                     2.,
-                    if i == 6 || i == 7 {
+                    if matches!(i, 6 | 7 | 9 | 10) {
                         Color32::GOLD
                     } else {
                         accent
@@ -287,8 +326,8 @@ impl Photo {
             )
         } else if self.measures().is_none() {
             pick(
-                "Проверьте точки на корпусе, хвосте и спинном плавнике.",
-                "Check the body, tail and dorsal points.",
+                "Проверьте корпус и хвост. Золотые точки от головы к хвосту — начало, передняя кромка, вершина, задний край.",
+                "Check body and tail. Gold points from head to tail — origin, leading edge, peak, trailing edge.",
             )
         } else if self.detected {
             pick(

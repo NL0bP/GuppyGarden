@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 120
+
+- Four gold landmarks trace the dorsal fin for shape fitting. Photo guides can now move beyond the image edges.
+
 ## Build 119
 
 - Fixed stretched forehead and muzzle texture on adult 3D guppies. Continuous mapping preserves volume and skin detail from frontal and top views while retaining the original photo's scales around the gill covers.

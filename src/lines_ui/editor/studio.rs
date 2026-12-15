@@ -112,8 +112,8 @@ impl Studio {
                     });
             }
             let hint = pick(
-                "Высота тела, форма, длина и угол хвоста, высота и длина спинного плавника. Проверьте точки на фото в профиль.",
-                "Body depth, tail shape, length and angle, dorsal height and length. Check the points on a side photo.",
+                "Высота тела, форма, длина и угол хвоста, форма, высота и длина спинного плавника. Проверьте точки на фото в профиль.",
+                "Body depth, tail shape, length and angle, dorsal shape, height and length. Check the points on a side photo.",
             );
             if ui
                 .add_enabled(
