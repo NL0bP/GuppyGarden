@@ -3,7 +3,7 @@ use guppy_garden::localization::{pick, text as tr};
 use guppy_garden::{
     Sex,
     breeding_room::Study,
-    lineage::{Appearance, Strain, TailForm},
+    lineage::{Appearance, Strain, TailForm, VisualMeasure},
 };
 
 pub(super) type BreederChoice = (Strain, Sex);
@@ -151,7 +151,7 @@ fn standard_comparison_with_tip(
         ));
     }
     measured_traits(ui, form, look, body_mm);
-    let dimension = |percent: u8| match standards::tail_mm(body_mm, percent) {
+    let dimension = |percent: u16| match standards::tail_mm(body_mm, percent) {
         Some(length) => guppy_garden::localized_format!(
             "{} ({}% корпуса)",
             "{} ({}% of body length)",
@@ -163,24 +163,24 @@ fn standard_comparison_with_tip(
     ui.label(guppy_garden::localized_format!(
         "Высота корпуса · {}.",
         "Body depth · {}.",
-        dimension(look.body_depth_pct)
+        dimension(look.dimension(VisualMeasure::BodyDepth))
     ));
     ui.label(guppy_garden::localized_format!(
         "Спинной плавник · длина {}, высота {}.",
         "Dorsal fin · length {}, height {}.",
-        dimension(look.dorsal_length_pct),
-        dimension(look.dorsal_height_pct)
+        dimension(look.dimension(VisualMeasure::DorsalLength)),
+        dimension(look.dimension(VisualMeasure::DorsalHeight))
     ));
     ui.label(format!("{} {}", tr("Форма спинного плавника ·"), look.dorsal_form.label()));
     ui.weak(format!("{} {}", tr("В описании стандарта ·"), tr(form.dorsal)));
-    dorsal_tip_comparison(ui, target, look.tail_length, body_mm, dorsal_tip_pct);
+    dorsal_tip_comparison(ui, target, look.dimension(VisualMeasure::TailLength), body_mm, dorsal_tip_pct);
     ui.weak(tr("Предварительный осмотр применим к обоим полам. Длины сравниваются в боковой проекции взрослой игровой рыбы."));
 }
 
 fn dorsal_tip_comparison(
     ui: &mut egui::Ui,
     target: TailForm,
-    tail_length: u8,
+    tail_length: u16,
     body_mm: f32,
     dorsal_tip_pct: Option<i16>,
 ) {
@@ -718,7 +718,7 @@ fn mm(value: f32) -> String {
 }
 
 fn measured_traits(ui: &mut egui::Ui, form: &Standard, look: Appearance, body_mm: f32) {
-    if let Some(length_mm) = standards::tail_mm(body_mm, look.tail_length) {
+    if let Some(length_mm) = standards::tail_mm(body_mm, look.dimension(VisualMeasure::TailLength)) {
         ui.label(guppy_garden::localized_format!(
             "Корпус рыбы · {}. В описании стандарта {} мм.",
             "Fish body length · {}. The standard's description lists {} mm.",
@@ -729,7 +729,7 @@ fn measured_traits(ui: &mut egui::Ui, form: &Standard, look: Appearance, body_mm
             "Длина хвоста · {} ({}% корпуса) · {}",
             "Tail length · {} ({}% of body length) · {}",
             mm(length_mm),
-            look.tail_length,
+            look.dimension(VisualMeasure::TailLength),
             form.length_reading(look.tail_length).label()
         ));
         ui.weak(guppy_garden::localized_format!(
@@ -742,7 +742,7 @@ fn measured_traits(ui: &mut egui::Ui, form: &Standard, look: Appearance, body_mm
         ui.label(guppy_garden::localized_format!(
             "Длина хвоста · {}% корпуса · {}",
             "Tail length · {}% of body length · {}",
-            look.tail_length,
+            look.dimension(VisualMeasure::TailLength),
             form.length_reading(look.tail_length).label()
         ));
     }

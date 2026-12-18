@@ -153,6 +153,17 @@ pub(super) fn short_stock(selected: usize) -> Strain {
     FOUR[selected].0
 }
 
+pub(super) fn model_photo(strain: Strain) -> Option<image::RgbImage> {
+    for (source, entries) in [(SOURCE, &STRAINS[..]), (POPULAR_SOURCE, &POPULAR[..]), (SHORT_SOURCE, &FOUR[..])] {
+        if let Some(&(_, second, ..)) = entries.iter().find(|entry| entry.0 == strain)
+            && let Some(image) = shot(source, strain, second).and_then(|r| r.editor_photo())
+        {
+            return Some(image);
+        }
+    }
+    None
+}
+
 pub(super) fn editor_reference(page: &super::GuidePage) -> Option<super::video_reference::Reference<'static>> {
     let (source, (strain, second, ..)) = match page.topic {
         super::Topic::VideoStrains => (SOURCE, STRAINS[page.video_strain]),
@@ -160,6 +171,10 @@ pub(super) fn editor_reference(page: &super::GuidePage) -> Option<super::video_r
         super::Topic::AquaParadise => (SHORT_SOURCE, FOUR[page.aqua_paradise]),
         _ => return None,
     };
+    shot(source, strain, second)
+}
+
+fn shot(source: &'static str, strain: Strain, second: u16) -> Option<super::video_reference::Reference<'static>> {
     // This shared shot only shows golden cobras (see the notice in entry).
     if source == POPULAR_SOURCE && strain == Strain::RedCobra {
         return None;

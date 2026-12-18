@@ -266,7 +266,7 @@ impl Standard {
     }
 }
 
-pub(super) fn tail_mm(body_mm: f32, length_percent: u8) -> Option<f32> {
+pub(super) fn tail_mm(body_mm: f32, length_percent: u16) -> Option<f32> {
     (body_mm.is_finite() && body_mm > 0.).then(|| body_mm * (f32::from(length_percent) / 100.))
 }
 

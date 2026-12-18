@@ -109,7 +109,26 @@ pub(super) struct Page {
     portrait_sex: Option<Sex>,
 }
 
+pub(super) fn model_photo((strain, sex): super::BreederChoice) -> Option<image::RgbImage> {
+    if let Some(scene) = SCENES.iter().position(|s| (s.stock, s.sex) == (strain, sex)) {
+        return Page { tank: true, scene, ..Default::default() }.reference().editor_photo();
+    }
+    if sex == Sex::Sire {
+        for (slide, entry) in SLIDES.iter().enumerate() {
+            if let Some(specimen) = entry.fish.iter().position(|fish| fish.1 == strain) {
+                return Page { slide, specimen, ..Default::default() }.reference().editor_photo();
+            }
+        }
+    }
+    None
+}
+
 impl Page {
+    // Switching the aquarium portrait does not change the sex in the source.
+    pub(super) fn source_sex(&self) -> Sex {
+        if self.tank { SCENES[self.scene].sex } else { Sex::Sire }
+    }
+
     pub(super) fn reference(&self) -> Reference<'static> {
         if self.tank {
             Reference::shot(SOURCE, SCENES[self.scene].seconds)

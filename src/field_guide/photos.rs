@@ -69,6 +69,18 @@ pub(super) struct Gallery {
     texture: Option<(usize, TextureHandle)>,
 }
 
+pub(super) fn model_photo(target: super::BreederChoice) -> Option<image::RgbImage> {
+    for (album, group) in ALBUMS.iter().enumerate() {
+        for photo in 0..group.photos.len() {
+            let item = Gallery { album, photo, ..Default::default() };
+            if item.editor_target() == Some(target) {
+                return item.editor_photo();
+            }
+        }
+    }
+    None
+}
+
 impl Gallery {
     pub(super) fn open(&mut self, id: &str, photo: usize) {
         if let Some(album) = ALBUMS.iter().position(|group| group.id == id) {

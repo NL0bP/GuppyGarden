@@ -270,6 +270,20 @@ pub(super) fn title() -> &'static str {
     pick("Гуппи из Shorts", "Guppies from Shorts")
 }
 
+pub(super) fn model_photo(strain: Strain) -> Option<image::RgbImage> {
+    let mut page = Page::default();
+    for (chart, len) in [(2, TOP_FIVE.len()), (0, MOSAICS.len()), (1, CHART.len()), (3, ariyan::STRAINS.len())] {
+        page.chart = chart;
+        for i in 0..len {
+            page.selected[chart] = i;
+            if page.aquarium_stock() == strain {
+                return page.editor_photo();
+            }
+        }
+    }
+    None
+}
+
 impl Page {
     pub(super) fn editor_photo(&self) -> Option<image::RgbImage> {
         let selection = self.selected[self.chart];

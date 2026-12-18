@@ -46,6 +46,11 @@ pub(super) struct Page {
     selected: usize,
 }
 
+pub(super) fn model_photo(strain: Strain) -> Option<image::RgbImage> {
+    let selected = FISH.iter().position(|entry| entry.stock == strain)?;
+    Page { selected, ..Default::default() }.reference().editor_photo()
+}
+
 impl Page {
     pub(super) fn reference(&self) -> super::video_reference::Reference<'static> {
         super::video_reference::Reference::chart("zW5DSPOut1g", FISH[self.selected].seconds, None)

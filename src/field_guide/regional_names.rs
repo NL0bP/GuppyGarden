@@ -192,6 +192,11 @@ pub(super) struct Page {
     selected: usize,
 }
 
+pub(super) fn model_photo(strain: Strain) -> Option<image::RgbImage> {
+    let selected = EXAMPLES.iter().position(|entry| entry.strain == strain)?;
+    Page { selected, ..Default::default() }.reference().editor_photo()
+}
+
 impl Page {
     pub(super) fn reference(&self) -> super::video_reference::Reference<'static> {
         super::video_reference::Reference::shot(SOURCE, EXAMPLES[self.selected].second)

@@ -30,6 +30,37 @@ impl GuidePage {
         Some((stock, Sex::Sire))
     }
 
+    /// The editor can switch lines without changing the open atlas page.
+    /// Prefer a dedicated portrait over a video frame or chart.
+    pub(crate) fn model_photo(&self, strain: super::Strain, sex: Sex) -> Option<image::RgbImage> {
+        let target = (strain, sex);
+        if let Some(image) = super::photos::model_photo(target) {
+            return Some(image);
+        }
+        if self.edit_target() == Some(target)
+            && (!matches!(self.topic, Topic::FishUa) || self.fish_ua.source_sex() == sex)
+            && let Some(image) = self.edit_photo()
+        {
+            return Some(image);
+        }
+        if let Some(image) = super::fish_ua::model_photo(target) {
+            return Some(image);
+        }
+        if sex == Sex::Dam {
+            return None;
+        }
+        super::moscow_collection::model_photo(strain)
+            .or_else(|| video_strains::model_photo(strain))
+            .or_else(|| super::dat_guppy::model_photo(strain))
+            .or_else(|| super::regional_names::model_photo(strain))
+            .or_else(|| super::zeke::model_photo(strain))
+            .or_else(|| super::shorts_charts::model_photo(strain))
+            .or_else(|| {
+                [0, 2].into_iter().filter_map(workshop::editor_source)
+                    .find(|(stock, _)| *stock == strain)?.1.editor_photo()
+            })
+    }
+
     /// Decode the selected crop at the original resolution only on opening
     /// the editor. A playable stock can have no matching bundled image.
     pub(crate) fn edit_photo(&self) -> Option<image::RgbImage> {

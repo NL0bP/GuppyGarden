@@ -51,6 +51,11 @@ const fn line(
 
 // Names follow the breeder's title cards. Multiple names may point to the same
 // stock elsewhere in the atlas. Each timestamp goes to the fish after the title.
+pub(super) fn model_photo(strain: Strain) -> Option<image::RgbImage> {
+    let line = LINES.iter().find(|line| line.strain == strain)?;
+    super::video_reference::Reference::shot(SOURCE, line.seconds).editor_photo()
+}
+
 const LINES: &[Entry] = {
     use Strain::*;
     &[

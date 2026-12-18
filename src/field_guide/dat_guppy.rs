@@ -37,6 +37,11 @@ pub(super) struct Page {
     search: String,
 }
 
+pub(super) fn model_photo(strain: Strain) -> Option<image::RgbImage> {
+    let selected = FISH.iter().position(|entry| entry.stock == Some(strain))?;
+    Page { selected, ..Default::default() }.reference().editor_photo()
+}
+
 impl Page {
     pub(super) fn reference(&self) -> super::video_reference::Reference<'static> {
         super::video_reference::Reference::shot("y4_nitoDnZw", FISH[self.selected].seconds)
