@@ -1,4 +1,5 @@
-//! All traced fins use the same local frame and the same three edge rays.
+//! Traced fins share a mouth-to-peduncle frame in the model and on the photo.
+mod web;
 use super::*;
 
 fn angle(a: Vec2, b: Vec2) -> f32 {
@@ -80,14 +81,62 @@ pub(crate) fn fin_landmarks(look: &Appearance, index: usize) -> Option<[Vec2; 4]
     Some([base, base + rim[0], base + rim[1], base + rim[2]])
 }
 
-fn body_frame(shape: &Caudal) -> (Vec2, Vec2) {
+pub(super) fn body_frame(shape: &Caudal) -> (Vec2, Vec2) {
     if shape.volume {
-        let root = vec2(shape.base, 0.);
+        // The female peduncle sits below the middle row of the source.
+        // Match the visible insertion rather than the centre of the bitmap.
+        let (top, bottom) = motion::body_section(shape.sex, tail_root(shape.sex));
+        let mid = 0.5 * (top + bottom);
+        let root = vec2(shape.base, shape.body_y(mid, mid, 1.));
         (root, volume::mouth_station(shape) - root)
     } else {
         let (root, aft) = shape.caudal_axis(shape.sex);
         (root, -aft)
     }
+}
+
+// Use the same anatomical stations and body profile as the unedited
+// adult. Convert the attachment back to the editor's mouth–joint frame.
+pub(crate) fn fin_sockets(ctx: &egui::Context, sex: Sex, look: Appearance) -> [Vec2; 4] {
+    let source = skin::reference(sex, false);
+    let mut shape = Caudal::new(sex, look, source.height() as f32 / source.width() as f32);
+    shape.volume = super::super::line_skin::volume_enabled(ctx);
+    let (root, axis) = body_frame(&shape);
+    let (chest, insertion) = fins::insertion(sex);
+    let stations = match sex {
+        Sex::Dam => [
+            0.45,
+            chest,
+            if shape.volume {
+                0.590
+            } else {
+                pelvic::INSERTION
+            },
+            0.495,
+        ],
+        Sex::Sire => [0.636, chest, 0.708, 0.677],
+    };
+    std::array::from_fn(|i| {
+        let src = stations[i];
+        let (top, mut bottom) = motion::body_section(sex, src);
+        if shape.volume && sex == Sex::Dam {
+            bottom = volume::female_belly(src, bottom);
+        }
+        let depth = shape.depth_scale(sex, src);
+        let v = match i {
+            0 => bottom - (bottom - top) * 0.035,
+            1 => insertion,
+            2 => bottom - (bottom - top) * if shape.volume { 0.038 } else { 0.065 },
+            _ => top + (bottom - top) * 0.055,
+        };
+        let y = shape.body_y(
+            Caudal::body_anchor(sex, top, bottom),
+            shape.shoulder_v(src, v, depth),
+            depth,
+        );
+        let offset = vec2(shape.body_station(sex, src), y) - root;
+        vec2(offset.dot(axis), offset.dot(axis.rot90())) / axis.length_sq().max(1e-12)
+    })
 }
 
 // A single fan from the socket fills a notch if a side corner is concave.
@@ -125,22 +174,30 @@ fn split([a, b, c, d]: [Vec2; 4]) -> Split {
 
 // The four clicks are interpolated knots, not Bezier handles. Use the same
 // rim for the guide and the membrane, including the small pleats at the hem.
-const STEPS: usize = 32;
+const STEPS: usize = 80;
 const LAST: usize = STEPS * 4;
 
-// Reserve most of the photographic rays for the free edge.
-fn fan_fraction(i: usize) -> f32 {
-    let q = i as f32 / LAST as f32;
-    if q < 0.25 {
-        q * 0.4
-    } else if q > 0.75 {
-        1. - (1. - q) * 0.4
-    } else {
-        0.1 + (q - 0.25) * 1.6
-    }
+pub(crate) fn fan_outline(
+    points: [Vec2; 4],
+    index: usize,
+    sex: Sex,
+    frame: [Vec2; 2],
+    look: &Appearance,
+) -> [Vec2; LAST + 1] {
+    web::Surface::new(points, index, sex, frame, look).guide()
 }
 
-pub(crate) fn fan_outline(points: [Vec2; 4], dorsal: bool) -> [Vec2; LAST + 1] {
+pub(crate) fn ray_handles(
+    points: [Vec2; 4],
+    index: usize,
+    sex: Sex,
+    frame: [Vec2; 2],
+    look: &Appearance,
+) -> [[Vec2; 2]; 9] {
+    web::Surface::new(points, index, sex, frame, look).handles()
+}
+
+fn outline(points: [Vec2; 4], index: usize, sex: Sex, joint: [Vec2; 2]) -> [Vec2; LAST + 1] {
     let edge = std::array::from_fn::<_, 4, _>(|i| points[(i + 1) % 4] - points[i]);
     let tangent = std::array::from_fn::<_, 4, _>(|i| {
         let incoming = edge[(i + 3) % 4];
@@ -148,7 +205,7 @@ pub(crate) fn fan_outline(points: [Vec2; 4], dorsal: bool) -> [Vec2; LAST + 1] {
         let len = incoming.length().min(outgoing.length());
         (incoming.normalized() + outgoing.normalized()).normalized() * (len * 0.41)
     });
-    let crossed = matches!(split(points), Split::Cross(..));
+    let straight = matches!(split(points), Split::Cross(..));
     std::array::from_fn(|i| {
         if i % STEPS == 0 {
             return points[(i / STEPS) % 4];
@@ -159,8 +216,96 @@ pub(crate) fn fan_outline(points: [Vec2; 4], dorsal: bool) -> [Vec2; LAST + 1] {
         let u = 1. - t;
         let a = points[k];
         let b = points[next];
-        if crossed {
+        if straight {
             return a + edge[k] * t;
+        }
+        let cubic = |a: Vec2, b: Vec2, start: Vec2, end: Vec2, t: f32| {
+            let u = 1. - t;
+            a + (b - a) * t * t * (3. - 2. * t) + 3. * t * u * (start * u - end * t)
+        };
+        if index == 4 && joint[0] != Vec2::ZERO && (k == 0 || k == 3) {
+            let lower = k == 3;
+            let turn = if lower { LAST - i } else { i };
+            let socket = joint[usize::from(lower)];
+            let root = points[0] + socket;
+            if turn <= STEPS / 8 {
+                return points[0] + socket * (turn as f32 / (STEPS / 8) as f32);
+            }
+            let at = (turn - STEPS / 8) as f32 / (STEPS - STEPS / 8) as f32;
+            let tip = if lower { points[3] } else { points[1] };
+            let reach = tip - root;
+            let normal = (joint[1] - joint[0]).normalized();
+            let lead = reach - normal * reach.dot(normal) * 0.46;
+            let aft = points[2] - points[0];
+            let end = (aft - normal * aft.dot(normal)).normalized() * 0.18 * reach.length();
+            return cubic(root, tip, lead * 0.25, end, at);
+        }
+        if index == 0 && sex == Sex::Sire {
+            // The broad membrane folds into a slender bundle. Keep both
+            // width handles and the free tip exactly at their landmarks.
+            let axis = points[2] - points[0];
+            let side = if k < 2 { points[1] } else { points[3] };
+            let offset = side - points[0];
+            let transverse = offset - axis * (offset.dot(axis) / axis.length_sq().max(1e-12));
+            let out = k == 1 || k == 2;
+            let f = if k == 0 || k == 2 { t } else { u };
+            let end = if out { points[2] } else { points[0] };
+            let width = if out {
+                (0.32 + 0.68 * smooth(0.39, 0.84, f)) * (1. - (1. - f).powi(19)).sqrt()
+            } else {
+                (1. - (1. - f).powi(7)).sqrt() * (1. + 0.19 * (std::f32::consts::PI * f).sin())
+            };
+            return end + (side - end) * f + transverse * (width - f);
+        }
+        if index == 3 || index == 0 {
+            let normal = edge[0].normalized().rot90();
+            let outward = normal * (points[2] - a).dot(normal);
+            if k == 0 {
+                // A short, curved insertion follows the belly or back.
+                // Long, swept dorsals reach the peduncle before rising.
+                let f = if index == 3 {
+                    t * t
+                } else {
+                    t * (0.50 + 0.50 * t)
+                };
+                let bow = if index == 3 { 0.19 } else { 0.11 };
+                return a + edge[0] * f - outward * bow * 4. * f * (1. - f);
+            }
+            if k == 1 {
+                let lead = edge[k] + edge[0] * if index == 3 { 0.41 } else { 0.49 };
+                let start = lead.normalized() * edge[k].length() * 0.43;
+                let apex = if index == 3 {
+                    (points[3] - points[1]).normalized() * 0.22 + tangent[next].normalized() * 0.78
+                } else {
+                    tangent[next].normalized()
+                };
+                return cubic(a, b, start, apex * edge[k].length() * 0.36, t);
+            }
+            let end = if next == 0 {
+                edge[k] * 0.30
+            } else {
+                tangent[next]
+            };
+            return cubic(a, b, tangent[k], end, t);
+        }
+        if index == 4 && (k == 1 || k == 2) {
+            // The profile is broad between the two marginal rays.
+            // Keep the high and low landmarks tangent to the body axis.
+            let across = points[3] - points[1];
+            let axial = points[2] - points[0];
+            let axial = axial - across * (axial.dot(across) / across.length_sq().max(1e-12));
+            let handle = axial.normalized() * 0.53 * edge[k].length();
+            let middle = across * 0.155;
+            let p = if k == 1 {
+                cubic(a, b, handle, middle, t)
+            } else {
+                cubic(a, b, middle, -handle, t)
+            };
+            let q = (i - STEPS) as f32 / (2 * STEPS) as f32;
+            let (wave, _) = fan::Pleat::new(q, 0., false, 1.).at(1.);
+            let ripple = (0.010 * wave + 0.003 * (q * 121.).sin() + 0.002 * (q * 259.).sin())
+                * (8. * t.min(u)).min(1.);
+            return p + (p - points[0]) * ripple;
         }
         let h0 = if k == 0 {
             (edge[k] - tangent[next]) * 0.5
@@ -173,10 +318,7 @@ pub(crate) fn fan_outline(points: [Vec2; 4], dorsal: bool) -> [Vec2; LAST + 1] {
             tangent[next]
         };
         let p = a + (b - a) * (t * t * (3. - 2. * t)) + 3. * t * u * (u * h0 - t * h1);
-        let q = fan_fraction(i);
-        let (wave, _) = fan::Pleat::new(q, 0., dorsal, 1.).at(1.);
-        let ripple = 0.033 * wave * (7. * t.min(u)).min(1.);
-        p + (p - points[0]) * ripple
+        p
     })
 }
 
@@ -193,134 +335,15 @@ pub(super) fn paint(
         return false;
     };
     let (root, axis) = body_frame(shape);
-    let [base, rear, peak, front] = points.map(|p| root + axis * p.x + axis.rot90() * p.y);
-    let rim = [rear, peak, front];
-    let boundary = [base, rear, peak, front];
-    let split = split(boundary);
-    let fan = index >= 3 && !matches!(split, Split::Cross(..));
-    let outline = fan.then(|| fan_outline(boundary, index == 3));
-    let hub = match split {
-        Split::Diagonal => {
-            let d = front - rear;
-            rear + d * ((base - rear).dot(d) / d.length_sq().max(f32::EPSILON)).clamp(0.08, 0.92)
-        }
-        _ => base,
-    };
-    // A deeply indented edge needs an internal triangulation hub. Keep
-    // pigment rays anchored at the socket even when that hub moves.
-    let polar = outline
-        .as_ref()
-        .filter(|_| {
-            matches!(split, Split::Diagonal) || angle(rear - base, front - base).abs() > 2.5
-        })
-        .map(|rim| {
-            let center = (peak - base).normalized();
-            let direction = cross(rear - base, front - base).signum();
-            let mut lo = 0_f32;
-            let mut hi = 0_f32;
-            let mut radius = 0_f32;
-            for &p in &rim[1..LAST] {
-                let a = direction * angle(center, p - base);
-                lo = lo.min(a);
-                hi = hi.max(a);
-                radius = radius.max((p - base).length());
-            }
-            (
-                center,
-                direction,
-                lo,
-                (hi - lo).max(0.001),
-                radius.max(0.001),
-            )
-        });
-    let near = side * fish.pose.yaw.cos() >= 0.;
-    let side_view =
-        fish.elevation.is_some_and(|(sin, _)| sin.abs() < 0.0001) && fish.turning < 0.000001;
-    if side_view && !near {
-        return true;
-    }
-    let light = fins::lit(fish.light, if near { 1. } else { 0.8 });
-    let first = mesh.vertices.len() as u32;
-    let rows = NODES.len() as u32;
-    let cols = if fan { LAST } else { 20 };
-    for col in 0..=cols {
-        let q = if fan {
-            fan_fraction(col)
-        } else {
-            col as f32 / cols as f32
-        };
-        let segment = usize::from(q >= 0.5);
-        let tip = egui::lerp(rim[segment]..=rim[segment + 1], 2. * q - segment as f32);
-        let seam = NODES[3];
-        let fold =
-            fan.then(|| fan::Pleat::new(q, fish.pose.fin_phase, index == 3, fish.pose.yaw.cos()));
-        let (start, via, end) = if let Some(ref outline) = outline {
-            (hub, hub + (outline[col] - hub) * seam, outline[col])
-        } else {
-            match split {
-                Split::Fan => (base, base + (tip - base) * seam, tip),
-                Split::Diagonal => (base, egui::lerp(rear..=front, q), tip),
-                Split::Cross(x, true) => {
-                    (egui::lerp(base..=front, q), x, egui::lerp(rear..=peak, q))
-                }
-                Split::Cross(x, false) => {
-                    (egui::lerp(base..=rear, q), x, egui::lerp(front..=peak, q))
-                }
-            }
-        };
-        for (row, &t) in NODES.iter().enumerate() {
-            let p = if t <= seam {
-                egui::lerp(start..=via, t / seam)
-            } else {
-                egui::lerp(via..=end, (t - seam) / (1. - seam))
-            };
-            let (q, radial) = if let Some((center, dir, lo, span, radius)) = polar {
-                let ray = p - base;
-                let fraction = (dir * angle(center, ray) - lo) / span;
-                (fraction.clamp(0., 1.), ray.length() / radius)
-            } else {
-                (q, t)
-            };
-            let u = p.x.clamp(0., 1.);
-            let (mid, tangent) = fish.spine.sample(u);
-            let spine = (mid + tangent * (p.x - u), tangent);
-            let wave = (fish.pose.fin_phase - 1.2 * t + q).sin() * fish.fin_motion(false);
-            let sway = match index {
-                1 => side * (0.34 + 0.23 * wave),
-                2 => side * (0.14 + 0.09 * wave),
-                _ => 0.08 * wave,
-            };
-            let (relief, shade) = if polar.is_some() {
-                fan::Pleat::new(q, fish.pose.fin_phase, index == 3, fish.pose.yaw.cos()).at(radial)
-            } else {
-                fold.as_ref().map_or((0., 0.), |f| f.at(t))
-            };
-            let depth = side * girth + (p - base).length() * (sway + 0.065 * relief);
-            let light = if fan {
-                fins::lit(light, 0.98 + 0.23 * shade)
-            } else {
-                light
-            };
-            let mut point = fish.spatial_point(p.x, p.y, depth, spine);
-            // Show the entire traced membrane over the flank in profile.
-            // In rotated views preserve physical occlusion and paired fins.
-            if side_view {
-                point.z = fish.length * (2. + 0.01 * index as f32);
-            }
-            fish.vertex(
-                mesh,
-                depths,
-                point,
-                trace_uv::sample(shape, index, q, radial),
-                light,
-            );
-            if col > 0 && row > 0 {
-                let b = first + col as u32 * rows + row as u32;
-                mesh.add_triangle(b - rows - 1, b - 1, b);
-                mesh.add_triangle(b - rows - 1, b, b - rows);
-            }
-        }
-    }
+    let boundary = points.map(|p| root + axis * p.x + axis.rot90() * p.y);
+    let web = web::Surface::new(
+        boundary,
+        index,
+        shape.sex,
+        [axis, axis.rot90()],
+        &shape.look,
+    );
+    web.paint(mesh, depths, fish, shape, index, side, girth);
     true
 }
 
@@ -352,6 +375,10 @@ fn broadside_vertices_match_the_guide() {
             for (m, v) in measures.into_iter().zip(contour_dimensions(i, contours[i])) {
                 spec.set_adult_measure(m, v);
             }
+        }
+        for i in 0..5 {
+            spec.set_fin_ray(i, 2, Some([[7, 11], [-38, 40]]));
+            spec.set_fin_ray(i, 6, Some([[-3, 5], [21, -47]]));
         }
         let look = spec.build().unwrap().appearance(sex);
         for volume in [true, false] {
@@ -387,7 +414,7 @@ fn broadside_vertices_match_the_guide() {
                         }
                     })
                     .unwrap();
-                let uv = trace_uv::sample(&Caudal::new(sex, look, 0.5), 4, 0., 1.);
+                let uv = trace_uv::sample(&Caudal::new(sex, look, 0.5), 4, 0., 0.);
                 let joint = mesh
                     .vertices
                     .iter()
@@ -398,12 +425,19 @@ fn broadside_vertices_match_the_guide() {
                 assert!(axis.length() > 30.);
                 for (i, raw) in contours.into_iter().enumerate() {
                     let points = decode(raw);
-                    let guide = if i >= 3 {
-                        fan_outline(points, i == 3).to_vec()
-                    } else {
-                        points.to_vec()
-                    };
-                    for p in guide {
+                    let guide = fan_outline(points, i, sex, [vec2(1., 0.), vec2(0., 1.)], &look);
+                    let handles = ray_handles(points, i, sex, [vec2(1., 0.), vec2(0., 1.)], &look);
+                    for p in guide
+                        .into_iter()
+                        .step_by(if matches!(split(points), Split::Cross(..)) {
+                            STEPS
+                        } else if i < 3 {
+                            4
+                        } else {
+                            1
+                        })
+                        .chain(handles.into_iter().flatten())
+                    {
                         let expected = joint + axis * p.x + axis.rot90() * p.y * yaw.cos().signum();
                         let error = mesh
                             .vertices

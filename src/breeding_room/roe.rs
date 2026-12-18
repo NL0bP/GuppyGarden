@@ -7,6 +7,7 @@ const ESTIMATED_BACKGROUND_VERSION: u8 = 4;
 const VISUAL_MEASURES_VERSION: u8 = 5;
 const EDITOR_APPEARANCE_VERSION: u8 = 6;
 const EXTENDED_SHAPE_VERSION: u8 = 7;
+const FIN_RAY_HEADER: &[u8] = b"GGROE 12\n";
 const HEADERS: &[(u8, &[u8])] = &[
     (1, b"GGROE 1\n"),
     (2, b"GGROE 2\n"),
@@ -19,6 +20,7 @@ const HEADERS: &[(u8, &[u8])] = &[
     (9, b"GGROE 9\n"),
     (10, b"GGROE 10\n"),
     (11, b"GGROE 11\n"),
+    (12, FIN_RAY_HEADER),
 ];
 
 pub(super) fn versioned_payload<'a>(
@@ -108,7 +110,19 @@ pub struct RoeExchange {
 }
 
 impl RoeExchange {
-    pub const MAX_BYTES: usize = 512 * 1024;
+    const BASE_BYTES: usize = 512 * 1024;
+    // At most 45 records with two copies of four signed i32 coordinates
+    // per fry, including JSON punctuation. A full litter can exceed 512 KiB.
+    pub const MAX_BYTES: usize = Self::BASE_BYTES + MAX_LITTER as usize * 6 * 1024;
+
+    pub(super) fn check_size(bytes: &[u8]) -> Result<(), RoeError> {
+        let limit = if bytes.starts_with(FIN_RAY_HEADER) {
+            Self::MAX_BYTES
+        } else {
+            Self::BASE_BYTES
+        };
+        if bytes.len() > limit { Err(RoeError::TooLarge) } else { Ok(()) }
+    }
 
     pub fn owner(&self) -> &str {
         &self.owner
@@ -127,16 +141,12 @@ impl RoeExchange {
         let version = self.exchange_version().max(3);
         let mut bytes = version_header(HEADERS, version)?.to_vec();
         serde_json::to_writer(&mut bytes, self).map_err(|_| RoeError::InvalidFile)?;
-        if bytes.len() > Self::MAX_BYTES {
-            return Err(RoeError::TooLarge);
-        }
+        Self::check_size(&bytes)?;
         Ok(bytes)
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, RoeError> {
-        if bytes.len() > Self::MAX_BYTES {
-            return Err(RoeError::TooLarge);
-        }
+        Self::check_size(bytes)?;
         let (version, json) = versioned_payload(bytes, HEADERS).ok_or_else(|| {
             if bytes.starts_with(b"GGROE ") {
                 RoeError::Version

@@ -1,10 +1,8 @@
 use image::RgbImage;
 
-/// Approximate, editable landmarks for one side-on fish on a plain background.
-/// Coordinates stay in source pixels, including for a left-facing fish.
-pub(super) fn detect(img: &RgbImage) -> Option<[[f32; 2]; 11]> {
+pub(super) fn plain_background(img: &RgbImage) -> Option<[u8; 3]> {
     let (w, h) = img.dimensions();
-    if w < 64 || h < 24 {
+    if w == 0 || h == 0 {
         return None;
     }
     let mut rim: Vec<_> = (0..w)
@@ -20,6 +18,19 @@ pub(super) fn detect(img: &RgbImage) -> Option<[[f32; 2]; 11]> {
     if rim.iter().filter(|rgb| contrast(rgb)).count() * 3 > rim.len() {
         return None;
     }
+
+    Some(bg)
+}
+
+/// Approximate, editable landmarks for one side-on fish on a plain background.
+/// Coordinates stay in source pixels, including for a left-facing fish.
+pub(super) fn detect(img: &RgbImage) -> Option<[[f32; 2]; 11]> {
+    let (w, h) = img.dimensions();
+    if w < 64 || h < 24 {
+        return None;
+    }
+    let bg = plain_background(img)?;
+    let contrast = |rgb: &[u8; 3]| (0..3).any(|i| rgb[i].abs_diff(bg[i]) > 40);
 
     // Keep the dominant connected component, ignoring stray pixels and captions.
     let mut mask: Vec<_> = img.pixels().map(|p| contrast(&p.0)).collect();
@@ -98,7 +109,13 @@ pub(super) fn detect(img: &RgbImage) -> Option<[[f32; 2]; 11]> {
     let min = (14..=49).map(radius).fold(f32::INFINITY, f32::min);
     let unit = span as f32 / 100.;
     let root = (14..=49).find(|&p| radius(p) <= min + 1.5 * unit)?;
-    let waist = ((top(root) + bottom(root)) * 0.5).max(axis(root) - unit);
+    let centre = (top(root) + bottom(root)) * 0.5;
+    let waist = if centre < axis(root) - 1.5 * unit {
+        // A trailing sail hides the upper contour. Estimate the centre
+        // from the exposed ventral edge, averaging beyond the tail flare.
+        let belly = (root+2..=root+5).map(bottom).sum::<f32>() * 0.25;
+        belly - 0.064 * (100-root) as f32 * unit
+    } else { centre };
     let body = (100 + root) / 2;
     let depth = (bottom(body) - top(body)) / ((100 - root) as f32 * unit);
     if !(0.12..=0.46).contains(&depth) || min < 0.5 * unit || min > 11. * unit {
@@ -124,7 +141,9 @@ pub(super) fn detect(img: &RgbImage) -> Option<[[f32; 2]; 11]> {
         point(body, bottom(body)),
         point(upper, top(upper)),
         point(lower, bottom(lower)),
-        point(front, top(front)),
+        // The silhouette gives the outer leading edge. The first ray
+        // inserts just inside the back, below that edge.
+        point(front, top(front).max(axis(front) - 0.29 * (bottom(body) - top(body)))),
         point(rear, top(rear)),
         point(0, mid),
         point(apex, top(apex)),

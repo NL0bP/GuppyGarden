@@ -17,7 +17,7 @@ use std::sync::OnceLock;
 mod fan;
 mod trace_uv;
 mod traced;
-pub(crate) use traced::{fin_landmarks, contour_dimensions, fan_outline};
+pub(crate) use traced::{fin_landmarks, contour_dimensions, fin_sockets, ray_handles, fan_outline};
 mod caudal;
 mod fin_rest;
 mod maternity;
@@ -25,6 +25,8 @@ mod measurements;
 mod ribbon;
 mod show_reference;
 mod volume;
+#[cfg(test)]
+pub(super) mod studio_export;
 pub(super) mod outline;
 pub(super) use measurements::measure_side;
 #[cfg(test)]
@@ -855,7 +857,7 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
 
 fn pelvic_fin(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, shape: &Caudal, sex: Sex, side: f32) {
     let male = sex == Sex::Sire;
-    let src = if male { 0.708 } else if shape.volume { 0.536 } else { pelvic::INSERTION };
+    let src = if male { 0.708 } else if shape.volume { 0.590 } else { pelvic::INSERTION };
     let (top, mut bottom) = motion::body_section(sex, src);
     if shape.volume && !male {
         bottom = volume::female_belly(src, bottom);
@@ -1198,6 +1200,28 @@ pub(super) fn paint(
     pose: Pose,
     presentation: Presentation,
 ) -> super::Placement {
+    paint_to(p, texture, sex, look, pose, presentation, None)
+}
+
+/// Match the two landmarks with a similarity transform. Do not fit the
+/// bounding box, which would mask errors in fin length or head shape.
+pub(crate) fn photo_overlay(
+    painter: &Painter, sex: Sex, look: Appearance, mouth: Pos2, joint: Pos2,
+) {
+    if mouth.distance(joint) < 0.001 { return; }
+    let texture = super::line_skin::portrait_texture(painter.ctx(), sex, look);
+    let pose = Pose::portrait(Pos2::ZERO, 360., 1., 0.);
+    paint_to(painter, &texture, sex, look, pose, Presentation {
+        reference_tail: None, portrait: true, elevation: Some(0.), age: BroodAge::ADULT,
+        underbelly: None, birth_vent: None, maternal_week: None, light: Color32::WHITE,
+        effort: None, mouth_target: None, display: 0.,
+    }, Some([mouth, joint]));
+}
+
+fn paint_to(
+    p: &Painter, texture: &TextureHandle, sex: Sex, look: Appearance, pose: Pose,
+    presentation: Presentation, photo: Option<[Pos2;2]>,
+) -> super::Placement {
     let Presentation {
         reference_tail,
         portrait,
@@ -1310,6 +1334,20 @@ pub(super) fn paint(
     }
     // The opaque lip is at this body station in both source photographs.
     let mut mouth = fish.mouth(sex, &shape);
+    if let Some([lip, pivot]) = photo {
+        let root = traced::body_frame(&shape).0;
+        let joint = fish.project(root.x,root.y,0.,fish.spine.sample(root.x));
+        let axis = mouth-joint;
+        let span = lip-pivot;
+        let up = span.rot90() * if span.x < 0. { -1. } else { 1. };
+        let project = |pos: Pos2| {
+            let offset = pos - joint;
+            pivot + (span*offset.dot(axis) + up*offset.dot(axis.rot90())) / axis.length_sq().max(1e-12)
+        };
+        for v in &mut mesh.vertices { v.pos = project(v.pos); }
+        p.add(egui::Shape::mesh(mesh));
+        return super::Placement { mouth: lip, center: project(pose.center) };
+    }
     // The usual portrait envelope does not include exceptional free rays
     // (especially enlarged Dumbo ears and dorsal overhang). Only refit
     // edited extremes, leaving the common millimetre scale intact otherwise.

@@ -2,6 +2,18 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 129
+
+- Overlay the 3D model on a photo, then adjust the base, tip and length of nine rays per fin. The rays travel with the fin outline through breeding and `.fsh` or `.roe` exchange. Close-ups use the full Blender body mesh. The tail now spans the height of the peduncle.
+
+## Build 128
+
+- Fin guides follow the body profile and sex. Males have a three-dimensional gonopodium with a rounded tip. Females have a fan-shaped anal fin. Tilt adjusts the anal, pectoral and pelvic fins. Shift-drag to move a whole fin. Align fin bases moves traced fins back to the body while keeping their size.
+
+## Build 127
+
+- In Outline, Sample colours picks shades for the head, body and all five fins from the photograph. You can also select a single fin. The sampler magnifies the area under the pointer. Hide guides keeps the photo at the same scale. Traced pectoral and pelvic fins now have curved edges, as does the female anal fin. Large portraits of show fans reveal fine rays and translucent edges.
+
 ## Build 126
 
 - The tail and dorsal fin retain their radiating folds and rippled edges as you move the handles. The side view follows the guides for all five fins. Fast drags now register reliably. Custom contours are inherited and travel with .fsh and .roe files. New contours require build 126 or later.

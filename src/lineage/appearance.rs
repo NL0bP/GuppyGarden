@@ -3,7 +3,9 @@ use guppy_garden::localization::{pick, text as tr};
 
 mod atlas;
 mod dam_palette;
+mod rays;
 pub use atlas::LinePigments;
+use rays::RayLoci;
 mod variation;
 pub(crate) use variation::FinCopyChange;
 use variation::FinVariation;
@@ -411,6 +413,7 @@ pub struct Appearance {
     /// Values above the legacy eight-bit range, indexed by VisualMeasure.
     pub extended_dimensions: [u16; VisualMeasure::ALL.len()],
     pub fin_contours: [Option<FinContour>; 5],
+    pub fin_rays: [rays::Fan; 5],
     pub spots: [Option<DecorativeSpot>; 6],
     pub head_length_pct: u8,
     pub head_depth_pct: u8,
@@ -977,6 +980,8 @@ pub(super) struct Selection {
         deserialize_with = "deserialize_contours"
     )]
     fin_contours: ContourLoci,
+    #[serde(default, skip_serializing_if = "RayLoci::is_empty")]
+    fin_rays: RayLoci,
     #[serde(default = "empty_spots", skip_serializing_if = "no_spots")]
     spots: SpotLoci,
     body: Pair<Option<[u8; 3]>>,
@@ -1101,6 +1106,7 @@ impl Selection {
             && self.workshop_coat == reference.workshop_coat
             && self.fin_variation == reference.fin_variation
             && self.fin_contours == reference.fin_contours
+            && self.fin_rays == reference.fin_rays
             && self.spots == reference.spots
             && self.dorsal_form == reference.dorsal_form
             && self.explicit_tail_form == reference.explicit_tail_form
@@ -1258,6 +1264,7 @@ impl Selection {
         };
         let mut traits = Self {
             fin_contours: empty_contours(),
+            fin_rays: RayLoci::default(),
             spots: empty_spots(),
             body: Pair::same(body),
             fin: Pair::same(fin),
@@ -1456,6 +1463,7 @@ impl Selection {
     }
 
     pub(super) fn cross(self, sire: Self, rng: &mut impl Rng) -> Self {
+        let mut fin_rays = RayLoci::default();
         Self {
             body: self.body.cross(sire.body, rng),
             fin: self.fin.cross(sire.fin, rng),
@@ -1496,13 +1504,16 @@ impl Selection {
             },
             fin_variation: self.fin_variation.cross(sire.fin_variation, rng),
             fin_contours: std::array::from_fn(|i| {
-                let (a, b) = (self.fin_contours[i], sire.fin_contours[i]);
-                if a.0 == a.1 && b.0 == b.1 {
+                let (a, b) = (self.fin_copies(i), sire.fin_copies(i));
+                let Pair((dam, left), (father, right)) = if a.0 == a.1 && b.0 == b.1 {
                     Pair(a.0, b.0)
                 } else {
                     a.cross(b, rng)
-                }
+                };
+                fin_rays.0[i] = Pair(*left, *right);
+                Pair(*dam, *father)
             }),
+            fin_rays,
             spots: std::array::from_fn(|i| {
                 let (a, b) = (self.spots[i], sire.spots[i]);
                 if a.0 == a.1 && b.0 == b.1 {
@@ -1527,8 +1538,8 @@ impl Selection {
             && self.angle.inherited(dam.angle, sire.angle)
             && self.edge.inherited(dam.edge, sire.edge)
             && self.quality.inherited(dam.quality, sire.quality)
-            && self.fin_contours.iter().enumerate().all(|(i, contour)| {
-                contour.inherited(dam.fin_contours[i], sire.fin_contours[i])
+            && (0..self.fin_contours.len()).all(|i| {
+                self.fin_copies(i).inherited(dam.fin_copies(i), sire.fin_copies(i))
             })
             && self.spots.iter().enumerate().all(|(i, spot)| {
                 spot.inherited(dam.spots[i], sire.spots[i])
@@ -2086,6 +2097,7 @@ impl Selection {
         Appearance {
             extended_dimensions: [0; VisualMeasure::ALL.len()],
             fin_contours: self.fin_contours.map(express_contour),
+            fin_rays: self.fin_rays.express(),
             spots: self.spots.map(DecorativeSpot::express),
             head_length_pct: 100,
             head_depth_pct: 100,
@@ -2242,6 +2254,9 @@ impl super::GenotypeSpec {
     pub fn set_fin_contour(&mut self, index: usize, contour: Option<FinContour>) {
         if let Some(slot) = self.selection.fin_contours.get_mut(index) {
             *slot = Pair::same(contour);
+            if contour.is_none() {
+                self.selection.fin_rays.0[index] = Pair::same(Default::default());
+            }
         }
     }
 

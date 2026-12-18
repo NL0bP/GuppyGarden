@@ -43,8 +43,11 @@ pub(super) fn pack_joint(
     source: &Template,
     sex: Sex,
     sail: Option<show_sails::Sail>,
+    scale: usize,
 ) {
     let (w, h) = (image.width() as f32, image.height() as f32);
+    let width = (source.width*scale) as f32;
+    let height = (source.height*scale) as f32;
     let rays = crate::fish_art::line_motion::source_rays(sex, false);
     let root = tail_root(sex);
     for y in (JOINT.top() * h) as usize - 1..=(JOINT.bottom() * h) as usize + 1 {
@@ -56,25 +59,28 @@ pub(super) fn pack_joint(
             let v = top + (bottom - top) * across;
             let bx = (u * source.width as f32) as usize;
             let by = (v * source.height as f32) as usize;
-            let body = image[(bx, by)];
+            let body = image[((u*width) as usize,(v*height) as usize)];
             let fraction = ((across - 0.055) / 0.89).clamp(0., 1.);
             let ray = rays[(fraction * (rays.len() - 1) as f32).round() as usize];
             // Continue the individual ray roots a short way under the scales.
             // Let the longer central rays and the outer shoulders fade unevenly.
-            let t = 0.045 * (1. - reach);
+            let t = (if scale>1 { 0.17 } else {0.045}) * (1. - reach);
             let web = if let Some(uv) = sail.and_then(|tile| tile.uv(false, fraction, t)) {
                 image[((uv.x * w) as usize, (uv.y * h) as usize)]
             } else {
                 let uv = ray.start.lerp(ray.end, t);
                 image[(
-                    ((1. + uv.x) * source.width as f32) as usize,
-                    (uv.y * source.height as f32) as usize,
+                    ((1. + uv.x) * width) as usize,
+                    (uv.y * height) as usize,
                 )]
             };
             let q = fraction * 2. - 1.;
             let (crest, _, _) = crate::fish_art::fins::web_relief(fraction, t, 14., 1.);
             let extent = 0.75 + 0.18 * crest - 0.12 * q * q;
-            let amount = 1. - smooth(0., extent, reach);
+            let amount = if scale > 1 {
+                let root_fibre = (fraction * 94. + 0.5 * (fraction*13.).sin()).cos();
+                1.-smooth(0., (extent+0.15*root_fibre).min(1.),reach)
+            } else { 1.-smooth(0.,extent,reach) };
             let [r, g, b, _] = web.to_srgba_unmultiplied();
             // Flecks of reflected light remain visible through the pigment.
             let relief = source.samples[by * source.width + bx].tissue.relief();
@@ -89,14 +95,14 @@ pub(super) fn pack_joint(
 
 // Diffuse pigment from the narrow strip between the eye and the upper jaw.
 // Averaging here prevents a single bright scale from circling the whole chin.
-fn jaw_colour(image: &ColorImage, source: &Template, sex: Sex, lower: bool) -> Color32 {
+fn jaw_colour(image: &ColorImage, [w, h]: [usize; 2], sex: Sex, lower: bool) -> Color32 {
     let mut sum = [0u32; 3];
     let mut weight = 0;
-    for x in source.width * 960 / 1000..source.width * 977 / 1000 {
-        let (top, bottom) = body_section(sex, x as f32 / source.width as f32);
+    for x in w * 960 / 1000..w * 977 / 1000 {
+        let (top, bottom) = body_section(sex, x as f32 / w as f32);
         for step in if lower { 4..8 } else { 1..5 } {
             let v = top + (bottom - top) * step as f32 / 8.;
-            let [r, g, b, a] = image[(x, (v * source.height as f32) as usize)].to_array();
+            let [r, g, b, a] = image[(x, (v * h as f32) as usize)].to_array();
             for (s, c) in sum.iter_mut().zip([r, g, b]) {
                 *s += u32::from(c);
             }
@@ -146,8 +152,8 @@ fn pack_lips(image: &mut ColorImage, photo: &RgbaImage, upper: Color32, lower: C
 
 // Sample the inherited pigment in the side photograph, continuing the
 // temple across the eye socket. The real iris is drawn on the cornea.
-fn profile(image: &ColorImage, source: &Template, sex: Sex, u: f32, across: f32) -> Color32 {
-    let (w, h) = (source.width as f32, source.height as f32);
+fn profile(image: &ColorImage, size: [usize; 2], sex: Sex, u: f32, across: f32) -> Color32 {
+    let [w, h] = size.map(|n| n as f32);
     let (cx, cy, radius) = iris(sex);
     let (top, bottom) = body_section(sex, u);
     let v = top + (bottom - top) * across;
@@ -166,11 +172,11 @@ fn profile(image: &ColorImage, source: &Template, sex: Sex, u: f32, across: f32)
     colour
 }
 
-pub(super) fn pack_cheek(image: &mut ColorImage, source: &Template, sex: Sex) {
+pub(super) fn pack_cheek(image: &mut ColorImage, size: [usize; 2], sex: Sex) {
     let (w, h) = (image.width() as f32, image.height() as f32);
     let (cx, _, _) = iris(sex);
-    let upper = jaw_colour(image, source, sex, false);
-    let lower = jaw_colour(image, source, sex, true);
+    let upper = jaw_colour(image, size, sex, false);
+    let lower = jaw_colour(image, size, sex, true);
     let photo = skin::reference(sex, false);
     pack_lips(image, photo, upper, lower);
     for y in (HEAD.top() * h) as usize - 1..=(HEAD.bottom() * h) as usize + 1 {
@@ -190,13 +196,13 @@ pub(super) fn pack_cheek(image: &mut ColorImage, source: &Template, sex: Sex) {
             let front = smooth(cx, 0.975, u);
             let inset = 0.055 + 0.09 * front;
             let across = inset + (1. - 2. * inset) * (0.55 * arc + 0.225 * (1. - up));
-            let mut colour = profile(image, source, sex, u, across);
+            let mut colour = profile(image, size, sex, u, across);
             // Separate the broad colour of the cap from photographic detail.
             // At grazing incidence a single flank column would otherwise
             // become a bright stripe all the way across the forehead.
             let crown = pole * smooth(NAPE, 0.76, u);
             if crown > 0. {
-                let at = |du: f32| profile(image, source, sex, (u + du).clamp(NAPE, NOSE), across);
+                let at = |du: f32| profile(image, size, sex, (u + du).clamp(NAPE, NOSE), across);
                 let near = at(-0.006).lerp_to_gamma(at(0.006), 0.5);
                 let far = at(-0.014).lerp_to_gamma(at(0.014), 0.5);
                 colour = colour.lerp_to_gamma(near.lerp_to_gamma(far, 0.36), crown * 0.72);

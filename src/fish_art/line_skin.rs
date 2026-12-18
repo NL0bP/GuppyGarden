@@ -39,6 +39,7 @@ const MAX_TEXELS: usize = 9 * 1024 * 1024;
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Pigment {
     volume: bool,
+    portrait: bool,
     grass: Option<GrassColour>,
     sex: usize,
     body: [u8; 3],
@@ -70,6 +71,17 @@ struct Pigment {
 }
 
 impl Pigment {
+    fn eye(&self, natural: [u8; 3]) -> [u8; 3] {
+        let light = natural.into_iter().max().unwrap();
+        if self.marks & ALBINO != 0 {
+            mix([163, 25, 58], [255, 233, 224], light)
+        } else if self.marks & LUTINO != 0 {
+            mix([86, 15, 28], [231, 179, 164], light)
+        } else {
+            natural
+        }
+    }
+
     fn unlit_body(self) -> [u8; 3] {
         if self.blond && self.marks & ALBINO == 0 { mix(self.body, [251, 232, 166], 32) } else { self.body }
     }
@@ -131,7 +143,10 @@ impl Cache {
     fn insert(&mut self, key: Pigment, texture: Arc<TextureHandle>, pixels: usize) {
         self.texels += pixels;
         self.lru.push_back((key, texture, pixels));
-        while self.lru.len() > MAX_SKINS || self.texels > MAX_TEXELS {
+        // An editor can cycle through many colours while dragging. Retain
+        // just the last pair of large portraits, separate from the tank.
+        let limit = if key.portrait { 2 } else { MAX_SKINS };
+        while self.lru.len() > limit || self.texels > MAX_TEXELS {
             let (_, _, removed) = self.lru.pop_front().unwrap();
             self.texels -= removed;
         }
@@ -160,6 +175,7 @@ fn pigments(sex: Sex, look: Appearance, small: bool, age: BroodAge) -> Pigment {
     let uncoloured = age.pigment() == 0.;
     Pigment {
         volume: age.is_adult(),
+        portrait: false,
         grass: look.grass.filter(|_| !uncoloured),
         sex: sex.slot(),
         body: if uncoloured { [165, 166, 151] } else { look.body },
@@ -218,13 +234,20 @@ pub(super) fn texture_at_age(
     texture(ctx, sex, key)
 }
 
+pub(super) fn portrait_texture(ctx: &Context, sex: Sex, look: Appearance) -> Arc<TextureHandle> {
+    let mut key = pigments(sex, look, false, BroodAge::ADULT);
+    key.volume = volume_enabled(ctx);
+    key.portrait = true;
+    texture(ctx, sex, key)
+}
+
 // The outline inspector always uses a volume, including in a 2D game.
 pub(super) fn outline_texture(ctx: &Context, sex: Sex, look: Appearance) -> Arc<TextureHandle> {
     texture(ctx, sex, pigments(sex, look, false, BroodAge::ADULT))
 }
 
 fn texture(ctx: &Context, sex: Sex, key: Pigment) -> Arc<TextureHandle> {
-    let store = Id::new("guppy.line.skins");
+    let store = Id::new(if key.portrait { "guppy.line.portraits" } else { "guppy.line.skins" });
     if let Some(existing) = ctx.data_mut(|d| d.get_temp_mut_or_default::<Cache>(store).get(key)) {
         return existing;
     }
@@ -275,9 +298,14 @@ fn atlas(sex: Sex, key: Pigment) -> ColorImage {
         decoration::paint(&mut image, source, sex, &key, spot);
     }
     age.enlarge_eye(&mut image, sex, source.width, source.height);
+    if key.portrait {
+        image = source.portrait(&image, sex, &key);
+    }
     if key.volume {
-        volume::pack_cheek(&mut image, source, sex);
-        volume::pack_joint(&mut image, source, sex, key.show_sail);
+        // Unwrap the cheek and lips from the restored scales at the final resolution.
+        let scale = if key.portrait { 2 } else { 1 };
+        volume::pack_joint(&mut image, source, sex, key.show_sail, scale);
+        volume::pack_cheek(&mut image, [source.width * scale, source.height * scale], sex);
     }
     // Solid swatch below the snout for internal anatomy and ribbon rays.
     let ix = (image.width() as f32 * INNER_UV.x) as usize;
@@ -474,6 +502,51 @@ impl FinPrint {
 
     fn opacity(self, web: u8, marks: u32, cobra: u8) -> u8 {
         mix_channel(web, 236, self.clear_ray).max(self.markings(marks, cobra))
+    }
+}
+
+// Region medians measured by the editor's colour picker on the two bundled
+// photographs. Preserve the difference from the chosen dye even when it is
+// close to the source. A saturated or unrelated dye uses the normal ramp.
+#[derive(Clone, Copy)]
+struct PhotoTint {
+    shift: [i16; 3],
+    weight: u8,
+}
+
+impl PhotoTint {
+    fn new(source: [u8; 3], chosen: [u8; 3]) -> Self {
+        let shift = std::array::from_fn(|i| i16::from(chosen[i]) - i16::from(source[i]));
+        let distance = shift.map(|v| f32::from(v).powi(2)).into_iter().sum::<f32>().sqrt();
+        Self { shift, weight: byte(0.96 * (1. - smooth(0., 95., distance))) }
+    }
+
+    fn apply(self, ramp: [u8; 3], source: [u8; 4]) -> [u8; 3] {
+        let natural = std::array::from_fn(|i| (i16::from(source[i]) + self.shift[i]).clamp(0, 255) as u8);
+        mix(ramp, natural, self.weight)
+    }
+}
+
+struct PortraitPalette {
+    body: PhotoTint,
+    head: PhotoTint,
+    tail: PhotoTint,
+    dorsal: PhotoTint,
+}
+
+impl PortraitPalette {
+    fn new(dye: &Pigment) -> Self {
+        let [body, head, tail, dorsal] = if dye.sex == Sex::Sire.slot() {
+            [[118, 111, 103], [118, 112, 81], [177, 4, 3], [166, 7, 2]]
+        } else {
+            [[137, 122, 97], [125, 114, 95], [192, 72, 17], [179, 98, 55]]
+        };
+        Self {
+            body: PhotoTint::new(body, dye.unlit_body()),
+            head: PhotoTint::new(head, dye.head.unwrap_or(dye.unlit_body())),
+            tail: PhotoTint::new(tail, dye.fin),
+            dorsal: PhotoTint::new(dorsal, dye.dorsal.unwrap_or(dye.fin)),
+        }
     }
 }
 
@@ -918,12 +991,101 @@ impl Template {
         }
     }
 
+    // Keep the expensive inheritance masks at their normal resolution.
+    // Restore only the photographic frequencies lost in the 2x reduction,
+    // leaving inherited colour, markings, opacity and atlas UVs intact.
+    fn portrait(&self, image: &ColorImage, sex: Sex, dye: &Pigment) -> ColorImage {
+        let mut out = ColorImage::filled([image.width() * 2, image.height() * 2], Color32::TRANSPARENT);
+        // Pixel centres are one quarter of a source texel from the nearest
+        // sample. Interpolate premultiplied colours, including at the silhouette.
+        let neighbour = |x: usize, n: usize| {
+            if x % 2 == 0 { (x / 2).saturating_sub(1) } else { (x / 2 + 1).min(n - 1) }
+        };
+        let blend = |a: u8, b: u8, c: u8, d: u8| {
+            ((9 * u16::from(a) + 3 * (u16::from(b) + u16::from(c)) + u16::from(d) + 8) / 16) as u8
+        };
+        for y in 0..out.height() {
+            let other_y = neighbour(y, image.height());
+            for x in 0..out.width() {
+                let other_x = neighbour(x, image.width());
+                let a = image[(x / 2, y / 2)];
+                let b = image[(other_x, y / 2)];
+                let c = image[(x / 2, other_y)];
+                let d = image[(other_x, other_y)];
+                if a.a() | b.a() | c.a() | d.a() == 0 { continue; }
+                let [r, g, b, alpha] = std::array::from_fn(|i| blend(a[i], b[i], c[i], d[i]));
+                out[(x, y)] = Color32::from_rgba_premultiplied(r, g, b, alpha);
+            }
+        }
+
+        let photo = skin::reference(sex, false);
+        let palette = PortraitPalette::new(dye);
+        for (x, y, pixel) in photo.enumerate_pixels() {
+            let [r, g, b, alpha] = pixel.0;
+            if alpha < 192 { continue; }
+            let (x, y) = (x as usize, y as usize);
+            let sample = |x: usize, y: usize| &self.samples[y * self.width + x];
+            let t = sample(x / 2, y / 2);
+            if t.source[3] < 192 { continue; }
+            let (nx, ny) = (neighbour(x, self.width), neighbour(y, self.height));
+            let (right, below, corner) = (sample(nx, y / 2), sample(x / 2, ny), sample(nx, ny));
+            if right.source[3].min(below.source[3]).min(corner.source[3]) < 128 { continue; }
+
+            let restore = |colour: &mut Color32, light: f32, base: u8, strength: f32, natural: u8| {
+                let delta = ((light - f32::from(base)) * strength).clamp(-50., 65.);
+                let rgba = colour.to_srgba_unmultiplied();
+                let [r, g, b] = std::array::from_fn(|i| {
+                    let detail = if natural == 0 {
+                        delta
+                    } else {
+                        // The original glints are not neutral: neighbouring scales
+                        // reflect blue, bronze and silver even on an unmarked flank.
+                        let low = blend(t.source[i], right.source[i], below.source[i], corner.source[i]);
+                        let high = f32::from(pixel[i]) - f32::from(low);
+                        delta + (high - delta) * f32::from(natural) / 255.
+                    };
+                    (f32::from(rgba[i]) + detail).round() as u8
+                });
+                *colour = Color32::from_rgba_unmultiplied(r, g, b, rgba[3]);
+            };
+            if t.body_alpha > 128 {
+                let colour = &mut out[(x, y)];
+                if t.eye == 255 {
+                    let [r, g, b] = dye.eye([r, g, b]);
+                    *colour = Color32::from_rgba_unmultiplied(r, g, b, colour.a());
+                } else {
+                    let light = 0.26 * f32::from(r) + 0.56 * f32::from(g) + 0.18 * f32::from(b);
+                    let base = blend(t.tone, right.tone, below.tone, corner.tone);
+                    let head = if dye.head.is_some() { t.head } else { 0 };
+                    let natural = mix_channel(palette.body.weight, palette.head.weight, head);
+                    restore(colour, light, base, 0.72, mix_channel(natural, 0, t.lower_fin));
+                }
+            }
+            if t.tail_alpha > 0 || t.dorsal_alpha > 0 {
+                let light = 0.72 * f32::from(r) + 0.19 * f32::from(g) + 0.09 * f32::from(b);
+                let centre = if sex == Sex::Sire { 135. } else { 153. };
+                let light = ((light - centre) * 1.66 + 126.).clamp(0., 255.);
+                let base = blend(t.fin_tone, right.fin_tone, below.fin_tone, corner.fin_tone);
+                let tail_x = self.width * 2 + x;
+                let dorsal_y = self.height * 2 + y;
+                if t.tail_alpha > 0 && tail_x < out.width() {
+                    restore(&mut out[(tail_x, y)], light, base, 0.38, palette.tail.weight);
+                }
+                if t.dorsal_alpha > 0 && dorsal_y < out.height() {
+                    restore(&mut out[(x, dorsal_y)], light, base, 0.38, palette.dorsal.weight);
+                }
+            }
+        }
+        out
+    }
+
     fn color(&self, dye: Pigment) -> ColorImage {
         let width = self.width + self.width / 2;
         let mut image =
             ColorImage::filled([width, self.height + self.height / 2], Color32::TRANSPARENT);
         let (main, dorsal) = image.pixels.split_at_mut(width * self.height);
         let female = dye.sex == Sex::Dam.slot();
+        let portrait = dye.portrait.then(|| PortraitPalette::new(&dye));
         let albino = dye.marks & ALBINO != 0;
         let finish = if albino || dye.grass.is_some() {
             Finish::Plain
@@ -936,7 +1098,6 @@ impl Template {
             _ => finish,
         };
         let warm_dorsal = dye.dorsal.is_some_and(|[r, _, b]| r > b);
-        let lutino = dye.marks & LUTINO != 0;
         let koi = dye.marks & KOI_CAP != 0;
         let cobra = dye.marks & COBRA != 0;
         let cobra_flank = 255 - dye.line_pigments.plain_cobra_flank;
@@ -1153,6 +1314,12 @@ impl Template {
                     let red_albino = albino && red > green.saturating_add(40) && red > blue.saturating_add(40);
                     let weight = if pale_sheer_body || red_albino { silver_weight / 3 } else { silver_weight };
                     rgb = mix(rgb, silver, weight);
+                    if let Some(palette) = &portrait {
+                        // Retain the accent between silver scales, then paint the
+                        // inherited markings over this photographic base.
+                        let accent = if body_accent.is_some() { t.body_accent } else { 0 };
+                        rgb = mix(palette.body.apply(rgb, t.source), rgb, accent);
+                    }
                     let white_body = dye.line_pigments.white_body;
                     if white_body != 0 {
                         rgb = mix(rgb, t.tissue.white_body(female).0, white_body);
@@ -1349,7 +1516,9 @@ impl Template {
                     }
                     rgb = dye.cover_pigments.shade(rgb);
                     if let Some(head) = &head_ramp {
-                        rgb = mix(rgb, head[t.tone as usize], t.head);
+                        let colour = head[t.tone as usize];
+                        let colour = portrait.as_ref().map_or(colour, |p| p.head.apply(colour, t.source));
+                        rgb = mix(rgb, colour, t.head);
                     }
                     if let Some(&(tissue, _, _)) = young_columns.get(x) {
                         rgb = mix(fry_body(t.tone), rgb, growth);
@@ -1360,18 +1529,14 @@ impl Template {
                         let relief = i16::from(t.operculum) * i16::from(growth) / 255;
                         rgb = rgb.map(|c| (i16::from(c) + relief).clamp(0, 255) as u8);
                     }
-                    let eye = if albino || lutino {
-                        let light = natural.into_iter().max().unwrap();
-                        if albino { mix([163, 25, 58], [255, 233, 224], light) }
-                        else { mix([86, 15, 28], [231, 179, 164], light) }
-                    } else {
-                        natural
-                    };
-                    let [r, g, b] = mix(rgb, eye, t.eye);
+                    let [r, g, b] = mix(rgb, dye.eye(natural), t.eye);
                     target[x] = Color32::from_rgba_unmultiplied(r, g, b, alpha);
                 }
                 if dorsal_alpha > 0 {
                     let mut rgb = dorsal_ramp[fin_tone as usize];
+                    if let Some(palette) = &portrait && !synthetic_dorsal {
+                        rgb = palette.dorsal.apply(rgb, t.source);
+                    }
                     rgb = t.dorsal_print.veins.paint(dorsal_finish, rgb, fin_tone, warm_dorsal, female);
                     if synthetic_dorsal {
                         rgb = mix(rgb, [234, 239, 244], 18 + edited_ray / 6);
@@ -1420,6 +1585,9 @@ impl Template {
                 }
                 if t.tail_alpha > 0 {
                     let mut rgb = fin[t.fin_tone as usize];
+                    if let Some(palette) = &portrait {
+                        rgb = palette.tail.apply(rgb, t.source);
+                    }
                     if dye.line_pigments.white_caudal != 0 {
                         rgb = mix(rgb, white_sail(female, t.tail_print.clear_ray, t.fin_tone), dye.line_pigments.white_caudal);
                     }
@@ -1581,6 +1749,45 @@ impl Template {
             }
         }
         image
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn editor_portrait_recovers_native_eye_and_scale_detail_without_moving_uvs() {
+    use guppy_garden::lineage::{Genome, Strain};
+    for (sex, body) in [(Sex::Sire, [118, 111, 103]), (Sex::Dam, [137, 122, 97])] {
+        let fish = Genome::founder(Strain::BackgroundGrey, sex).appearance(sex);
+        let key = Pigment {
+            body, marks: 0, blond: false, body_accent: None, line_pigments: Default::default(),
+            cover_pigments: Default::default(), ..pigments(sex, fish, false, BroodAge::ADULT)
+        };
+        let regular = atlas(sex, key);
+        let portrait = atlas(sex, Pigment { portrait: true, ..key });
+        assert_eq!(portrait.size, regular.size.map(|n| 2 * n));
+
+        let source = skin::reference(sex, false);
+        let (cx, cy, _) = iris(sex);
+        let x = (cx * source.width() as f32) as u32;
+        let y = (cy * source.height() as f32) as u32;
+        for dx in 0..8 {
+            let rgba = portrait[((x + dx) as usize, y as usize)].to_srgba_unmultiplied();
+            assert_eq!(rgba[..3], source.get_pixel(x + dx, y).0[..3]);
+        }
+        let mut errors = [0u32; 2];
+        for y in source.height() * 45 / 100..source.height() * 51 / 100 {
+            for x in 540..620 {
+                let rgb = source.get_pixel(x, y).0;
+                let (x, y) = (x as usize, y as usize);
+                for (i, colour) in [regular[(x / 2, y / 2)], portrait[(x, y)]].into_iter().enumerate() {
+                    let actual = colour.to_srgba_unmultiplied();
+                    for c in 0..3 {
+                        errors[i] += u32::from(actual[c].abs_diff(rgb[c]));
+                    }
+                }
+            }
+        }
+        assert!(errors[1] * 2 < errors[0], "{sex:?} scale errors: {errors:?}");
     }
 }
 

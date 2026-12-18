@@ -43,14 +43,25 @@ pub(super) fn sample(shape: &Caudal, index: usize, q: f32, t: f32) -> Pos2 {
 fn dorsal_uv(shape: &Caudal, q: f32, t: f32) -> Pos2 {
     let male = shape.sex == Sex::Sire;
     let (u, v) = if shape.look.dorsal_form == DorsalForm::Natural {
-        // Interior columns of the original photograph. At either end the
-        // membrane narrows and the skin turns transparent above the rim.
-        let (u, span) = if male {
-            (0.402 + 0.206 * q, 0.158 - 0.07 * q.powi(3))
+        // A ray has two UV stations. On the photo the free ends sweep
+        // backwards from their roots. Sampling vertical strips here
+        // would bend the pigment bands across neighbouring rays.
+        let (u0, u1, v1) = if male {
+            (
+                0.406 + 0.235 * (2. * q - q * q),
+                0.382 + 0.242 * q,
+                0.205 + 0.097 * ((q - 0.39) * 1.8).powi(2),
+            )
         } else {
-            (0.338 + 0.11 * q, 0.183 - 0.091 * q.powi(3))
+            (
+                0.329 + 0.141 * (2. * q - q * q),
+                0.325 + 0.135 * q * q,
+                0.046 + 0.16 * ((q - 0.42) * 1.67).powi(2),
+            )
         };
-        (u, dorsal_base(shape.sex, u) - 0.012 - span * t)
+        let u = egui::lerp(u0..=u1, t);
+        let v = egui::lerp((dorsal_base(shape.sex, u0) - 0.011)..=v1, t);
+        (u, v.min(dorsal_base(shape.sex, u) - 0.008))
     } else {
         // Use the same height profile as line_skin::edited_dorsal when
         // unwrapping pigment, never to change the shape of the mesh.

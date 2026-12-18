@@ -42,6 +42,7 @@ fn point(out: &FullOutput, label: &str) -> Pos2 {
 fn open(sex: Sex) -> (Context, LineSession) {
     let ctx = Context::default();
     ctx.set_fonts(crate::game_fonts());
+    crate::app::set_line_fish_mode(&ctx, true);
     let mut session = LineSession::load(None, false);
     session.open_tab(Tab::Guide);
     session.model = Some(Box::new(AtlasEditor::new(
@@ -140,7 +141,7 @@ fn studio_fits_real_profiles_and_retains_rendered_genome_after_export() {
             let p = point(&frame(&ctx, session, size, vec![]), label);
             click(&ctx, session, size, p);
         };
-        session.model.as_mut().unwrap().studio.photo = Some(Photo::new(&ctx, photo::example(sex)));
+        session.model.as_mut().unwrap().studio.photo = Some(Photo::new(&ctx, photo::example(sex), &original));
         assert_eq!(session.model.as_ref().unwrap().spec, original);
         press(&mut session, "Взять пропорции");
         assert_ne!(session.model.as_ref().unwrap().spec, original);
@@ -153,7 +154,9 @@ fn studio_fits_real_profiles_and_retains_rendered_genome_after_export() {
             let [r, g, b] = look.region_color(region);
             assert!(r > 100 && r > g && r > b, "{sex:?} {region:?}: {r} {g} {b}");
         }
-        let preview = fish_art::studio_portrait(sex, look);
+        let [mouth,joint,..] = super::super::silhouette::detect(&photo::example(sex)).unwrap();
+        let anchors = [mouth,joint].map(Pos2::from);
+        let preview = fish_art::studio_portrait(sex, look, anchors);
         press(&mut session, "Отменить");
         assert_eq!(session.model.as_ref().unwrap().spec, fitted);
         press(&mut session, "Повторить");
@@ -178,7 +181,7 @@ fn studio_fits_real_profiles_and_retains_rendered_genome_after_export() {
         let mut nursery = guppy_garden::breeding_room::BreedingRoom::default();
         let imported = nursery.import_fsh(&file).unwrap();
         let imported_look = nursery.fish(imported).unwrap().look();
-        assert_eq!(fish_art::studio_portrait(sex, imported_look), preview);
+        assert_eq!(fish_art::studio_portrait(sex, imported_look, anchors), preview);
         if let Some(dir) = std::env::var_os("GUPPY_VOLUME_AUDIT_DIR") {
             std::fs::write(
                 std::path::PathBuf::from(dir).join(format!("studio-{sex:?}.fsh")),
@@ -196,6 +199,7 @@ fn studio_samples_a_spot_without_repainting_the_body() {
     let photo = Photo::new(
         &ctx,
         image::RgbImage::from_pixel(120, 60, image::Rgb([13, 228, 190])),
+        &session.model.as_ref().unwrap().spec,
     );
     session.model.as_mut().unwrap().studio.photo = Some(photo);
     session.model.as_mut().unwrap().studio.panel = Panel::Body;
@@ -237,7 +241,7 @@ fn studio_keeps_photo_and_controls_in_the_viewport() {
     for size in [vec2(1080., 720.), vec2(1366., 768.), vec2(1920., 1080.)] {
         let (ctx, mut session) = open(Sex::Sire);
         session.model.as_mut().unwrap().studio.photo =
-            Some(Photo::new(&ctx, photo::example(Sex::Sire)));
+            Some(Photo::new(&ctx, photo::example(Sex::Sire), &session.model.as_ref().unwrap().spec));
         for (panel, label) in [
             (Panel::All, "Пятно на боку"),
             (Panel::Body, "Ширина головы, %"),

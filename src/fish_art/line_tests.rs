@@ -187,6 +187,7 @@ fn stock() -> Appearance {
         flank_spot: None,
         extended_dimensions: Default::default(),
         fin_contours: [None; 5],
+        fin_rays: Default::default(),
         spots: [None; 6],
         pectoral: None,
         lower_ribbon_pct: [0, 0],

@@ -185,8 +185,9 @@ fn native_fsh_exports_only_fish_from_the_players_broods() {
 fn native_fsh_rejects_bad_snapshot_and_wrong_version() {
     let genome = distinctive_genome();
     assert!(FshExchange::new("A", genome, Some(b"not a PNG")).is_err());
+    let unsupported = format!("GGFSH {}\n{{}}", u8::MAX);
     assert!(matches!(
-        FishFile::decode(b"GGFSH 9\n{}"),
+        FishFile::decode(unsupported.as_bytes()),
         Err(RoeError::Version)
     ));
     let mut png = sample_png();

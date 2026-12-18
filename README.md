@@ -8,13 +8,13 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
-## What's New in Build 126
+## What's New in Build 129
 
-- The tail and dorsal fin retain their radiating folds and rippled edges as you move the handles. The side view follows the guides for all five fins. Fast drags now register reliably. Custom contours are inherited and travel with .fsh and .roe files. New contours require build 126 or later.
+- Overlay the 3D model on a photo, then adjust the base, tip and length of nine rays per fin. The rays travel with the fin outline through breeding and `.fsh` or `.roe` exchange. Close-ups use the full Blender body mesh. The tail now spans the height of the peduncle.
 
-## What's New in Build 125
+## What's New in Build 128
 
-- In Outline mode you can drag all 28 landmarks beyond the photo. Hold a point at the panel edge to keep moving it. The view zooms out as you drag to keep the whole outline visible.
+- Fin guides follow the body profile and sex. Males have a three-dimensional gonopodium with a rounded tip. Females have a fan-shaped anal fin. Tilt adjusts the anal, pectoral and pelvic fins. Shift-drag to move a whole fin. Align fin bases moves traced fins back to the body while keeping their size.
 
 ## Play in Browser
 

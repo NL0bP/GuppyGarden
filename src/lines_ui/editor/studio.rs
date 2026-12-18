@@ -83,11 +83,7 @@ impl Studio {
                    strain: Strain, spec: &GenotypeSpec) {
         if !self.sample {
             self.previous_photo = self.photo.take();
-            self.photo = guide.model_photo(strain, spec.sex).map(|image| {
-                let mut photo = Photo::new(ctx, image);
-                photo.load_fins(spec);
-                photo
-            });
+            self.photo = guide.model_photo(strain, spec.sex).map(|image| Photo::new(ctx, image, spec));
             self.sample = true;
         }
         if let Some(photo) = &mut self.photo {
@@ -113,8 +109,7 @@ impl Studio {
         }
         match result {
             Some(Ok(image)) => {
-                let mut photo = Photo::new(ui.ctx(), image);
-                photo.load_fins(spec);
+                let photo = Photo::new(ui.ctx(), image, spec);
                 self.photo = Some(photo);
                 self.sample = false;
                 self.previous_photo = None;
@@ -144,7 +139,9 @@ impl Studio {
             if !self.sample {
                 ui.selectable_value(&mut photo.mode, Mode::Original, pick("Фото", "Photo"));
             }
-            ui.selectable_value(&mut photo.mode, Mode::Outline, pick("Контур", "Outline"));
+            if ui.selectable_value(&mut photo.mode, Mode::Outline, pick("Контур", "Outline")).clicked() {
+                photo.hide_guides = false;
+            }
             ui.selectable_value(&mut photo.mode, Mode::Sampler, pick("Пипетка", "Sampler"));
             if photo.mode == Mode::Original {
                 return;
@@ -182,11 +179,11 @@ impl Studio {
                     Default::default()
                 };
             }
-            if ui
+            if photo.mode == Mode::Outline && ui
                 .button(pick("Взять цвета", "Sample colours"))
                 .on_hover_text(pick(
-                    "Голова, корпус, хвост и спинной плавник по точкам на фото.",
-                    "Head, body, tail and dorsal from the marked photo.",
+                    "Взять оттенок внутри выбранного контура. «Все точки» переносит цвета головы, тела и пяти плавников.",
+                    "Sample inside the selected outline. All points samples the head, body and all five fins.",
                 ))
                 .clicked()
             {
@@ -278,7 +275,24 @@ impl Studio {
                         spec.set_region_color(self.region.unwrap_or(ColorRegion::Body), rgb);
                     }
                 }
-                small(ui, photo.hint());
+                if photo.mode == Mode::Outline {
+                    crate::appearance::control_row(ui, |ui| {
+                        ui.toggle_value(&mut photo.hide_guides, pick("Без разметки", "Hide guides"))
+                            .on_hover_text(pick(
+                                "Скрыть или вернуть линии и точки, сохранив масштаб фото.",
+                                "Hide or show the lines and points at the same photo scale.",
+                            ));
+                        if photo.ray_controls(ui, spec) || photo.inclination(ui, spec) { return; }
+                        let hint = if photo.hide_guides {
+                            pick("Нажмите ещё раз, чтобы вернуть точки.", "Click again to restore the guides.")
+                        } else {
+                            photo.hint()
+                        };
+                        ui.add(egui::Label::new(egui::RichText::new(hint).size(13.).weak()).truncate());
+                    });
+                } else {
+                    small(ui, photo.hint());
+                }
             } else if self.sample {
                 let painter = ui.painter_at(rect);
                 painter.rect_filled(rect, 6., egui::Color32::from_rgb(6, 23, 29));
@@ -378,8 +392,7 @@ impl AtlasEditor {
                 .is_some_and(|target| target == self.target())
             && let Some(image) = guide.edit_photo()
         {
-            let mut photo = Photo::new(ui.ctx(), image);
-            photo.load_fins(&self.spec);
+            let photo = Photo::new(ui.ctx(), image, &self.spec);
             self.studio.photo = Some(photo);
             self.studio.angle = self.studio.side();
         }
@@ -389,6 +402,7 @@ impl AtlasEditor {
         let mut action = None;
         let mut save = false;
         let mut restore = false;
+        let mut align = false;
         crate::appearance::control_row(ui, |ui| {
             if ui.button(pick("К атласу", "Back to atlas")).clicked() {
                 action = Some(Action::Close);
@@ -436,6 +450,13 @@ impl AtlasEditor {
                     egui::Button::new(pick("Сохранить модель", "Save model")),
                 )
                 .clicked();
+            if self.spec.build().is_ok_and(|g| g.appearance(sex).fin_contours[..4].iter().any(Option::is_some)) {
+                align = ui.button(pick("Крепление плавников", "Align fin bases"))
+                    .on_hover_text(pick(
+                        "Сдвинуть размеченные плавники к телу с учётом пола и промеров. Форма, размер и хвост сохранятся.",
+                        "Move traced fins to their anatomical positions for this sex and body. Keep their shape, size and tail.",
+                    )).clicked();
+            }
             if !catalogue.models.is_persistent() && catalogue.models.load_error().is_none() {
                 ui.weak(pick("Только на этот сеанс", "This session only"));
             }
@@ -498,6 +519,9 @@ impl AtlasEditor {
                         next.studio.show_sample(ui.ctx(), guide, target, &next.spec);
                     } else if target == strain {
                         next.studio.photo = self.studio.photo.take();
+                        if let Some(photo) = &mut next.studio.photo {
+                            photo.prepare_fins(ui.ctx(), &next.spec);
+                        }
                         next.initial_photo = false;
                         next.studio.angle = next.studio.side();
                         next.studio.panel = self.studio.panel;
@@ -514,6 +538,18 @@ impl AtlasEditor {
         let guides = studio.photo.as_ref().map(Photo::state);
         if restore {
             *spec = original;
+            if let Some(photo) = &mut studio.photo {
+                photo.prepare_fins(ui.ctx(), spec);
+            }
+        }
+        if align && let Ok(genome) = spec.build() {
+            let look = genome.appearance(sex);
+            for (index, base) in fish_art::fin_sockets(ui.ctx(), sex, look).into_iter().enumerate() {
+                photo::move_contour(spec, index, base);
+            }
+            if let Some(photo) = &mut studio.photo {
+                photo.load_fins(spec);
+            }
         }
         crate::appearance::control_row(ui, |ui| studio.source(ui, spec, guide, strain));
         if let Some(error) = studio.error {

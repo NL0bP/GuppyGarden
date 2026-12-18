@@ -1123,7 +1123,8 @@ impl Genome {
     }
 
     pub(crate) fn exchange_version(self) -> u8 {
-        if self.selection.has_extended_contours() { 12 }
+        if self.selection.has_fin_rays() { 13 }
+        else if self.selection.has_extended_contours() { 12 }
         else if self.selection.has_fin_contours() { 11 }
         else if self.morphology.has_targets() || self.selection.has_large_spots() { 10 }
         else if self.selection.has_free_dorsal() { 9 }
@@ -1135,7 +1136,8 @@ impl Genome {
     }
 
     pub(crate) fn roe_exchange_version(self) -> u8 {
-        if self.selection.has_extended_contours() { 11 }
+        if self.selection.has_fin_rays() { 12 }
+        else if self.selection.has_extended_contours() { 11 }
         else if self.selection.has_fin_contours() { 10 }
         else if self.morphology.has_targets() || self.selection.has_large_spots() { 9 }
         else if self.selection.has_free_dorsal() { 8 }

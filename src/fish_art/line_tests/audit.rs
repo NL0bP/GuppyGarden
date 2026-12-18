@@ -692,7 +692,7 @@ fn blender_surface_is_visible_from_each_inspector_angle() {
             let mesh = super::meshes(&out).next().unwrap();
             assert!(mesh.is_valid() && mesh.vertices.iter().all(|v| v.pos.is_finite()));
             let lips = mesh.vertices.iter().filter(|v| crate::fish_art::line_skin::LIPS.contains(v.uv));
-            assert_eq!(lips.count(), 2 * 7 * 17);
+            assert_eq!(lips.count(), 2 * (217 - 184) * 49);
             let image = super::rasterized(&out, [w, h]);
             let coverage = image.pixels.iter().filter(|p| p.a() > 150).count();
             assert!(coverage > w*h/100, "{sex:?} {name} covered only {coverage} pixels");
@@ -803,12 +803,17 @@ fn corneas_are_round_in_profile_and_separate_in_front_of_the_tank() {
                     // the eyes, even when the skull is widened in the editor.
                     let lips: Vec<_> = mesh.vertices.iter()
                         .filter(|v| line_skin::LIPS.contains(v.uv)).collect();
-                    assert_eq!(lips.len(), 2 * 7 * 17);
+                    // Blender's full mouth starts at ring 184 and the lip
+                    // edges meet at 204. Inspect every point on both rolls.
+                    const ROWS: usize = 49;
+                    const HALF: usize = (217-184)*ROWS;
+                    const EDGE: usize = (204-184)*ROWS;
+                    assert_eq!(lips.len(), 2 * HALF);
                     let mut line = Vec::new();
-                    for side in lips.chunks_exact(7 * 17) {
-                        let rim = &side[4 * 17..5 * 17];
-                        for k in 0..=8 {
-                            line.push(rim[k].pos.lerp(rim[16 - k].pos, 0.5));
+                    for side in lips.chunks_exact(HALF) {
+                        let rim = &side[EDGE..EDGE+ROWS];
+                        for k in 0..=ROWS/2 {
+                            line.push(rim[k].pos.lerp(rim[ROWS - 1 - k].pos, 0.5));
                         }
                     }
                     let slit = Rect::from_points(&line);
@@ -936,7 +941,7 @@ fn blender_surface_outline_uses_the_selected_males_pigments() {
     }
 }
 
-pub(crate) fn studio_portrait(sex: Sex, look: Appearance) -> ColorImage {
+pub(crate) fn studio_portrait(sex: Sex, look: Appearance, anchors: [egui::Pos2;2]) -> ColorImage {
     let size = vec2(760., 400.);
     let center = egui::pos2(size.x/2., size.y/2.);
     let out = Context::default().run(Default::default(), |ctx| {
@@ -950,6 +955,40 @@ pub(crate) fn studio_portrait(sex: Sex, look: Appearance) -> ColorImage {
     if let Some(dir) = std::env::var_os("GUPPY_VOLUME_AUDIT_DIR") {
         let dir = std::path::PathBuf::from(dir);
         std::fs::create_dir_all(&dir).unwrap();
+        // A single, unwarped projection with the same two anchor points
+        // and scale as the photograph. Preserve room for open ventral fins.
+        let overlay = Context::default().run(Default::default(), |ctx| {
+            crate::app::set_line_fish_mode(ctx,true);
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            crate::fish_art::photo_overlay(&painter,sex,look,anchors[0],anchors[1]);
+        });
+        let height = if sex==Sex::Dam {320.} else {514.};
+        let aligned = super::raster_view(&overlay,[2304,1280],Some((egui::pos2(512.,height/2.),2.)));
+        save(&dir.join(format!("overlay-{sex:?}.png")), &aligned);
+        crate::fish_art::line_motion::studio_export::write(&dir, sex, look);
+        save(&dir.join(format!("studio-skin-{sex:?}.png")), &super::skin(&out));
+        use crate::fish_art::InspectionAngle;
+        for (view, angle) in [
+            ("front", InspectionAngle::FRONT),
+            ("top", InspectionAngle::TOP),
+            ("bottom", InspectionAngle::BOTTOM),
+            ("turn", InspectionAngle { yaw: if sex==Sex::Dam {2.53} else {0.64}, elevation: -0.56 }),
+            ("left", InspectionAngle::LEFT),
+        ] {
+            let frame = Context::default().run(Default::default(), |ctx| {
+                crate::app::set_line_fish_mode(ctx, true);
+                let painter = ctx.layer_painter(egui::LayerId::background())
+                    .with_clip_rect(Rect::from_center_size(center, size));
+                crate::fish_art::inspect_line(&painter,sex,look,center,
+                    line_portrait_limit(sex, look, size * 0.94),BroodAge::ADULT,angle,0.);
+            });
+            save(&dir.join(format!("studio-{view}-{sex:?}.png")),
+                 &super::raster_view(&frame, [1520,800],Some((center,2.))));
+        }
+        let detail = super::raster_view(&out, [2280, 1200], Some((center, 3.)));
+        let faces: usize = super::meshes(&out).into_iter().map(|m| m.indices.len() / 3).sum();
+        eprintln!("{sex:?} studio triangles {faces}");
+        save(&dir.join(format!("studio-detail-{sex:?}.png")), &detail);
         save(&dir.join(format!("studio-{sex:?}.png")), &image);
     }
     image

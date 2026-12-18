@@ -5,7 +5,7 @@ mod brood_motion;
 mod fins;
 mod growth;
 mod line_motion;
-pub(crate) use line_motion::{contour_dimensions, fan_outline, fin_landmarks};
+pub(crate) use line_motion::{photo_overlay, contour_dimensions, fin_sockets, ray_handles, fan_outline, fin_landmarks};
 mod line_skin;
 pub(super) use line_skin::orange::DietPortraits;
 #[cfg(test)]
@@ -316,7 +316,11 @@ fn draw_line_at_age(
     let sex = age.source_sex(sex);
     let small = matches!(view, LineView::Brood { dense: true, .. })
         || (!matches!(view, LineView::Underbelly(_)) && pose.size * 2. * p.ctx().pixels_per_point() <= 300.);
-    let texture = line_skin::texture_at_age(p.ctx(), sex, look, small, age);
+    let texture = if !small && age.is_adult() && matches!(view, LineView::Inspection(_)) {
+        line_skin::portrait_texture(p.ctx(), sex, look)
+    } else {
+        line_skin::texture_at_age(p.ctx(), sex, look, small, age)
+    };
     let (light, effort, mouth_target, display) = if let LineView::Brood {
         depth,
         effort,

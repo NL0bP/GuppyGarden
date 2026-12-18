@@ -26,6 +26,7 @@ const FSH_HEADERS: &[(u8, &[u8])] = &[
     (10, b"GGFSH 10\n"),
     (11, b"GGFSH 11\n"),
     (12, b"GGFSH 12\n"),
+    (13, b"GGFSH 13\n"),
 ];
 const MAX_SNAPSHOT_SIDE: usize = 512;
 const MAX_PNG_BYTES: usize = 256 * 1024;
@@ -48,9 +49,7 @@ impl FishFile {
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, RoeError> {
-        if bytes.len() > Self::MAX_BYTES {
-            return Err(RoeError::TooLarge);
-        }
+        RoeExchange::check_size(bytes)?;
         if let Some((version, json)) = versioned_payload(bytes, FSH_HEADERS) {
             let file: FshExchange =
                 serde_json::from_slice(json).map_err(|_| RoeError::InvalidFile)?;
@@ -161,9 +160,7 @@ impl FshExchange {
         let version = self.minimum_version().max(3);
         let mut bytes = version_header(FSH_HEADERS, version)?.to_vec();
         serde_json::to_writer(&mut bytes, self).map_err(|_| RoeError::InvalidFile)?;
-        if bytes.len() > FishFile::MAX_BYTES {
-            return Err(RoeError::TooLarge);
-        }
+        RoeExchange::check_size(&bytes)?;
         Ok(bytes)
     }
 

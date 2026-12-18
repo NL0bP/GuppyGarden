@@ -89,8 +89,9 @@ fn file_decoder_distinguishes_legacy_wrong_version_and_invalid_content() {
         RoeExchange::decode(&[0; 1548]).unwrap_err(),
         RoeError::LegacyElFish
     );
+    let unsupported = format!("GGROE {}\n{{}}", u8::MAX);
     assert_eq!(
-        RoeExchange::decode(b"GGROE 8\n{}").unwrap_err(),
+        RoeExchange::decode(unsupported.as_bytes()).unwrap_err(),
         RoeError::Version
     );
     assert_eq!(
@@ -105,6 +106,54 @@ fn file_decoder_distinguishes_legacy_wrong_version_and_invalid_content() {
         RoeExchange::decode(&vec![0; RoeExchange::MAX_BYTES + 1]).unwrap_err(),
         RoeError::TooLarge
     );
+}
+
+#[test]
+fn fin_rays_survive_a_full_litter_with_all_spots_and_both_parental_copies() {
+    use guppy_garden::{
+        Sex,
+        breeding_room::{FishFile, MAX_LITTER},
+        lineage::{ColorRegion, DecorativeSpot, GenotypeSpec, Strain},
+    };
+
+    let mut room = BreedingRoom::default();
+    room.set_nursery_owner("Rays").unwrap();
+    for (sex, sign) in [(Sex::Dam, -1), (Sex::Sire, 1)] {
+        let mut spec = GenotypeSpec::from_strain(Strain::Wild, sex);
+        for i in 0..6 {
+            assert!(spec.set_spot(i, Some(DecorativeSpot {
+                region: ColorRegion::Pectoral,
+                center: [100; 2],
+                radii: [60; 2],
+                rgb: [255; 3],
+            })));
+        }
+        for fin in 0..5 {
+            spec.set_fin_contour(fin, Some([[0, 0], [-500, 300], [-650, 0], [-500, -300]]));
+            for ray in 0..9 {
+                let offset = [[-120, 110], [sign * (100 + ray as i32), -230]];
+                spec.set_fin_ray(fin, ray, Some(offset));
+            }
+        }
+        let id = room.create_founder("Photo", spec.build().unwrap()).unwrap();
+        room.select(id).unwrap();
+    }
+
+    let brood = room.cross_with_count(MAX_LITTER, &mut StdRng::seed_from_u64(42)).unwrap();
+    let mut bytes = room.export_roe(brood, false).unwrap().encode().unwrap();
+    assert!(bytes.len() > 512 * 1024);
+    assert!(bytes.starts_with(b"GGROE 12\n"));
+    let FishFile::Roe(fry) = FishFile::decode(&bytes).unwrap() else { panic!() };
+    let mut recipient = BreedingRoom::default();
+    let received = recipient.import_roe(fry).unwrap();
+    assert_eq!(received.len(), usize::from(MAX_LITTER));
+    for (a, b) in room.broods[brood].ids().zip(received) {
+        assert_eq!(room.fish(a).unwrap().genome, recipient.fish(b).unwrap().genome);
+    }
+    for header in [b"GGROE 11\n", b"GGFSH 13\n"] {
+        bytes[..header.len()].copy_from_slice(header);
+        assert!(matches!(FishFile::decode(&bytes), Err(RoeError::TooLarge)));
+    }
 }
 
 #[test]

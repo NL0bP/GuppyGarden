@@ -6,6 +6,8 @@ PowerShell:
 The game mirrors the near flank and applies its own phenotype dimensions.
 Layout (no header): male, female, fan, delta; 41 body and 6 lip rings per fish; each ring is the
 longitudinal UV coordinate followed by 17 (x, half-width, z) triples.
+The additional inspector mesh contains the male and female at all 217
+stations, with all 49 points on the near half of each cross-section.
 All components are little-endian float32 in units of standard length.
 """
 import json
@@ -27,7 +29,7 @@ RINGS = [i for a, b in zip(COARSE, COARSE[1:]) for i in (a, (a + b) // 2)] + [18
 RECORD = Struct("<52f")
 
 
-def export_body(fish, output):
+def export_body(fish, output, detail=None):
     mesh = fish.body.data
     if len(mesh.vertices) != 217 * 96:
         raise ValueError("Body loft topology changed; update the game sampling indices")
@@ -38,6 +40,14 @@ def export_body(fish, output):
         i, j = divmod(loop.vertex_index, 96)
         if j == 24:
             stations[i] = surface[loop.index].uv.x
+    if detail is not None:
+        full_ring = Struct("<148f")
+        for i in range(217):
+            values = [stations[i]]
+            for j in range(24, 73):
+                x, y, z = mesh.vertices[i * 96 + j].co
+                values.extend((x / fish.L, abs(y) / fish.L, z / fish.L))
+            detail.extend(full_ring.pack(*values))
     for i in RINGS:
         values = [stations[i]]
         for j in range(24, 73, 3):
@@ -50,10 +60,11 @@ def main():
     source = json.loads((HERE / "guppy_video.json").read_text(encoding="utf-8-sig"))
     profiles = {item["sex"]: item for item in source["fish"]}
     output = bytearray()
+    detail = bytearray()
     for sex, depth, width in (("male", 24.5, 17.4), ("female", 30.5, 22.6)):
         data = dict(profiles[sex], body_depth_pct=depth, body_width_pct=width,
                     head_width_pct=100, eye_pct=100)
-        export_body(Guppy(data), output)
+        export_body(Guppy(data), output, detail)
     drawings = []
     for form in ("outline", "delta"):
         outline = json.loads((HERE / f"guppy_{form}.json").read_text(encoding="utf-8"))
@@ -62,7 +73,10 @@ def main():
         drawings.append(drawing)
     if len(output) != len(RINGS) * 4 * RECORD.size:
         raise ValueError(f"Unexpected game mesh size: {len(output)}")
-    path = HERE.parents[1] / "assets" / "guppy-body-3d.bin"
+    path = HERE.parents[1] / "assets" / "guppy-body-detail.bin"
+    path.write_bytes(detail)
+    print(f"Exported {path} ({path.stat().st_size} bytes)")
+    path = path.with_name("guppy-body-3d.bin")
     path.write_bytes(output)
     print(f"Exported {path} ({path.stat().st_size} bytes)")
     # Nine nodes on every sampled ray. Extra columns preserve scallops.

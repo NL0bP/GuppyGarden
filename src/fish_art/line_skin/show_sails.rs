@@ -128,6 +128,24 @@ fn shade_panel(image: &mut ColorImage, endpoints: (f32, f32), cover_pigments: Co
     }
 }
 
+// Fine rays follow the same radial coordinates as the large folds. The
+// two branches separate gradually and the web thins towards the margin.
+fn ray_detail(base: Color32, q: f32, reach: f32, dorsal: bool) -> Color32 {
+    use std::f32::consts::TAU;
+    let count = if dorsal { 21. } else { 29. };
+    let ray = q * count + 0.26 * (q * 37.).sin() + 0.13 * (q * 81. + reach * 3.).sin();
+    let fork = ((reach - 0.34 - 0.09 * (q * 33.).cos()) * 1.8).clamp(0., 1.);
+    let distance = (ray - ray.round()).abs();
+    let ridge = (1. - (distance - 0.21 * fork).abs() * 6.).max(0.);
+    let shimmer = 0.75 + 0.25 * (TAU * (reach * 6. + q * 9.)).cos();
+    let strength = (reach * 3.).min(1.) * (0.65 + 0.35 * reach);
+    let highlight = strength * ridge * shimmer;
+    let gain = 1. - 0.055 * strength + 0.16 * highlight;
+    let [r,g,b] = [base.r(), base.g(), base.b()].map(|c| (c as f32 * gain + 16. * highlight).min(255.) as u8);
+    let alpha = 255. - (1. - ridge) * (12. * reach + 32. * reach.powi(9));
+    Color32::from_rgba_unmultiplied(r, g, b, alpha.round() as u8)
+}
+
 pub(super) fn pack_panel(
     image: &mut ColorImage, map: &GrayAlphaImage, panel: u32, panel_count: u32,
     endpoints: (f32, f32), colour: impl Fn([u8; 2]) -> Color32,
@@ -144,7 +162,13 @@ pub(super) fn pack_panel(
         for x in padded_span([x0, x1], image.width()) {
             let sx = (x.clamp(x0, x1) - x0) as u32;
             let sy = (y.clamp(y0, y1) - y0) as u32;
-            image[(x, y)] = colour(resized.get_pixel(sx, sy).0);
+            let base = colour(resized.get_pixel(sx, sy).0);
+            image[(x, y)] = if x1 - x0 >= 110 {
+                ray_detail(base, sx as f32 / (x1 - x0) as f32,
+                           sy as f32 / (y1 - y0) as f32, endpoints == DORSAL_U)
+            } else {
+                base
+            };
         }
     }
 }

@@ -2,9 +2,14 @@ use super::*;
 use egui::{Context, Event, RawInput, Shape};
 use guppy_garden::lineage::Strain;
 
-fn frame(ctx: &Context, photo: &mut Photo, spec: &mut GenotypeSpec, events: Vec<Event>) -> Pos2 {
+fn draw_frame(
+    ctx: &Context,
+    photo: &mut Photo,
+    spec: &mut GenotypeSpec,
+    events: Vec<Event>,
+) -> egui::FullOutput {
     let area = Rect::from_min_size(pos2(100., 100.), vec2(760., 400.));
-    let out = ctx.run(
+    ctx.run(
         RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(960., 600.))),
             events,
@@ -15,8 +20,12 @@ fn frame(ctx: &Context, photo: &mut Photo, spec: &mut GenotypeSpec, events: Vec<
                 photo.draw(ui, area, spec);
             });
         },
-    );
-    out.shapes
+    )
+}
+
+fn frame(ctx: &Context, photo: &mut Photo, spec: &mut GenotypeSpec, events: Vec<Event>) -> Pos2 {
+    draw_frame(ctx, photo, spec, events)
+        .shapes
         .iter()
         .filter_map(|s| match &s.shape {
             Shape::Circle(c) if c.stroke.width == 2. => Some(c.center),
@@ -40,7 +49,11 @@ fn rapid_release_outside_the_panel_matches_normal_drag() {
     let mut outcomes = Vec::new();
     for frames in 1..=3 {
         let ctx = Context::default();
-        let mut photo = Photo::new(&ctx, example(Sex::Sire));
+        let mut photo = Photo::new(
+            &ctx,
+            example(Sex::Sire),
+            &GenotypeSpec::from_strain(Strain::ScarletFan, Sex::Sire),
+        );
         let mut spec = GenotypeSpec::from_strain(Strain::ScarletFan, Sex::Sire);
         let before = spec;
         let start = frame(&ctx, &mut photo, &mut spec, vec![]);
@@ -68,7 +81,11 @@ fn rapid_release_outside_the_panel_matches_normal_drag() {
 #[test]
 fn crossing_a_marker_with_an_external_press_does_not_move_it() {
     let ctx = Context::default();
-    let mut photo = Photo::new(&ctx, example(Sex::Sire));
+    let mut photo = Photo::new(
+        &ctx,
+        example(Sex::Sire),
+        &GenotypeSpec::from_strain(Strain::ScarletFan, Sex::Sire),
+    );
     let mut spec = GenotypeSpec::from_strain(Strain::ScarletFan, Sex::Sire);
     let point = frame(&ctx, &mut photo, &mut spec, vec![]);
     let before = photo.points;
@@ -94,7 +111,11 @@ fn all_traced_fins_survive_cross_and_exchange() {
     use rand::{SeedableRng, rngs::StdRng};
     let mut room = BreedingRoom::default();
     room.set_nursery_owner("Marina").unwrap();
-    let mut photo = Photo::new(&Context::default(), example(Sex::Sire));
+    let mut photo = Photo::new(
+        &Context::default(),
+        example(Sex::Sire),
+        &GenotypeSpec::from_strain(Strain::ScarletFan, Sex::Sire),
+    );
     photo.points[9].y = -160.;
     let mut parents = vec![];
     for sex in [Sex::Dam, Sex::Sire] {
@@ -142,5 +163,88 @@ fn all_traced_fins_survive_cross_and_exchange() {
                 .iter()
                 .all(Option::is_some)
         );
+    }
+}
+
+#[test]
+fn dragging_both_ends_of_a_numbered_ray_handles_mirroring_and_zoom() {
+    // All nine bases and tips are on screen. The selected pair is painted
+    // last so it remains reachable when several sockets share a position.
+    let handles = |output: &egui::FullOutput| {
+        let rings: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                Shape::Circle(c) if c.stroke.width > 0. => Some(c.center),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(rings.len(), 18);
+        [rings[16], rings[17]]
+    };
+    for sex in [Sex::Dam, Sex::Sire] {
+        let ctx = Context::default();
+        for group in 2..=6 {
+            let mut outcomes = Vec::new();
+            for mirror in [false, true] {
+                let mut spec = GenotypeSpec::from_strain(Strain::ScarletFan, sex);
+                let mut photo = Photo::new(&ctx, example(sex), &spec);
+                if mirror {
+                    photo.reflect_guides();
+                }
+                photo.group = group;
+                photo.edit_rays = true;
+                photo.selected_ray = 4;
+                let fin = photo.selected_fin().unwrap();
+                let before = spec;
+                let mut ends = handles(&draw_frame(&ctx, &mut photo, &mut spec, vec![]));
+                let base = ends[0];
+                draw_frame(
+                    &ctx,
+                    &mut photo,
+                    &mut spec,
+                    vec![button(base, true), button(base, false)],
+                );
+                assert_eq!(before, spec, "Selecting a ray must not fit the contour");
+                let dx = if mirror { -37. } else { 37. };
+                for end in [0, 1] {
+                    let start = ends[end];
+                    let finish = start
+                        + if end == 0 {
+                            vec2(dx, -28.)
+                        } else {
+                            vec2(dx, -900.)
+                        };
+                    let out = draw_frame(
+                        &ctx,
+                        &mut photo,
+                        &mut spec,
+                        vec![
+                            Event::PointerMoved(start),
+                            button(start, true),
+                            Event::PointerMoved(finish),
+                            button(finish, false),
+                        ],
+                    );
+                    ends = handles(&out);
+                    assert!(photo.dragging.is_none());
+                    assert!(
+                        Rect::from_min_size(pos2(100., 100.), vec2(760., 400.)).contains(ends[end])
+                    );
+                    let look = spec.build().unwrap().appearance(sex);
+                    assert!(look.fin_contours[fin].is_some());
+                    let offsets = look.fin_ray(fin, 4).unwrap();
+                    assert_ne!(offsets[end], [0, 0]);
+                    if end == 0 {
+                        assert_eq!(offsets[1], [0, 0]);
+                    } else {
+                        assert!(photo.ray_guides(sex, &look).unwrap().points[4][1].y < 0.);
+                        outcomes.push(offsets);
+                    }
+                    assert!((0..9).all(|ray| ray == 4 || look.fin_ray(fin, ray).is_none()));
+                }
+            }
+            assert_eq!(outcomes[0], outcomes[1], "{sex:?} group {group}");
+        }
     }
 }

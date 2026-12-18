@@ -406,9 +406,15 @@ Cancel closes the confirmation and returns to your nursery. In the browser, the 
 1. In the Atlas, select a reference and click Edit model next to Fullscreen aquarium. Check the game strain and sex. If the page identifies one fish and a matching picture or still is available, it opens on the right.
 2. Use Open photo or drop a PNG or JPEG up to 16 MB into the desktop window. Choose Example to try a bundled photograph. A side view of one fish against a plain background works best. The game model is on the left and the reference is on the right.
 3. In Outline, drag the points to the mouth, tail base, back, belly and the top, bottom and middle of the tail edge. Gold points mark the front origin and upper rear corner of the dorsal fin's bounds. Use Flip points if the fish faces the other way.
-4. Choose Fit shape and Sample colours. Check the tail outline, body depth and dorsal measurements. Set body length in millimetres manually. Turn on Length below the preview to see size changes without automatic zoom. Use Sampler to pick a colour for any of the seven regions. Drag the model to rotate it or use Top to check head and body width.
+4. Choose Fit shape and Sample colours. Check the tail outline, body depth and dorsal measurements. Set body length in millimetres manually. Turn on Length below the preview to see size changes without automatic zoom. Select All points for the full palette. To recolour the tail alone, choose Tail, adjust the outline and click Sample colours. A region entirely outside the photo keeps its colour. Use the magnifier in Sampler for precise picking. In Outline, toggle Hide guides below the photo to compare at the same scale. Drag the model to rotate it or use Top to check head and body width.
 5. Choose inherited motifs under Patterns. An asterisk marks a hidden trait. Under Spots, select one of six slots, click Add spot and set the region, colour, position and two radii. Click the photo to sample the spot colour. Offspring average the two copies in the same region. For different regions, the maternal copy appears while the paternal one stays in the genome.
 6. Review your edits, click Save model and return with Back to atlas. Changes apply to this game strain and sex across the Atlas. To reset it, choose Original model and then Save model.
+
+In **Outline**, turn on **Overlay**. Place the mouth and tail base first. The model aligns with these two landmarks. Drag the number beside the button to adjust opacity. **Photo** shows the original image by itself.
+
+Select a fin in place of All points and choose **Rays**. Select a number from 1 to 9 below the photo. Drag the root or tip, or enter a length as a percentage of body length. The view zooms out when a point moves beyond the photo. **Reset ray** returns just that ray to the current outline. Paired fins share the same edits.
+
+In Outline, select Anal, Pectoral or Pelvic. Tilt below the photo rotates the free portion while preserving length. Both ends of the female anal fin base stay fixed. Shift-drag a point to move an entire fin, including the dorsal. Align fin bases beside Save model moves traced fins back to the body, leaving the tail in place. Undo reverses this step.
 
 On a large screen All shows the main settings together. In smaller windows switch groups below the portraits. Sex and strain can affect the measurements you see. Extended measurements and custom spots use .fsh 8 or .roe 7. Older files remain readable.
 
@@ -420,7 +426,7 @@ In a card for one of your broods, open **Export roe (.roe)**, save your name or 
 
 Inspect a fish from one of your broods and choose **Export fish (.fsh)** beside **Side view**. The file carries the guppy's name and genome. If a received `.fsh` includes a snapshot, the nursery saves it and shows it when you inspect that fish.
 
-Both file types carry inherited tail length, dorsal shade, tail notches, and flank spots. New exports without estimated copies use `GGFSH 3` and `GGROE 3`. A fish file with an estimated M/G/E/X copy uses `GGFSH 5`. A brood file uses `GGROE 4` if at least one fry carries an estimated copy. Import preserves the asterisk on each marked copy. Version 1 and 2 files still open, and their recorded alleles remain unstarred.
+Ray root and tip offsets are inherited with the fin outline. Fish with edited rays use `GGFSH 13`. Broods containing such fry use `GGROE 12`. Open these files with build 129 or later. Other exports use the version required by the traits they contain. Older files still open and asterisks on estimated copies survive import.
 
 Under **Fish and roe exchange**, choose **Open file (.fsh, .roe)**, check the preview and select **Add to nursery**. On desktop you can also drop a file onto the window while the section is open. An individual guppy opens in inspection and remains available under **Received guppies**. Open a fry from **Received roe** to inspect it or select it for breeding. The parents and generations of received fry are unknown.
 
