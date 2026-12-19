@@ -17,6 +17,7 @@ fn fin_rays_follow_the_parental_contour_and_survive_both_exchange_formats() {
         let mut spec = GenotypeSpec::from_strain(Strain::Wild, sex);
         spec.set_fin_contour(4, Some(contours[i]));
         spec.set_fin_ray(4, 8, Some(offsets[i]));
+        spec.set_fin_ray(4, 14, Some(offsets[i]));
         if sex == Dam {
             spec.set_fin_ray(4, 0, Some([[0, 0], [-100_000, 2]]));
         }
@@ -27,14 +28,15 @@ fn fin_rays_follow_the_parental_contour_and_survive_both_exchange_formats() {
     let first = room.broods[brood].first;
     let child = room.fish(first).unwrap();
     assert_eq!(child.look().fin_ray(4, 8), Some([[2, 9], [-10, 6]]));
+    assert_eq!(child.look().fin_ray(4, 14), Some([[2, 9], [-10, 6]]));
     assert_eq!(child.look().fin_ray(4, 0), Some([[0, 0], [-100_000, 2]]));
     assert_eq!(child.look().fin_ray(4, 1), None);
     assert!(room.valid());
 
     let mut fsh = room.export_fsh(first).unwrap().encode().unwrap();
     let mut roe = room.export_roe(brood, false).unwrap().encode().unwrap();
-    assert!(fsh.starts_with(b"GGFSH 13\n"));
-    assert!(roe.starts_with(b"GGROE 12\n"));
+    assert!(fsh.starts_with(b"GGFSH 14\n"));
+    assert!(roe.starts_with(b"GGROE 13\n"));
     let FishFile::Fsh(file) = FishFile::decode(&fsh).unwrap() else { panic!() };
     let FishFile::Roe(fry) = FishFile::decode(&roe).unwrap() else { panic!() };
     assert_eq!(file.genome(), child.genome);
@@ -56,6 +58,7 @@ fn fin_rays_follow_the_parental_contour_and_survive_both_exchange_formats() {
         let look = grandchild.appearance(Dam);
         let i = contours.iter().position(|&c| Some(c) == look.fin_contours[4]).unwrap();
         assert_eq!(look.fin_ray(4, 8), Some(offsets[i]));
+        assert_eq!(look.fin_ray(4, 14), Some(offsets[i]));
         let mut wrong = grandchild.genotype();
         wrong.set_fin_ray(4, 8, Some(offsets[1 - i]));
         assert!(!wrong.build().unwrap().possible_child(dam, sire, Dam));
@@ -69,12 +72,12 @@ fn fin_ray_reset_restores_the_original_file_and_rejects_bad_indices() {
     let original = Genome::founder(Strain::Wild, Dam);
     let mut spec = original.genotype();
     let change = [[-50, 40], [4, 58]];
-    spec.set_fin_ray(0, 9, Some(change));
+    spec.set_fin_ray(0, 15, Some(change));
     spec.set_fin_ray(5, 0, Some(change));
     assert_eq!(spec.build().unwrap(), original);
     for fin in 0..5 {
         spec.set_fin_contour(fin, Some([[0, 0], [100, 40], [50, 80], [25, 30]]));
-        for ray in 0..9 {
+        for ray in 0..15 {
             spec.set_fin_ray(fin, ray, Some(change));
         }
     }
@@ -83,7 +86,7 @@ fn fin_ray_reset_restores_the_original_file_and_rejects_bad_indices() {
     assert_eq!(restored, spec);
     for i in [0, 1] {
         let mut invalid = encoded.clone();
-        invalid["selection"]["fin_rays"][0][i] = serde_json::json!(9);
+        invalid["selection"]["fin_rays"][0][i] = serde_json::json!(15);
         assert!(serde_json::from_value::<GenotypeSpec>(invalid).is_err());
     }
     spec.set_fin_ray(1, 0, None);

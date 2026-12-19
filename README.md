@@ -8,13 +8,13 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
+## What's New in Build 131
+
+- The appearance editor now lets you move the root and tip of 15 rays on each fin and set a ray's length numerically. New controls are saved and inherited with the fin shape.
+
 ## What's New in Build 130
 
 - Outline now places landmarks on the subject in 14 gallery photos, including Cobalt Sail. Saved fin shapes no longer displace the photo guides. Six of these tails also have individually traced ray tips.
-
-## What's New in Build 129
-
-- Overlay the 3D model on a photo, then adjust the base, tip and length of nine rays per fin. The rays travel with the fin outline through breeding and `.fsh` or `.roe` exchange. Close-ups use the full Blender body mesh. The tail now spans the height of the peduncle.
 
 ## Play in Browser
 

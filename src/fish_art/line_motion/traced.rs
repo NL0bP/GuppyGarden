@@ -193,7 +193,7 @@ pub(crate) fn ray_handles(
     sex: Sex,
     frame: [Vec2; 2],
     look: &Appearance,
-) -> [[Vec2; 2]; 9] {
+) -> [[Vec2; 2]; 15] {
     web::Surface::new(points, index, sex, frame, look).handles()
 }
 

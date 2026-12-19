@@ -27,7 +27,7 @@ pub(super) enum Mode {
 
 struct Sample {
     points: [Pos2; 28],
-    tail_rays: [[[i32; 2]; 2]; 9],
+    tail_rays: [[[i32; 2]; 2]; rays::RAY_COUNT],
     peduncle: u16,
 }
 
@@ -274,7 +274,7 @@ impl Photo {
             }
             let pixel = |[x, y]: [u16; 2]| pos2(f32::from(x), f32::from(y));
             let points = points.map(pixel);
-            let mut tail_rays = [[[0; 2]; 2]; 9];
+            let mut tail_rays = [[[0; 2]; 2]; rays::RAY_COUNT];
             if let Some(rim) = p.tail_rim
                 && let Ok(genome) = spec.build()
             {

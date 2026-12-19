@@ -4,9 +4,10 @@ use super::{Appearance, FinContour, GenotypeSpec, Pair, Selection};
 use serde::{Deserialize, Serialize};
 
 type Offset = [[i32; 2]; 2];
-pub(super) type Fan = [Offset; 9];
+const STANDARD_RAYS: usize = 9;
+pub(super) type Fan = [Offset; 15];
 const UNEDITED: Offset = [[0; 2]; 2];
-const EMPTY: Fan = [UNEDITED; 9];
+const EMPTY: Fan = [UNEDITED; 15];
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub(super) struct RayLoci(pub(super) [Pair<Fan>; 5]);
@@ -86,6 +87,13 @@ impl Selection {
 
     pub(in crate::lineage) fn has_fin_rays(&self) -> bool {
         !self.fin_rays.is_empty()
+    }
+
+    pub(in crate::lineage) fn has_extended_fin_rays(&self) -> bool {
+        self.fin_rays.0.iter().any(|pair| {
+            pair.0[STANDARD_RAYS..].iter().any(|&ray| ray != UNEDITED)
+                || pair.1[STANDARD_RAYS..].iter().any(|&ray| ray != UNEDITED)
+        })
     }
 }
 

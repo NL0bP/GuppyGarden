@@ -1,5 +1,7 @@
 use super::*;
 
+pub(super) const RAY_COUNT: usize = 15;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct RayPoint {
     pub(super) ray: usize,
@@ -18,7 +20,7 @@ impl RayPoint {
 }
 
 pub(super) struct RayGuides {
-    pub(super) points: [[Pos2; 2]; 9],
+    pub(super) points: [[Pos2; 2]; RAY_COUNT],
 }
 
 impl RayGuides {
@@ -139,8 +141,8 @@ impl Photo {
                 .get_pixel_checked(p.x as u32, p.y as u32)
                 .is_some_and(|rgb| (0..3).any(|i| rgb[i].abs_diff(bg[i]) > 40))
         };
-        for (i, [root, tip]) in guides.points.into_iter().enumerate() {
-            if look.fin_ray(index, i).is_some() {
+        for (ray, [root, tip]) in guides.points.into_iter().enumerate() {
+            if look.fin_ray(index, ray).is_some() {
                 continue;
             }
             let delta = tip - root;
@@ -181,7 +183,7 @@ impl Photo {
             let d =
                 [axis, up].map(|v| (1000. * adjustment.dot(v) / axis.length_sq()).round() as i32);
             if d != [0, 0] {
-                spec.set_fin_ray(index, i, Some([[0, 0], d]));
+                spec.set_fin_ray(index, ray, Some([[0, 0], d]));
             }
         }
     }
@@ -239,7 +241,7 @@ impl Photo {
             let (axis, up) = axes(self.points[0], self.points[1]);
             for index in 0..FIN_POINTS.len() {
                 if (self.group == 0 || self.selected_fin() == Some(index))
-                    && (0..9).any(|r| look.fin_ray(index, r).is_some())
+                    && (0..RAY_COUNT).any(|r| look.fin_ray(index, r).is_some())
                 {
                     let guides = self.handles_for_fin(index, sex, [axis, up], look);
                     extent = guides.points.iter().flatten().fold(extent, include);
@@ -309,10 +311,10 @@ impl Photo {
         let unit = axis.length() / 100.;
         let ray_name = pick("Луч", "Ray");
         let select = |ui: &mut Ui, selected: &mut usize| {
-            for (i, [base, tip]) in guides.points.into_iter().enumerate() {
+            for (ray, [base, tip]) in guides.points.into_iter().enumerate() {
                 let length = tip.distance(base) / unit;
-                ui.selectable_value(selected, i, (i + 1).to_string())
-                    .on_hover_text(format!("{ray_name} {} · {length:.1}%", i + 1));
+                ui.selectable_value(selected, ray, (ray + 1).to_string())
+                    .on_hover_text(format!("{ray_name} {} · {length:.1}%", ray + 1));
             }
         };
         if ui.available_width() >= 510. {

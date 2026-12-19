@@ -414,7 +414,7 @@ For 14 gallery photos, including Cobalt Sail, the guides follow the fish in the 
 
 In **Outline**, turn on **Overlay**. Place the mouth and tail base first. The model aligns with these two landmarks. Drag the number beside the button to adjust opacity. **Photo** shows the original image by itself.
 
-Select a fin in place of All points and choose **Rays**. Select a number from 1 to 9 below the photo. Drag the root or tip, or enter a length as a percentage of body length. The view zooms out when a point moves beyond the photo. **Reset ray** returns just that ray to the current outline. Paired fins share the same edits.
+Select a fin in place of All points and choose **Rays**. Select one of 15 rays below the photo. Drag the root or tip, or enter a length as a percentage of body length. The view zooms out when a point moves beyond the photo. **Reset ray** returns just that ray to the current outline. Paired fins share the same edits. New rays are saved and inherited with the fin shape.
 
 In Outline, select Anal, Pectoral or Pelvic. Tilt below the photo rotates the free portion while preserving length. Both ends of the female anal fin base stay fixed. Shift-drag a point to move an entire fin, including the dorsal. Align fin bases beside Save model moves traced fins back to the body, leaving the tail in place. Undo reverses this step.
 

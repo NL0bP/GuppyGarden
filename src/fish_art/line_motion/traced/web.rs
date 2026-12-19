@@ -5,7 +5,12 @@ use guppy_garden::lineage::ColorRegion;
 
 const SOCKET: usize = STEPS / 8;
 const WEB_ROWS: usize = 48;
-const RAYS_PER_WEB: usize = 9;
+const STANDARD_RAYS: usize = 9;
+const RAYS_PER_WEB: usize = 15;
+const RAY_POSITIONS: [f32; RAYS_PER_WEB] = [
+    0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.05, 0.25, 0.35, 0.65, 0.75, 0.95,
+];
+const RAY_ORDER: [usize; RAYS_PER_WEB] = [9, 0, 1, 10, 2, 11, 3, 4, 5, 12, 6, 13, 7, 8, 14];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Form {
@@ -23,6 +28,7 @@ pub(super) struct Surface {
     split: Split,
     edits: [[Vec2; 2]; RAYS_PER_WEB],
     edited: bool,
+    detailed: bool,
 }
 
 // The top and bottom margins start on different sides of the last trunk
@@ -68,12 +74,17 @@ impl Surface {
                 .map(|[x, y]| (frame[0] * x as f32 + frame[1] * y as f32) / 1000.)
         });
         let edited = edits.iter().flatten().any(|&v| v != Vec2::ZERO);
+        let detailed = edits[STANDARD_RAYS..]
+            .iter()
+            .flatten()
+            .any(|&v| v != Vec2::ZERO);
         Self {
             rim,
             form,
             split,
             edits,
             edited,
+            detailed,
         }
     }
 
@@ -89,12 +100,27 @@ impl Surface {
         if !self.edited {
             return [Vec2::ZERO; 2];
         }
+        if self.detailed {
+            let mut left = (0., [Vec2::ZERO; 2]);
+            let mut right = (1., [Vec2::ZERO; 2]);
+            for slot in RAY_ORDER {
+                let position = RAY_POSITIONS[slot];
+                if position <= q {
+                    left = (position, self.edits[slot]);
+                } else {
+                    right = (position, self.edits[slot]);
+                    break;
+                }
+            }
+            let t = smooth(0., 1., (q - left.0) / (right.0 - left.0).max(f32::EPSILON));
+            return std::array::from_fn(|i| left.1[i] + (right.1[i] - left.1[i]) * t);
+        }
         // Compact support keeps untouched neighbours fixed and allows
         // arbitrary overhangs, even with neighbouring rays reversed.
         let s = q * 10.;
         let left = s.floor() as usize;
         let at = |i: usize| {
-            if (1..=9).contains(&i) {
+            if (1..=STANDARD_RAYS).contains(&i) {
                 self.edits[i - 1]
             } else {
                 [Vec2::ZERO; 2]
@@ -214,7 +240,7 @@ impl Surface {
     }
 
     pub(super) fn handles(&self) -> [[Vec2; 2]; RAYS_PER_WEB] {
-        std::array::from_fn(|i| self.ray((i + 1) as f32 / 10.))
+        std::array::from_fn(|i| self.ray(RAY_POSITIONS[i]))
     }
 }
 

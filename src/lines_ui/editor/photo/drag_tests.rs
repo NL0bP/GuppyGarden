@@ -267,7 +267,7 @@ fn all_traced_fins_survive_cross_and_exchange() {
 
 #[test]
 fn dragging_both_ends_of_a_numbered_ray_handles_mirroring_and_zoom() {
-    // All nine bases and tips are on screen. The selected pair is painted
+    // All fifteen bases and tips are on screen. The selected pair is painted
     // last so it remains reachable when several sockets share a position.
     let handles = |output: &egui::FullOutput| {
         let rings: Vec<_> = output
@@ -278,8 +278,8 @@ fn dragging_both_ends_of_a_numbered_ray_handles_mirroring_and_zoom() {
                 _ => None,
             })
             .collect();
-        assert_eq!(rings.len(), 18);
-        [rings[16], rings[17]]
+        assert_eq!(rings.len(), 30);
+        [rings[28], rings[29]]
     };
     for sex in [Sex::Dam, Sex::Sire] {
         let ctx = Context::default();
@@ -340,7 +340,7 @@ fn dragging_both_ends_of_a_numbered_ray_handles_mirroring_and_zoom() {
                         assert!(photo.ray_guides(sex, &look).unwrap().points[4][1].y < 0.);
                         outcomes.push(offsets);
                     }
-                    assert!((0..9).all(|ray| ray == 4 || look.fin_ray(fin, ray).is_none()));
+                    assert!((0..15).all(|ray| ray == 4 || look.fin_ray(fin, ray).is_none()));
                 }
             }
             assert_eq!(outcomes[0], outcomes[1], "{sex:?} group {group}");
