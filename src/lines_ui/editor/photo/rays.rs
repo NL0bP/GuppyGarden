@@ -1,5 +1,4 @@
 use super::*;
-use guppy_garden::lineage::Appearance;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct RayPoint {
@@ -253,7 +252,7 @@ impl Photo {
     // Work in the mouth–peduncle frame, including on mirrored and inclined
     // photographs. Keep fractions between events so slow drags do not stall.
     pub(super) fn move_ray(
-        &self,
+        &mut self,
         spec: &mut GenotypeSpec,
         look: &Appearance,
         point: RayPoint,
@@ -277,7 +276,7 @@ impl Photo {
         let [x, y] = &mut offsets[point.end];
         *x = x.saturating_add(step.x as i32);
         *y = y.saturating_add(step.y as i32);
-        if look.fin_contours[index].is_none() {
+        if self.from_sample[index] || look.fin_contours[index].is_none() {
             self.fit_fin(spec, index);
         }
         spec.set_fin_ray(
@@ -302,7 +301,7 @@ impl Photo {
         let Ok(genome) = spec.build() else {
             return false;
         };
-        let look = genome.appearance(spec.sex);
+        let look = self.guide_look(genome.appearance(spec.sex));
         let Some(guides) = self.ray_guides(spec.sex, &look) else {
             return false;
         };
@@ -365,6 +364,9 @@ impl Photo {
             ))
             .clicked()
         {
+            if self.from_sample[index] {
+                self.fit_fin(spec, index);
+            }
             spec.set_fin_ray(index, ray, None);
         }
         true

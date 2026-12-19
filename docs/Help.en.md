@@ -410,6 +410,8 @@ Cancel closes the confirmation and returns to your nursery. In the browser, the 
 5. Choose inherited motifs under Patterns. An asterisk marks a hidden trait. Under Spots, select one of six slots, click Add spot and set the region, colour, position and two radii. Click the photo to sample the spot colour. Offspring average the two copies in the same region. For different regions, the maternal copy appears while the paternal one stays in the genome.
 6. Review your edits, click Save model and return with Back to atlas. Changes apply to this game strain and sex across the Atlas. To reset it, choose Original model and then Save model.
 
+For 14 gallery photos, including Cobalt Sail, the guides follow the fish in the picture. In group photos, the outline marks one individual. To copy just the tail or another fin, select it instead of All points and click **Fit shape**. The first time you fit the fin or drag one of its points, the photo guides replace its previous outline and rays. Click **Undo** to restore the previous shape. On other photos, check and adjust the initial points by hand.
+
 In **Outline**, turn on **Overlay**. Place the mouth and tail base first. The model aligns with these two landmarks. Drag the number beside the button to adjust opacity. **Photo** shows the original image by itself.
 
 Select a fin in place of All points and choose **Rays**. Select a number from 1 to 9 below the photo. Drag the root or tip, or enter a length as a percentage of body length. The view zooms out when a point moves beyond the photo. **Reset ray** returns just that ray to the current outline. Paired fins share the same edits.

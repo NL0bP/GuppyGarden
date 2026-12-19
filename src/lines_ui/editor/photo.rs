@@ -1,7 +1,9 @@
 use super::{
     ColorRegion, GenotypeSpec, Sex, VisualMeasure, egui, set_displayed_measure, silhouette,
 };
+use crate::field_guide::EditorPhoto;
 use egui::{Color32, Pos2, Rect, Ui, pos2, vec2};
+use guppy_garden::lineage::Appearance;
 use guppy_garden::localization::pick;
 use image::RgbImage;
 
@@ -13,6 +15,7 @@ pub(super) struct GuideState {
     image: egui::TextureId,
     points: [Pos2; 28],
     edited: [bool; 28],
+    from_sample: [bool; 5],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -22,12 +25,21 @@ pub(super) enum Mode {
     Sampler,
 }
 
+struct Sample {
+    points: [Pos2; 28],
+    tail_rays: [[[i32; 2]; 2]; 9],
+    peduncle: u16,
+}
+
 pub(super) struct Photo {
     image: RgbImage,
     texture: egui::TextureHandle,
     points: [Pos2; 28],
     group: usize,
     detected: bool,
+    // Keep the measured crop independent of previously saved contours and rays.
+    sample: Option<Sample>,
+    from_sample: [bool; 5],
     edit_rays: bool,
     overlay: bool,
     opacity: u8,
@@ -140,6 +152,13 @@ fn axes(mouth: Pos2, root: Pos2) -> (egui::Vec2, egui::Vec2) {
     (axis, up)
 }
 
+fn peduncle_scale(points: &[Pos2; 28], sex: Sex) -> u16 {
+    let (axis, up) = axes(points[0], points[1]);
+    let rest = if sex == Sex::Dam { 0.140 } else { 0.136 };
+    let depth = (points[14] - points[15]).dot(up).abs() / axis.length_sq().max(1e-6);
+    (100. * depth / rest).round() as u16
+}
+
 fn guide_color(index: usize) -> Color32 {
     match group_of(index) {
         3 => Color32::GOLD,
@@ -221,14 +240,99 @@ pub(super) fn move_contour(spec: &mut GenotypeSpec, index: usize, base: egui::Ve
 }
 
 impl Photo {
-    pub(super) fn new(ctx: &egui::Context, image: RgbImage, spec: &GenotypeSpec) -> Self {
+    pub(super) fn new(
+        ctx: &egui::Context,
+        source: impl Into<EditorPhoto>,
+        spec: &GenotypeSpec,
+    ) -> Self {
+        let EditorPhoto { image, landmarks } = source.into();
         let (w, h) = image.dimensions();
         let texture = ctx.load_texture(
             "fish-reference",
             egui::ColorImage::from_rgb([w as usize, h as usize], image.as_raw()),
             egui::TextureOptions::LINEAR,
         );
-        let found = silhouette::detect(&image);
+        let sample = landmarks.map(|p| {
+            let mut points = [[0; 2]; 28];
+            points[0] = p.mouth;
+            points[1] = p.joint;
+            points[2..4].copy_from_slice(&p.body);
+            points[11..14].copy_from_slice(&p.head);
+            points[14..16].copy_from_slice(&p.peduncle);
+            let [upper, edge, lower] = p.tail;
+            let fins = [
+                p.anal,
+                p.pectoral,
+                p.pelvic,
+                p.dorsal,
+                [p.joint, upper, edge, lower],
+            ];
+            for (ids, fin) in FIN_POINTS.into_iter().zip(fins) {
+                for (id, point) in ids.into_iter().zip(fin) {
+                    points[id] = point;
+                }
+            }
+            let pixel = |[x, y]: [u16; 2]| pos2(f32::from(x), f32::from(y));
+            let points = points.map(pixel);
+            let mut tail_rays = [[[0; 2]; 2]; 9];
+            if let Some(rim) = p.tail_rim
+                && let Ok(genome) = spec.build()
+            {
+                let mut look = genome.appearance(spec.sex);
+                look.fin_rays[4] = Default::default();
+                let (axis, up) = axes(points[0], points[1]);
+                let handles = crate::fish_art::ray_handles(
+                    FIN_POINTS[4].map(|i| points[i].to_vec2()),
+                    4,
+                    spec.sex,
+                    [axis, up],
+                    &look,
+                );
+                for (i, tip) in [0, 1, 2, 3, 5, 6, 7, 8].into_iter().zip(rim) {
+                    let delta = pixel(tip) - handles[i][1].to_pos2();
+                    tail_rays[i][1] = [axis, up]
+                        .map(|v| (1000. * delta.dot(v) / axis.length_sq()).round() as i32);
+                }
+            }
+            Sample {
+                points,
+                tail_rays,
+                peduncle: peduncle_scale(&points, spec.sex),
+            }
+        });
+        let found = if sample.is_none() {
+            silhouette::detect(&image)
+        } else {
+            None
+        };
+        let guides = sample
+            .as_ref()
+            .map_or_else(|| Self::initial_guides(w, h, found), |s| s.points);
+        let mut photo = Self {
+            image,
+            texture,
+            points: guides,
+            group: 0,
+            detected: found.is_some(),
+            from_sample: [sample.is_some(); 5],
+            sample,
+            edit_rays: false,
+            overlay: false,
+            opacity: 55,
+            selected_ray: 4,
+            edited: [false; 28],
+            length_scale: 0.,
+            dragging: None,
+            hide_guides: false,
+            mode: Mode::Outline,
+        };
+        if photo.sample.is_none() {
+            photo.prepare_fins(ctx, spec);
+        }
+        photo
+    }
+
+    fn initial_guides(w: u32, h: u32, found: Option<[[f32; 2]; 11]>) -> [Pos2; 28] {
         let points = found
             .unwrap_or_else(|| {
                 [
@@ -259,27 +363,37 @@ impl Photo {
             at(0.04, 0.068),
             at(0.04, -0.068),
         ]);
-        let mut photo = Self {
-            image,
-            texture,
-            points: guides,
-            group: 0,
-            detected: found.is_some(),
-            edit_rays: false,
-            overlay: false,
-            opacity: 55,
-            selected_ray: 4,
-            edited: [false; 28],
-            length_scale: 0.,
-            dragging: None,
-            hide_guides: false,
-            mode: Mode::Outline,
-        };
-        photo.prepare_fins(ctx, spec);
-        photo
+        guides
+    }
+
+    pub(super) fn measured_sample(&self) -> bool {
+        self.sample.is_some()
+    }
+
+    fn guide_look(&self, mut look: Appearance) -> Appearance {
+        for (rays, measured) in look.fin_rays.iter_mut().zip(self.from_sample) {
+            if measured {
+                *rays = Default::default();
+            }
+        }
+        if self.from_sample[4]
+            && let Some(sample) = &self.sample
+        {
+            look.fin_rays[4] = sample.tail_rays;
+            if !self.edited[14] && !self.edited[15] {
+                look.set_dimension(VisualMeasure::Peduncle, sample.peduncle);
+            }
+        }
+        look
     }
 
     pub(super) fn prepare_fins(&mut self, ctx: &egui::Context, spec: &GenotypeSpec) {
+        if let Some(sample) = &self.sample {
+            self.points = sample.points;
+            self.from_sample.fill(true);
+            self.edited.fill(false);
+            return;
+        }
         let mut fitted = *spec;
         self.fit_body(&mut fitted, 2);
         let Ok(genome) = fitted.build() else { return };
@@ -318,7 +432,7 @@ impl Photo {
             let join = if spec.sex == Sex::Dam { 0.06 } else { 0.065 };
             self.points[7] -= up * (height - join).max(0.);
         }
-        self.load_fins(spec);
+        self.load_fins(spec, None);
     }
 
     pub(super) fn state(&self) -> GuideState {
@@ -326,6 +440,7 @@ impl Photo {
             image: self.texture.id(),
             points: self.points,
             edited: self.edited,
+            from_sample: self.from_sample,
         }
     }
 
@@ -333,16 +448,22 @@ impl Photo {
         if self.texture.id() == state.image {
             self.points = state.points;
             self.edited = state.edited;
+            self.from_sample = state.from_sample;
         }
     }
 
-    pub(super) fn load_fins(&mut self, spec: &GenotypeSpec) {
+    pub(super) fn load_fins(&mut self, spec: &GenotypeSpec, previous: Option<&Appearance>) {
         if let Ok(genome) = spec.build() {
             let look = genome.appearance(spec.sex);
             let root = self.points[1];
             let (axis, up) = axes(self.points[0], root);
             for (index, ids) in FIN_POINTS.iter().enumerate() {
-                if let Some(points) = crate::fish_art::fin_landmarks(&look, index) {
+                let next = crate::fish_art::fin_landmarks(&look, index);
+                if previous.is_some_and(|old| crate::fish_art::fin_landmarks(old, index) == next) {
+                    continue;
+                }
+                if let Some(points) = next {
+                    self.from_sample[index] = false;
                     for (&id, p) in ids.iter().zip(points) {
                         if id != 1 {
                             self.points[id] = root + axis * p.x + up * p.y;
@@ -411,7 +532,14 @@ impl Photo {
             for id in FIN_POINTS[index] {
                 self.edited[id] = false;
             }
-            if index < 3 {
+            if let Some(sample) = &self.sample {
+                self.from_sample[index] = true;
+                for id in FIN_POINTS[index] {
+                    if id != 1 {
+                        self.points[id] = sample.points[id];
+                    }
+                }
+            } else if index < 3 {
                 let previous = self.points;
                 self.prepare_fins(ui.ctx(), spec);
                 let defaults = self.points;
@@ -466,7 +594,7 @@ impl Photo {
         true
     }
 
-    fn fit_fin(&self, spec: &mut GenotypeSpec, index: usize) {
+    fn fit_fin(&mut self, spec: &mut GenotypeSpec, index: usize) {
         use VisualMeasure::*;
         let root = self.points[1];
         let (axis, up) = axes(self.points[0], root);
@@ -477,6 +605,19 @@ impl Photo {
             let offset = self.points[id] - root;
             [axis, up].map(|v| (1000. * offset.dot(v) / axis.length_sq()).round() as i32)
         });
+        if self.from_sample[index] {
+            // Ray offsets belong to the previous contour. Replace that fin
+            // only when the user explicitly fits or edits the photo.
+            spec.set_fin_contour(index, None);
+            if index == 4
+                && let Some(sample) = &self.sample
+            {
+                for (i, ray) in sample.tail_rays.iter().enumerate() {
+                    spec.set_fin_ray(index, i, Some(*ray));
+                }
+            }
+            self.from_sample[index] = false;
+        }
         spec.set_fin_contour(index, Some(contour));
         let measures = [
             [AnalScale, AnalSpread],
@@ -491,21 +632,27 @@ impl Photo {
         }
     }
 
-    fn rebase_fins(&self, spec: &mut GenotypeSpec) {
+    fn rebase_fins(&mut self, spec: &mut GenotypeSpec) {
         if let Ok(genome) = spec.build() {
             for (index, contour) in genome.appearance(spec.sex).fin_contours.iter().enumerate() {
-                if contour.is_some() || (self.group == 2 && index == 4) {
+                if (contour.is_some() && !self.from_sample[index])
+                    || (self.group == 2 && index == 4)
+                {
                     self.fit_fin(spec, index);
                 }
             }
         }
     }
 
-    pub(super) fn fit(&self, spec: &mut GenotypeSpec) {
+    pub(super) fn fit(&mut self, spec: &mut GenotypeSpec) {
         if self.group == 0 || self.group == 1 {
             self.fit_body(spec, 2);
             for i in [11, 12, 14] {
-                if self.group == 1 || self.edited[i] || (i != 11 && self.edited[i + 1]) {
+                if self.sample.is_some()
+                    || self.group == 1
+                    || self.edited[i]
+                    || (i != 11 && self.edited[i + 1])
+                {
                     self.fit_body(spec, i);
                 }
             }
@@ -551,7 +698,13 @@ impl Photo {
                 (mouth - self.points[11]).dot(axis).abs() / axis.length_sq() / 0.22,
             ),
             12 | 13 => (HeadDepth, depth(12) / if female { 0.163 } else { 0.157 }),
-            _ => (Peduncle, depth(14) / if female { 0.140 } else { 0.136 }),
+            _ => {
+                return set_displayed_measure(
+                    spec,
+                    Peduncle,
+                    peduncle_scale(&self.points, spec.sex),
+                );
+            }
         };
         set_displayed_measure(spec, measure, (100. * ratio).round() as u16);
     }
@@ -626,7 +779,7 @@ impl Photo {
     pub(super) fn palette(&self, spec: &mut GenotypeSpec) {
         use ColorRegion::*;
         let Ok(genome) = spec.build() else { return };
-        let look = genome.appearance(spec.sex);
+        let look = self.guide_look(genome.appearance(spec.sex));
         let (axis, up) = axes(self.points[0], self.points[1]);
         let bg = silhouette::plain_background(&self.image);
         let selected = self.group;
@@ -691,7 +844,7 @@ impl Photo {
                 let offset = self.points[FIN_POINTS[fin][0]] - root;
                 if axis.length_sq() >= 1e-6 {
                     let base = vec2(offset.dot(axis), offset.dot(up)) / axis.length_sq();
-                    if !move_contour(spec, fin, base) {
+                    if self.from_sample[fin] || !move_contour(spec, fin, base) {
                         self.fit_fin(spec, fin);
                     }
                 }
@@ -736,7 +889,8 @@ impl Photo {
         let center = area.center();
         let origin = (size * 0.5).to_pos2();
         let mut look = spec.build().ok()?.appearance(spec.sex);
-        let mut rays = self.ray_guides(spec.sex, &look);
+        let mut guide = self.guide_look(look);
+        let mut rays = self.ray_guides(spec.sex, &guide);
         let texture = self.texture.id();
         let paint = |scale: f32, photo: &Self, look, sex| {
             let rect = Rect::from_center_size(center, size * scale);
@@ -761,7 +915,7 @@ impl Photo {
             rect
         };
         let mut scale = self.dragging.as_ref().map_or_else(
-            || self.guide_scale(spec.sex, &look, rays.as_ref(), frame),
+            || self.guide_scale(spec.sex, &guide, rays.as_ref(), frame),
             |d| d.scale,
         );
         if self.mode == Mode::Outline && self.hide_guides {
@@ -889,15 +1043,18 @@ impl Photo {
             let delta = drag.advance(p, area, dt);
             let changed = match drag.target {
                 Handle::Landmark(i) => self.move_landmark(spec, i, drag.translate, delta),
-                Handle::Ray(point) => self.move_ray(spec, &look, point, delta, &mut drag.remainder),
+                Handle::Ray(point) => {
+                    self.move_ray(spec, &guide, point, delta, &mut drag.remainder)
+                }
             };
             if changed {
                 look = spec.build().ok()?.appearance(spec.sex);
-                rays = self.ray_guides(spec.sex, &look);
+                guide = self.guide_look(look);
+                rays = self.ray_guides(spec.sex, &guide);
                 // Zoom before drawing either layer. Keep this zoom until release
                 // so dragging back from outside the photograph stays stable.
                 scale =
-                    scale.min(self.guide_scale(spec.sex, &look, rays.as_ref(), area.shrink(9.)));
+                    scale.min(self.guide_scale(spec.sex, &guide, rays.as_ref(), area.shrink(9.)));
                 drag.scale = scale;
                 ui.ctx().request_repaint();
             }
@@ -905,7 +1062,7 @@ impl Photo {
         }
         if self.dragging.is_some() && !down {
             self.dragging = None;
-            scale = self.guide_scale(spec.sex, &look, rays.as_ref(), frame);
+            scale = self.guide_scale(spec.sex, &guide, rays.as_ref(), frame);
             ui.ctx().request_repaint();
         }
         paint(scale, self, look, spec.sex);
@@ -942,7 +1099,7 @@ impl Photo {
                 index,
                 spec.sex,
                 [axis, up],
-                &look,
+                &guide,
             )
             .into_iter()
             .map(|p| p.to_pos2())

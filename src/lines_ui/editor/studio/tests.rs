@@ -193,6 +193,59 @@ fn studio_fits_real_profiles_and_retains_rendered_genome_after_export() {
 }
 
 #[test]
+fn cobalt_outline_uses_the_photograph_even_with_a_saved_tail() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1907., 910.);
+    let mut editor = AtlasEditor::new(&session.catalogue, Strain::CobaltSail, Sex::Sire);
+    editor.initial_photo = false;
+    editor.spec.set_fin_contour(4, Some([[0, 0], [-1450, 800], [-1720, 0], [-1450, -800]]));
+    editor.spec.set_fin_ray(4, 4, Some([[0, 0], [-3500, 0]]));
+    editor.spec.set_adult_measure(M::Peduncle, 1400);
+    let saved = editor.spec;
+    session.model = Some(Box::new(editor));
+    let press = |session: &mut LineSession, label: &str| {
+        let p = point(&frame(&ctx, session, size, vec![]), label);
+        click(&ctx, session, size, p);
+    };
+    press(&mut session, "Образец");
+    press(&mut session, "Контур");
+    let out = frame(&ctx, &mut session, size, vec![]);
+    let rect = out.shapes.iter().find_map(|s| match &s.shape {
+        Shape::Mesh(m) if m.vertices.len() == 4 && m.calc_bounds().center().x > size.x * 0.6
+            && m.calc_bounds().height() > 100. => Some(m.calc_bounds()),
+        _ => None,
+    }).unwrap();
+    let points: Vec<_> = out.shapes.iter().filter_map(|s| match &s.shape {
+        Shape::Circle(c) if c.stroke.width == 2. && s.clip_rect.contains(rect.center()) => {
+            assert!(rect.contains(c.center));
+            Some((c.center - rect.min) * (404. / rect.width()))
+        }
+        _ => None,
+    }).collect();
+    assert_eq!(points.len(), 28);
+    for (id, x, y) in [(0, 337., 127.), (1, 161., 120.), (4, 108., 20.),
+                       (5, 135., 189.), (8, 57., 106.), (9, 188., 22.)] {
+        assert!((points[id] - vec2(x, y)).length() < 1., "{id}: {:?}", points[id]);
+    }
+    assert_eq!(session.model.as_ref().unwrap().spec, saved);
+    press(&mut session, "Образец");
+    press(&mut session, "Контур");
+    press(&mut session, "Взять пропорции");
+    let fitted = session.model.as_ref().unwrap().spec;
+    let look = fitted.build().unwrap().appearance(Sex::Sire);
+    assert_eq!(look.fin_ray(4, 4), None);
+    let axis = points[0] - points[1];
+    for (index, ids) in [(4, [1, 4, 8, 5]), (3, [6, 7, 9, 10])] {
+        let fin = fish_art::fin_landmarks(&look, index).unwrap();
+        for (p, id) in fin.into_iter().zip(ids) {
+            assert!((points[1] + axis * p.x + axis.rot90() * p.y - points[id]).length() < 0.2);
+        }
+    }
+    press(&mut session, "Отменить");
+    assert_eq!(session.model.as_ref().unwrap().spec, saved);
+}
+
+#[test]
 fn studio_samples_a_spot_without_repainting_the_body() {
     let (ctx, mut session) = open(Sex::Sire);
     let size = vec2(1280., 720.);

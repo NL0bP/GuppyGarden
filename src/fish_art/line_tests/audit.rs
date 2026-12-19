@@ -994,6 +994,33 @@ pub(crate) fn studio_portrait(sex: Sex, look: Appearance, anchors: [egui::Pos2;2
     image
 }
 
+// Opt-in screenshot of the reference panel, using the exact egui meshes.
+pub(crate) fn studio_guides(ctx: &Context, mut out: egui::FullOutput, strain: Strain) {
+    use egui::{Shape, TextureId, epaint::{ClippedShape, Primitive}};
+    let Some(dir) = std::env::var_os("GUPPY_VOLUME_AUDIT_DIR") else { return };
+    let mut image = ColorImage::filled([760, 400], egui::Color32::TRANSPARENT);
+    let shapes = std::mem::take(&mut out.shapes);
+    // The test rasterizer expects one non-font texture per batch. The font
+    // atlas supplies the white texel used by the untextured guide strokes.
+    let solid = TextureId::User(1);
+    for (id, _) in &mut out.textures_delta.set {
+        if *id == TextureId::default() { *id = solid; }
+    }
+    for prim in ctx.tessellate(shapes, out.pixels_per_point) {
+        let Primitive::Mesh(mut mesh) = prim.primitive else { continue };
+        if mesh.texture_id == TextureId::default() {
+            mesh.texture_id = solid;
+        }
+        let rect = prim.clip_rect;
+        out.shapes = vec![ClippedShape { clip_rect: rect, shape: Shape::mesh(mesh) }];
+        let layer = super::raster_view(&out, image.size, Some((egui::pos2(480., 300.), 1.)));
+        for (dst, src) in image.pixels.iter_mut().zip(layer.pixels) {
+            *dst = dst.blend(src);
+        }
+    }
+    save(&std::path::PathBuf::from(dir).join(format!("guides-{strain:?}.png")), &image);
+}
+
 fn save(path: &std::path::Path, image: &ColorImage) {
     let rgba: Vec<u8> = image
         .pixels

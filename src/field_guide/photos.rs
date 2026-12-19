@@ -8,6 +8,26 @@ use guppy_garden::{
 use serde::Deserialize;
 use std::sync::LazyLock;
 
+type Point = [u16; 2];
+
+/// Pixels from the upper left of the crop. Each fin starts at its insertion,
+/// then follows the rear edge, peak and leading edge. The tail shares the joint.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+pub(crate) struct Landmarks {
+    pub mouth: Point,
+    pub joint: Point,
+    pub body: [Point; 2],
+    pub head: [Point; 3],
+    pub peduncle: [Point; 2],
+    pub tail: [Point; 3],
+    // Four intermediate ray tips above and below the middle landmark.
+    pub tail_rim: Option<[Point; 8]>,
+    pub dorsal: [Point; 4],
+    pub anal: [Point; 4],
+    pub pectoral: [Point; 4],
+    pub pelvic: [Point; 4],
+}
+
 #[derive(Deserialize)]
 struct Photo {
     title: String,
@@ -16,6 +36,7 @@ struct Photo {
     origin: Option<String>,
     rect: [u16; 4],
     strain: Option<Strain>,
+    landmarks: Option<Landmarks>,
 }
 
 #[derive(Deserialize)]
@@ -69,7 +90,7 @@ pub(super) struct Gallery {
     texture: Option<(usize, TextureHandle)>,
 }
 
-pub(super) fn model_photo(target: super::BreederChoice) -> Option<image::RgbImage> {
+pub(super) fn model_photo(target: super::BreederChoice) -> Option<super::EditorPhoto> {
     for (album, group) in ALBUMS.iter().enumerate() {
         for photo in 0..group.photos.len() {
             let item = Gallery { album, photo, ..Default::default() };
@@ -100,11 +121,15 @@ impl Gallery {
         Some((stock, if dam { Sex::Dam } else { Sex::Sire }))
     }
 
-    pub(super) fn editor_photo(&self) -> Option<image::RgbImage> {
+    pub(super) fn editor_photo(&self) -> Option<super::EditorPhoto> {
         let album = &ALBUMS[self.album];
-        let [x, y, w, h] = album.photos[self.photo].rect.map(u32::from);
+        let photo = &album.photos[self.photo];
+        let [x, y, w, h] = photo.rect.map(u32::from);
         let plate = image::load_from_memory(album.plate()).ok()?;
-        Some(plate.crop_imm(x, y, w, h).into_rgb8())
+        Some(super::EditorPhoto {
+            image: plate.crop_imm(x, y, w, h).into_rgb8(),
+            landmarks: photo.landmarks,
+        })
     }
 
     fn step(&mut self, forward: bool) {

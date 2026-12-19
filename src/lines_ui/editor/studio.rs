@@ -163,10 +163,17 @@ impl Studio {
                         }
                     });
             }
-            let hint = pick(
-                "Перенести выбранную часть. «Все точки» переносит высоту корпуса, отмеченные промеры и все пять контуров плавников.",
-                "Apply the selected part. All points applies body depth, adjusted measurements and all five fin outlines.",
-            );
+            let hint = if photo.measured_sample() {
+                pick(
+                    "Перенести разметку фото. Для выбранных плавников контур и лучи будут заменены. Действие можно отменить.",
+                    "Fit the photo guides. This replaces the selected fins’ outlines and rays. You can undo it.",
+                )
+            } else {
+                pick(
+                    "Перенести выбранную часть. «Все точки» переносит высоту корпуса, отмеченные промеры и все пять контуров плавников.",
+                    "Apply the selected part. All points applies body depth, adjusted measurements and all five fin outlines.",
+                )
+            };
             if ui
                 .button(pick("Взять пропорции", "Fit shape"))
                 .on_hover_text(hint)
@@ -393,6 +400,7 @@ impl AtlasEditor {
             && let Some(image) = guide.edit_photo()
         {
             let photo = Photo::new(ui.ctx(), image, &self.spec);
+            self.studio.sample = photo.measured_sample();
             self.studio.photo = Some(photo);
             self.studio.angle = self.studio.side();
         }
@@ -548,7 +556,7 @@ impl AtlasEditor {
                 photo::move_contour(spec, index, base);
             }
             if let Some(photo) = &mut studio.photo {
-                photo.load_fins(spec);
+                photo.load_fins(spec, Some(&look));
             }
         }
         crate::appearance::control_row(ui, |ui| studio.source(ui, spec, guide, strain));
@@ -700,7 +708,7 @@ impl AtlasEditor {
             });
         if *spec != before_settings && let Some(photo) = &mut studio.photo
         {
-            photo.load_fins(spec);
+            photo.load_fins(spec, Some(&look));
         }
         let down = ui.input(|i| i.pointer.primary_down());
         if *spec != before {

@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 130
+
+- Outline now places landmarks on the subject in 14 gallery photos, including Cobalt Sail. Saved fin shapes no longer displace the photo guides. Six of these tails also have individually traced ray tips.
+
 ## Build 129
 
 - Overlay the 3D model on a photo, then adjust the base, tip and length of nine rays per fin. The rays travel with the fin outline through breeding and `.fsh` or `.roe` exchange. Close-ups use the full Blender body mesh. The tail now spans the height of the peduncle.

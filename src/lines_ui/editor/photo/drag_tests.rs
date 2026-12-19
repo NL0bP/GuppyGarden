@@ -45,6 +45,105 @@ fn button(pos: Pos2, pressed: bool) -> Event {
 }
 
 #[test]
+fn gallery_guides_stay_on_their_own_crop_and_fit_in_both_directions() {
+    use Strain::*;
+    let page = crate::field_guide::GuidePage::default();
+    for strain in [
+        MoscowBlue,
+        YellowPearl,
+        Marlboro,
+        Flamenco,
+        GreenDelta,
+        PearlLemon,
+        PearlGold,
+        PearlGrey,
+        Carnation,
+        ScarletFan,
+        CobaltSail,
+        SpottedTurquoise,
+        AmberDorsalZebra,
+        ShortfinTangerine,
+    ] {
+        let sex = if strain == MoscowBlue {
+            Sex::Dam
+        } else {
+            Sex::Sire
+        };
+        let ctx = Context::default();
+        let mut spec = GenotypeSpec::from_strain(strain, sex);
+        let frame = page.model_photo(strain, sex).unwrap();
+        let rim = frame.landmarks.unwrap().tail_rim;
+        let mut photo = Photo::new(&ctx, frame, &spec);
+        let area = Rect::from_min_size(Pos2::ZERO, photo.texture.size_vec2());
+        assert!(photo.measured_sample());
+        assert!(photo.points.iter().all(|p| area.contains(*p)), "{strain:?}");
+        let out = draw_frame(&ctx, &mut photo, &mut spec, vec![]);
+        crate::fish_art::studio_guides(&ctx, out, strain);
+        let points = photo.points;
+        let before = spec.build().unwrap().appearance(sex);
+        spec.set_region_color(ColorRegion::Tail, [25, 30, 190]);
+        photo.load_fins(&spec, Some(&before));
+        assert_eq!(photo.points, points);
+        photo.fit(&mut spec);
+        let look = spec.build().unwrap().appearance(sex);
+        let (axis, up) = axes(points[0], points[1]);
+        if let Some(rim) = rim {
+            photo.group = 2;
+            photo.edit_rays = true;
+            let guides = photo.ray_guides(sex, &look).unwrap();
+            for (i, [x, y]) in [0, 1, 2, 3, 5, 6, 7, 8].into_iter().zip(rim) {
+                let tip = pos2(x.into(), y.into());
+                assert!(
+                    guides.points[i][1].distance(tip) < 0.4,
+                    "{strain:?} ray {i}"
+                );
+            }
+        }
+        for (fin, ids) in FIN_POINTS.iter().enumerate() {
+            let fitted = crate::fish_art::fin_landmarks(&look, fin).unwrap();
+            for (&id, offset) in ids.iter().zip(fitted) {
+                let p = points[1] + axis * offset.x + up * offset.y;
+                assert!(p.distance(points[id]) < 0.4, "{strain:?} point {id}");
+            }
+        }
+    }
+}
+
+#[test]
+fn editing_one_sample_fin_does_not_replace_other_fins_or_restore_an_old_guide() {
+    let ctx = Context::default();
+    let page = crate::field_guide::GuidePage::default();
+    let mut spec = GenotypeSpec::from_strain(Strain::CobaltSail, Sex::Sire);
+    for i in [3, 4] {
+        spec.set_fin_contour(i, Some([[0, 0], [-500, 300], [-650, 0], [-500, -300]]));
+        spec.set_fin_ray(i, 2, Some([[0, 0], [50, 550]]));
+    }
+    let mut photo = Photo::new(
+        &ctx,
+        page.model_photo(Strain::CobaltSail, spec.sex).unwrap(),
+        &spec,
+    );
+    let before = spec.build().unwrap().appearance(spec.sex);
+    let points = photo.points;
+    spec.set_region_color(ColorRegion::Tail, [77, 95, 155]);
+    photo.load_fins(&spec, Some(&before));
+    assert_eq!(photo.points, points);
+    assert!(photo.move_landmark(&mut spec, 9, None, vec2(0., -60.)));
+    let after = spec.build().unwrap().appearance(spec.sex);
+    assert_ne!(before.fin_contours[3], after.fin_contours[3]);
+    assert_eq!(before.fin_contours[4], after.fin_contours[4]);
+    assert_eq!(before.fin_rays[4], after.fin_rays[4]);
+    let shifted = photo.points;
+    assert!(shifted[9].y < 0.);
+    spec.set_adult_measure(VisualMeasure::DorsalHeight, 120);
+    photo.load_fins(&spec, Some(&after));
+    assert_ne!(photo.points[9], shifted[9]);
+    for i in FIN_POINTS[4] {
+        assert_eq!(photo.points[i], points[i]);
+    }
+}
+
+#[test]
 fn rapid_release_outside_the_panel_matches_normal_drag() {
     let mut outcomes = Vec::new();
     for frames in 1..=3 {

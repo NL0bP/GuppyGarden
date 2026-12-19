@@ -11,7 +11,7 @@ pub(super) use line_skin::orange::DietPortraits;
 #[cfg(test)]
 mod line_tests;
 #[cfg(test)]
-pub(crate) use line_tests::audit::studio_portrait;
+pub(crate) use line_tests::audit::{studio_guides, studio_portrait};
 mod motion;
 mod pelvic;
 mod reference_motion;

@@ -10,6 +10,7 @@ pub(super) type BreederChoice = (Strain, Sex);
 
 mod archive;
 mod editor_source;
+pub(crate) use editor_source::EditorPhoto;
 mod dat_guppy;
 mod fish_ua;
 mod zeke;

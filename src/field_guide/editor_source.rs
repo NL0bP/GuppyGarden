@@ -1,5 +1,17 @@
 use super::{BreederChoice, GuidePage, Sex, Topic, show_library, video_strains, workshop};
 
+/// Coordinates belong to the exact crop, not to the strain or its saved genome.
+pub(crate) struct EditorPhoto {
+    pub image: image::RgbImage,
+    pub landmarks: Option<super::photos::Landmarks>,
+}
+
+impl From<image::RgbImage> for EditorPhoto {
+    fn from(image: image::RgbImage) -> Self {
+        Self { image, landmarks: None }
+    }
+}
+
 impl GuidePage {
     /// Resolve only the specimen identified by the current page. The shared
     /// aquarium can still be showing the selection from a previous page.
@@ -32,7 +44,7 @@ impl GuidePage {
 
     /// The editor can switch lines without changing the open atlas page.
     /// Prefer a dedicated portrait over a video frame or chart.
-    pub(crate) fn model_photo(&self, strain: super::Strain, sex: Sex) -> Option<image::RgbImage> {
+    pub(crate) fn model_photo(&self, strain: super::Strain, sex: Sex) -> Option<EditorPhoto> {
         let target = (strain, sex);
         if let Some(image) = super::photos::model_photo(target) {
             return Some(image);
@@ -44,7 +56,7 @@ impl GuidePage {
             return Some(image);
         }
         if let Some(image) = super::fish_ua::model_photo(target) {
-            return Some(image);
+            return Some(image.into());
         }
         if sex == Sex::Dam {
             return None;
@@ -59,11 +71,12 @@ impl GuidePage {
                 [0, 2].into_iter().filter_map(workshop::editor_source)
                     .find(|(stock, _)| *stock == strain)?.1.editor_photo()
             })
+            .map(EditorPhoto::from)
     }
 
     /// Decode the selected crop at the original resolution only on opening
     /// the editor. A playable stock can have no matching bundled image.
-    pub(crate) fn edit_photo(&self) -> Option<image::RgbImage> {
+    pub(crate) fn edit_photo(&self) -> Option<EditorPhoto> {
         self.edit_target()?;
         let reference = match self.topic {
             Topic::Photos => return self.gallery.editor_photo(),
@@ -71,7 +84,7 @@ impl GuidePage {
                 video_strains::editor_reference(self)?
             }
             Topic::MoscowCollection => self.moscow_collection.editor_source().1,
-            Topic::ShortsCharts => return self.shorts_charts.editor_photo(),
+            Topic::ShortsCharts => return self.shorts_charts.editor_photo().map(EditorPhoto::from),
             Topic::DatGuppy => self.dat_guppy.reference(),
             Topic::Zeke => self.zeke.reference(),
             Topic::FishUa => self.fish_ua.reference(),
@@ -83,7 +96,7 @@ impl GuidePage {
             | Topic::Standards
             | Topic::Sources => return None,
         };
-        reference.editor_photo()
+        reference.editor_photo().map(EditorPhoto::from)
     }
 }
 
@@ -96,10 +109,14 @@ mod tests {
     fn atlas_editor_uses_the_selected_gallery_crop_and_subject() {
         let mut page = GuidePage::default();
         assert_eq!(page.edit_target(), Some((Strain::MoscowBlue, Sex::Dam)));
-        assert_eq!(page.edit_photo().unwrap().dimensions(), (370, 256));
+        assert_eq!(page.edit_photo().unwrap().image.dimensions(), (370, 256));
         page.gallery.open("arowana-fins", 1);
         assert_eq!(page.edit_target(), Some((Strain::CobaltSail, Sex::Sire)));
-        assert_eq!(page.edit_photo().unwrap().dimensions(), (404, 202));
+        let frame = page.edit_photo().unwrap();
+        assert_eq!(frame.image.dimensions(), (404, 202));
+        let sample = page.model_photo(Strain::CobaltSail, Sex::Sire).unwrap();
+        assert_eq!(frame.landmarks.as_ref().unwrap().mouth, [337, 127]);
+        assert_eq!(sample.landmarks, frame.landmarks);
         page.gallery.open("gulfstream", 2);
         assert!(page.edit_target().is_none() && page.edit_photo().is_none());
     }
@@ -115,13 +132,13 @@ mod tests {
             Some((Strain::BerlinHalfBlackRed, Sex::Sire))
         );
         let frame = Reference::shot("hsfeVR3uhVk", 128).editor_photo().unwrap();
-        assert_eq!(page.edit_photo().unwrap().as_raw(), frame.as_raw());
+        assert_eq!(page.edit_photo().unwrap().image.as_raw(), frame.as_raw());
         page.topic = Topic::FishUa;
         assert_eq!(
             page.edit_target(),
             Some((Strain::DumboRedMosaic, Sex::Sire))
         );
-        assert_eq!(page.edit_photo().unwrap().dimensions(), (292, 204));
+        assert_eq!(page.edit_photo().unwrap().image.dimensions(), (292, 204));
         for topic in [
             Topic::VideoStrains,
             Topic::AquaParadise,
