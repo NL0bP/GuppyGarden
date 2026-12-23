@@ -1,6 +1,7 @@
 //! Traced fins share a mouth-to-peduncle frame in the model and on the photo.
 mod web;
 use super::*;
+pub(crate) use web::Surface as FinSurface;
 
 fn angle(a: Vec2, b: Vec2) -> f32 {
     cross(a, b).atan2(a.dot(b))
@@ -176,26 +177,6 @@ fn split([a, b, c, d]: [Vec2; 4]) -> Split {
 // rim for the guide and the membrane, including the small pleats at the hem.
 const STEPS: usize = 80;
 const LAST: usize = STEPS * 4;
-
-pub(crate) fn fan_outline(
-    points: [Vec2; 4],
-    index: usize,
-    sex: Sex,
-    frame: [Vec2; 2],
-    look: &Appearance,
-) -> [Vec2; LAST + 1] {
-    web::Surface::new(points, index, sex, frame, look).guide()
-}
-
-pub(crate) fn ray_handles(
-    points: [Vec2; 4],
-    index: usize,
-    sex: Sex,
-    frame: [Vec2; 2],
-    look: &Appearance,
-) -> [[Vec2; 2]; 15] {
-    web::Surface::new(points, index, sex, frame, look).handles()
-}
 
 fn outline(points: [Vec2; 4], index: usize, sex: Sex, joint: [Vec2; 2]) -> [Vec2; LAST + 1] {
     let edge = std::array::from_fn::<_, 4, _>(|i| points[(i + 1) % 4] - points[i]);
@@ -425,9 +406,11 @@ fn broadside_vertices_match_the_guide() {
                 assert!(axis.length() > 30.);
                 for (i, raw) in contours.into_iter().enumerate() {
                     let points = decode(raw);
-                    let guide = fan_outline(points, i, sex, [vec2(1., 0.), vec2(0., 1.)], &look);
-                    let handles = ray_handles(points, i, sex, [vec2(1., 0.), vec2(0., 1.)], &look);
-                    for p in guide
+                    let surface =
+                        FinSurface::new(points, i, sex, [vec2(1., 0.), vec2(0., 1.)], &look);
+                    let handles = surface.handles();
+                    for p in surface
+                        .guide()
                         .into_iter()
                         .step_by(if matches!(split(points), Split::Cross(..)) {
                             STEPS
@@ -437,6 +420,10 @@ fn broadside_vertices_match_the_guide() {
                             1
                         })
                         .chain(handles.into_iter().flatten())
+                        .chain((0..handles.len()).map(|slot| {
+                            let mut path = surface.path(slot);
+                            path.nth(path.len() / 2).unwrap()
+                        }))
                     {
                         let expected = joint + axis * p.x + axis.rot90() * p.y * yaw.cos().signum();
                         let error = mesh

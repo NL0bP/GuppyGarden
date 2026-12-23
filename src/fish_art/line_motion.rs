@@ -17,7 +17,7 @@ use std::sync::OnceLock;
 mod fan;
 mod trace_uv;
 mod traced;
-pub(crate) use traced::{fin_landmarks, contour_dimensions, fin_sockets, ray_handles, fan_outline};
+pub(crate) use traced::{FinSurface, fin_landmarks, contour_dimensions, fin_sockets};
 mod caudal;
 mod fin_rest;
 mod maternity;

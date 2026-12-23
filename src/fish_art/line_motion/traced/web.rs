@@ -1,16 +1,13 @@
 //! A ruled surface between an anatomical insertion and a free edge.
 //! Mesh, editable rays and the photo overlay share the same parameterisation.
 use super::*;
+use crate::fish_art::ray_layout::{
+    self, COUNT as RAYS_PER_WEB, ORIGINAL as STANDARD_RAYS, POSITIONS as RAY_POSITIONS,
+};
 use guppy_garden::lineage::ColorRegion;
 
 const SOCKET: usize = STEPS / 8;
 const WEB_ROWS: usize = 48;
-const STANDARD_RAYS: usize = 9;
-const RAYS_PER_WEB: usize = 15;
-const RAY_POSITIONS: [f32; RAYS_PER_WEB] = [
-    0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.05, 0.25, 0.35, 0.65, 0.75, 0.95,
-];
-const RAY_ORDER: [usize; RAYS_PER_WEB] = [9, 0, 1, 10, 2, 11, 3, 4, 5, 12, 6, 13, 7, 8, 14];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Form {
@@ -22,7 +19,7 @@ enum Form {
     Crossed,
 }
 
-pub(super) struct Surface {
+pub(crate) struct Surface {
     rim: [Vec2; LAST + 1],
     form: Form,
     split: Split,
@@ -46,7 +43,7 @@ pub(super) fn attachment(sex: Sex, frame: [Vec2; 2], look: &Appearance) -> [Vec2
 }
 
 impl Surface {
-    pub(super) fn new(
+    pub(crate) fn new(
         points: [Vec2; 4],
         index: usize,
         sex: Sex,
@@ -100,24 +97,9 @@ impl Surface {
         if !self.edited {
             return [Vec2::ZERO; 2];
         }
-        if self.detailed {
-            let mut left = (0., [Vec2::ZERO; 2]);
-            let mut right = (1., [Vec2::ZERO; 2]);
-            for slot in RAY_ORDER {
-                let position = RAY_POSITIONS[slot];
-                if position <= q {
-                    left = (position, self.edits[slot]);
-                } else {
-                    right = (position, self.edits[slot]);
-                    break;
-                }
-            }
-            let t = smooth(0., 1., (q - left.0) / (right.0 - left.0).max(f32::EPSILON));
-            return std::array::from_fn(|i| left.1[i] + (right.1[i] - left.1[i]) * t);
-        }
         // Compact support keeps untouched neighbours fixed and allows
         // arbitrary overhangs, even with neighbouring rays reversed.
-        let s = q * 10.;
+        let s = q * ray_layout::INTERVALS as f32;
         let left = s.floor() as usize;
         let at = |i: usize| {
             if (1..=STANDARD_RAYS).contains(&i) {
@@ -128,8 +110,22 @@ impl Surface {
         };
         let a = at(left);
         let b = at(left + 1);
-        let f = smooth(0., 1., s.fract());
-        [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]
+        let t = s.fract();
+        let f = smooth(0., 1., t);
+        let mut offsets = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+        if self.detailed
+            && let Some(&Some(slot)) = ray_layout::MIDPOINT.get(left)
+        {
+            // Perturb the original smooth curve only inside this interval.
+            // Subtracting its midpoint keeps the entire old edge intact when
+            // the editor first sets up the six intermediate controls.
+            let weight = smooth(0., 0.5, t.min(1. - t));
+            for end in 0..2 {
+                let residual = self.edits[slot][end] - (a[end] + b[end]) * 0.5;
+                offsets[end] += residual * weight;
+            }
+        }
+        offsets
     }
 
     fn sample(&self, at: f32) -> Vec2 {
@@ -215,7 +211,7 @@ impl Surface {
         }
     }
 
-    pub(super) fn guide(&self) -> [Vec2; LAST + 1] {
+    pub(crate) fn guide(&self) -> [Vec2; LAST + 1] {
         if !self.edited {
             return self.rim;
         }
@@ -239,16 +235,28 @@ impl Surface {
         })
     }
 
-    pub(super) fn handles(&self) -> [[Vec2; 2]; RAYS_PER_WEB] {
+    // Sample the mesh columns between the two handles. A tail ray curves
+    // around its insertion, and a folded anal ray stops short of both poles.
+    pub(crate) fn path(&self, slot: usize) -> impl ExactSizeIterator<Item = Vec2> + '_ {
+        let q = RAY_POSITIONS[slot];
+        let ray = self.ray(q);
+        let (rows, first, last) = match self.form {
+            Form::Tail | Form::Paired => (STEPS, SOCKET, STEPS),
+            Form::Bundle => (2 * STEPS, SOCKET, 2 * STEPS - SOCKET),
+            Form::Crossed => (2, 0, 2),
+            Form::Fan | Form::Notched => (1, 0, 1),
+        };
+        (first..last + 1).map(move |row| self.point(q, row as f32 / rows as f32, ray))
+    }
+
+    pub(crate) fn handles(&self) -> [[Vec2; 2]; RAYS_PER_WEB] {
         std::array::from_fn(|i| self.ray(RAY_POSITIONS[i]))
     }
 }
 
 // Branching rays run from the insertion towards the rim. Avoid opaque
 // pie slices: between the bony rays the membrane transmits light.
-fn fine_rays(q: f32, t: f32, bundle: bool) -> (f32, f32) {
-    let count = 10.;
-    let theta = q * count;
+fn fine_rays(theta: f32, t: f32, bundle: bool) -> (f32, f32) {
     let id = theta.round();
     let theta = theta + (id * 7.7).sin() * 0.06 * (std::f32::consts::PI * t).sin();
     let d = theta - theta.round();
@@ -345,6 +353,8 @@ impl Surface {
         for col in 0..=cols {
             let q = col as f32 / cols as f32;
             let ray = self.ray(q);
+            // Branch highlights from the same columns that can be dragged in the editor.
+            let phase = ray_layout::phase(q);
             let pleat = fan::Pleat::new(q, fish.pose.fin_phase, index == 3, fish.pose.yaw.cos());
             for row in 0..=rows {
                 let t = row as f32 / rows as f32;
@@ -352,7 +362,7 @@ impl Surface {
                 let u = p.x.clamp(0., 1.);
                 let (mid, tangent) = fish.spine.sample(u);
                 let spine = (mid + tangent * (p.x - u), tangent);
-                let (crest, valley) = fine_rays(q, t, bundle);
+                let (crest, valley) = fine_rays(phase, t, bundle);
                 let (relief, shade) = pleat.at(t);
                 let wave = (fish.pose.fin_phase - 1.2 * t + q).sin() * fish.fin_motion(false);
                 let sway = match index {

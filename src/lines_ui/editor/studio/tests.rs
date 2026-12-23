@@ -316,3 +316,68 @@ fn studio_keeps_photo_and_controls_in_the_viewport() {
         }
     }
 }
+
+#[test]
+fn atlas_ray_controls_isolate_rotate_and_undo_without_moving_the_base() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let mut editor = AtlasEditor::new(&session.catalogue, Strain::CobaltSail, Sex::Sire);
+    editor.initial_photo = false;
+    // The All panel also has a Tail button for the colour sampler.
+    editor.studio.panel = Panel::Body;
+    let original = editor.spec;
+    session.model = Some(Box::new(editor));
+    let size = vec2(1366., 768.);
+    let press = |session: &mut LineSession, label: &str| {
+        let p = point(&frame(&ctx, session, size, vec![]), label);
+        click(&ctx, session, size, p);
+    };
+    for label in ["Образец", "Контур", "Все точки", "Хвост", "Лучи", "Крупно", "Один луч"] {
+        press(&mut session, label);
+    }
+    let endpoints = |out: &FullOutput, size: egui::Vec2| {
+        let rings = out.shapes.iter().filter_map(|s| match &s.shape {
+            Shape::Circle(c) if c.stroke.width == 2. && c.center.x > size.x * 0.5 => Some(c.center),
+            _ => None,
+        }).collect::<Vec<_>>();
+        assert_eq!(rings.len(), 2);
+        [rings[0], rings[1]]
+    };
+    for viewport in [vec2(1080., 720.), vec2(1920., 1080.), size] {
+        let out = frame(&ctx, &mut session, viewport, vec![]);
+        for label in ["Вписать", "Один луч", "Угол", "Сбросить луч", "Сохранить модель"] {
+            let at = point(&out, label);
+            assert!(Rect::from_min_size(Pos2::ZERO, viewport).contains(at));
+        }
+    }
+    let before = frame(&ctx, &mut session, size, vec![]);
+    let [base, tip] = endpoints(&before, size);
+    let label = point(&before, "Угол");
+    let start = before.shapes.iter().find_map(|s| match &s.shape {
+        Shape::Text(t) if t.galley.text().ends_with('°') => {
+            let p = t.pos + t.galley.size() * 0.5;
+            (p.x > label.x && (p.y - label.y).abs() < 5.).then_some(p)
+        }
+        _ => None,
+    }).unwrap();
+    let pointer = |pos, pressed| Event::PointerButton {
+        pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default(),
+    };
+    assert_eq!(session.model.as_ref().unwrap().spec, original);
+    let stop = start + vec2(30., 0.);
+    frame(&ctx, &mut session, size, vec![Event::PointerMoved(start), pointer(start, true)]);
+    frame(&ctx, &mut session, size, vec![Event::PointerMoved(stop)]);
+    frame(&ctx, &mut session, size, vec![pointer(stop, false)]);
+    let after = frame(&ctx, &mut session, size, vec![]);
+    let [fixed, rotated] = endpoints(&after, size);
+    assert!(base.distance(fixed) < 1.);
+    assert!(tip.distance(rotated) > 5.);
+    assert!((base.distance(tip) - fixed.distance(rotated)).abs() < 1.);
+    let edited = session.model.as_ref().unwrap().spec;
+    assert_ne!(original, edited);
+    press(&mut session, "Отменить");
+    assert_eq!(session.model.as_ref().unwrap().spec, original);
+    press(&mut session, "Повторить");
+    assert_eq!(session.model.as_ref().unwrap().spec, edited);
+    press(&mut session, "Вписать");
+    assert_eq!(session.model.as_ref().unwrap().spec, edited);
+}

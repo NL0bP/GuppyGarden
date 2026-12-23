@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 132
+
+- Added photo zoom, panning, isolated ray editing and an angle control. Guides follow the 3D fin surface, and new rays can be adjusted without snapping the fin shape.
+
 ## Build 131
 
 - The appearance editor now lets you move the root and tip of 15 rays on each fin and set a ray's length numerically. New controls are saved and inherited with the fin shape. They use `.fsh` 14 and `.roe` 13; previous file versions remain readable.

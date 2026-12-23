@@ -414,7 +414,9 @@ For 14 gallery photos, including Cobalt Sail, the guides follow the fish in the 
 
 In **Outline**, turn on **Overlay**. Place the mouth and tail base first. The model aligns with these two landmarks. Drag the number beside the button to adjust opacity. **Photo** shows the original image by itself.
 
-Select a fin in place of All points and choose **Rays**. Select one of 15 rays below the photo. Drag the root or tip, or enter a length as a percentage of body length. The view zooms out when a point moves beyond the photo. **Reset ray** returns just that ray to the current outline. Paired fins share the same edits. New rays are saved and inherited with the fin shape.
+In **Outline**, select a fin and choose **Zoom in** to frame the whole fin. Use the wheel to zoom at the pointer. Drag with the right or middle mouse button to pan. You can drag points beyond the photo. When zoomed in, the view follows the point at the panel edge. Choose **Fit** to see all points again. The sampler works at any zoom level.
+
+Select **Tail**, **Dorsal** or another fin and choose **Rays**. The 15 numbers below the photo follow the order along the rim. For overlapping points, turn on **Solo ray** and select a number. Drag the base and tip or enter the length as a percentage of body length and the angle in degrees. At 0° the ray points towards the tail, at +90° towards the back and at −90° towards the belly. **Reset ray** returns both ends of that ray to the current outline. Paired fins share the same edits.
 
 In Outline, select Anal, Pectoral or Pelvic. Tilt below the photo rotates the free portion while preserving length. Both ends of the female anal fin base stay fixed. Shift-drag a point to move an entire fin, including the dorsal. Align fin bases beside Save model moves traced fins back to the body, leaving the tail in place. Undo reverses this step.
 
@@ -428,7 +430,7 @@ In a card for one of your broods, open **Export roe (.roe)**, save your name or 
 
 Inspect a fish from one of your broods and choose **Export fish (.fsh)** beside **Side view**. The file carries the guppy's name and genome. If a received `.fsh` includes a snapshot, the nursery saves it and shows it when you inspect that fish.
 
-Ray root and tip offsets are inherited with the fin outline. Fish with edited rays use `GGFSH 13`. Broods containing such fry use `GGROE 12`. Open these files with build 129 or later. Other exports use the version required by the traits they contain. Older files still open and asterisks on estimated copies survive import.
+Ray base and tip offsets are inherited with the fin outline. The original nine rays use `GGFSH 13` and `GGROE 12` (build 129 or later). Editing any of the six additional rays requires `GGFSH 14` and `GGROE 13` (build 131 or later). On-screen numbering does not change the stored order. Older files still open and asterisks on estimated copies survive import.
 
 Under **Fish and roe exchange**, choose **Open file (.fsh, .roe)**, check the preview and select **Add to nursery**. On desktop you can also drop a file onto the window while the section is open. An individual guppy opens in inspection and remains available under **Received guppies**. Open a fry from **Received roe** to inspect it or select it for breeding. The parents and generations of received fry are unknown.
 

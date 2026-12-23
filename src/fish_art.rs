@@ -5,7 +5,7 @@ mod brood_motion;
 mod fins;
 mod growth;
 mod line_motion;
-pub(crate) use line_motion::{photo_overlay, contour_dimensions, fin_sockets, ray_handles, fan_outline, fin_landmarks};
+pub(crate) use line_motion::{FinSurface, photo_overlay, contour_dimensions, fin_sockets, fin_landmarks};
 mod line_skin;
 pub(super) use line_skin::orange::DietPortraits;
 #[cfg(test)]
@@ -14,6 +14,7 @@ mod line_tests;
 pub(crate) use line_tests::audit::{studio_guides, studio_portrait};
 mod motion;
 mod pelvic;
+pub(crate) mod ray_layout;
 mod reference_motion;
 pub(super) use reference_motion::reference_swim;
 mod skin;

@@ -2,13 +2,16 @@ use super::{
     ColorRegion, GenotypeSpec, Sex, VisualMeasure, egui, set_displayed_measure, silhouette,
 };
 use crate::field_guide::EditorPhoto;
+use crate::fish_art::FinSurface;
 use egui::{Color32, Pos2, Rect, Ui, pos2, vec2};
 use guppy_garden::lineage::Appearance;
 use guppy_garden::localization::pick;
 use image::RgbImage;
 
 mod rays;
+mod view;
 use rays::RayPoint;
+use view::{Camera, View};
 
 #[derive(Clone, Copy)]
 pub(super) struct GuideState {
@@ -41,12 +44,15 @@ pub(super) struct Photo {
     sample: Option<Sample>,
     from_sample: [bool; 5],
     edit_rays: bool,
+    solo_ray: bool,
+    reveal_ray: bool,
     overlay: bool,
     opacity: u8,
     selected_ray: usize,
     edited: [bool; 28],
     length_scale: f32,
     dragging: Option<Drag>,
+    camera: Camera,
     pub(super) mode: Mode,
     pub(super) hide_guides: bool,
 }
@@ -281,13 +287,14 @@ impl Photo {
                 let mut look = genome.appearance(spec.sex);
                 look.fin_rays[4] = Default::default();
                 let (axis, up) = axes(points[0], points[1]);
-                let handles = crate::fish_art::ray_handles(
+                let handles = FinSurface::new(
                     FIN_POINTS[4].map(|i| points[i].to_vec2()),
                     4,
                     spec.sex,
                     [axis, up],
                     &look,
-                );
+                )
+                .handles();
                 for (i, tip) in [0, 1, 2, 3, 5, 6, 7, 8].into_iter().zip(rim) {
                     let delta = pixel(tip) - handles[i][1].to_pos2();
                     tail_rays[i][1] = [axis, up]
@@ -317,12 +324,15 @@ impl Photo {
             from_sample: [sample.is_some(); 5],
             sample,
             edit_rays: false,
+            solo_ray: false,
+            reveal_ray: false,
             overlay: false,
             opacity: 55,
             selected_ray: 4,
             edited: [false; 28],
             length_scale: 0.,
             dragging: None,
+            camera: Camera::Fit,
             hide_guides: false,
             mode: Mode::Outline,
         };
@@ -380,7 +390,9 @@ impl Photo {
             && let Some(sample) = &self.sample
         {
             look.fin_rays[4] = sample.tail_rays;
-            if !self.edited[14] && !self.edited[15] {
+            // A tail-only edit keeps the model's peduncle. Show its actual
+            // sockets before the first drag, just as after fitting the fin.
+            if self.group != 2 && !self.edited[14] && !self.edited[15] {
                 look.set_dimension(VisualMeasure::Peduncle, sample.peduncle);
             }
         }
@@ -501,6 +513,7 @@ impl Photo {
                 "Model opacity over the photo",
             ));
         }
+        let previous_group = self.group;
         let (ru, en) = GROUPS[self.group];
         egui::ComboBox::from_id_salt("photo-landmarks")
             .selected_text(pick(ru, en))
@@ -509,6 +522,13 @@ impl Photo {
                     ui.selectable_value(&mut self.group, i, pick(ru, en));
                 }
             });
+        if self.group != previous_group && !matches!(self.camera, Camera::Fit) {
+            self.camera = if self.group == 0 {
+                Camera::Fit
+            } else {
+                Camera::FocusPart
+            };
+        }
         let Some(index) = self.selected_fin() else {
             self.edit_rays = false;
             return;
@@ -522,6 +542,17 @@ impl Photo {
         {
             self.hide_guides = false;
             self.dragging = None;
+        }
+        if self.edit_rays {
+            if ui.toggle_value(&mut self.solo_ray, pick("Один луч", "Solo ray"))
+                .on_hover_text(pick(
+                    "Оставить только основание и кончик выбранного луча. Выберите его номер под фото.",
+                    "Show only the base and tip of the selected ray. Pick its number below the photo.",
+                ))
+                .changed() && self.solo_ray
+            {
+                self.reveal_ray = true;
+            }
         }
         if !self.edit_rays
             && ui
@@ -803,13 +834,14 @@ impl Photo {
                 continue;
             }
             let points = ids.map(|id| self.points[id]);
-            let rim = crate::fish_art::fan_outline(
+            let rim = FinSurface::new(
                 points.map(|p| p.to_vec2()),
                 index,
                 spec.sex,
                 [axis, up],
                 &look,
-            );
+            )
+            .guide();
             let rgb = self.region_sample(&rim.map(|v| v.to_pos2()), bg);
             if let Some(rgb) = rgb {
                 spec.set_region_color(region, rgb);
@@ -892,12 +924,12 @@ impl Photo {
         let mut guide = self.guide_look(look);
         let mut rays = self.ray_guides(spec.sex, &guide);
         let texture = self.texture.id();
-        let paint = |scale: f32, photo: &Self, look, sex| {
-            let rect = Rect::from_center_size(center, size * scale);
+        let paint = |view: View, photo: &Self, look, sex| {
+            let rect = Rect::from_center_size(view.project(area, origin), size * view.scale);
             let uv = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.));
             painter.image(texture, rect, uv, Color32::WHITE);
             if photo.mode == Mode::Outline && photo.overlay && photo.opacity > 0 {
-                let on_screen = |p: Pos2| center + (p - origin) * scale;
+                let on_screen = |p: Pos2| view.project(area, p);
                 crate::fish_art::photo_overlay(
                     &painter,
                     sex,
@@ -914,22 +946,34 @@ impl Photo {
             }
             rect
         };
-        let mut scale = self.dragging.as_ref().map_or_else(
-            || self.guide_scale(spec.sex, &guide, rays.as_ref(), frame),
-            |d| d.scale,
-        );
-        if self.mode == Mode::Outline && self.hide_guides {
-            paint(scale, self, look, spec.sex);
-            return None;
-        }
         let response = ui.interact(
             area,
             ui.id().with("reference-image"),
             egui::Sense::click_and_drag(),
         );
+        let fit = View {
+            focus: origin,
+            scale: self.dragging.as_ref().map_or_else(
+                || self.guide_scale(spec.sex, &guide, rays.as_ref(), frame),
+                |d| d.scale,
+            ),
+        };
+        let mut view = self.navigate(&response, spec.sex, &guide, fit);
+        // Use the freshly rebuilt guides, including after numeric edits and reset.
+        if std::mem::take(&mut self.reveal_ray)
+            && matches!(self.camera, Camera::Manual(_))
+            && let Some(guides) = &rays
+        {
+            view.reveal(area, guides.points[self.selected_ray]);
+            self.camera = Camera::Manual(view);
+        }
+        if self.mode == Mode::Outline && self.hide_guides {
+            paint(view, self, look, spec.sex);
+            return None;
+        }
         if self.mode == Mode::Sampler {
-            let rect = paint(scale, self, look, spec.sex);
-            let local = |p: Pos2| ((p - rect.min) / scale).to_pos2();
+            let rect = paint(view, self, look, spec.sex);
+            let local = |p: Pos2| view.unproject(area, p);
             if let Some(p) = response.hover_pos().filter(|p| rect.contains(*p)) {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
                 let rgb = self.sample(local(p), 1);
@@ -960,17 +1004,27 @@ impl Photo {
         }
         let group = self.group;
         let visible = |i| group == 0 || group == group_of(i) || (group == 2 && i == 1);
+        let clip = response.interact_rect;
+        let visible_photo = Rect::from_min_max(
+            view.unproject(area, clip.min),
+            view.unproject(area, clip.max),
+        );
         let nearest = |p: Pos2| {
             if let Some(guides) = &rays {
                 return guides
-                    .nearest(origin + (p - center) / scale, self.selected_ray, scale)
+                    .nearest(
+                        view.unproject(area, p),
+                        self.selected_ray,
+                        view.scale,
+                        visible_photo,
+                    )
                     .map(Handle::Ray);
             }
             self.points
                 .iter()
                 .enumerate()
-                .filter(|(i, _)| visible(*i))
-                .map(|(i, &point)| (i, (center + (point - origin) * scale).distance(p)))
+                .filter(|(i, p)| visible(*i) && visible_photo.contains(**p))
+                .map(|(i, &point)| (i, view.project(area, point).distance(p)))
                 .min_by(|a, b| a.1.total_cmp(&b.1))
                 .filter(|(_, d)| *d < 17.)
                 .map(|(i, _)| Handle::Landmark(i))
@@ -1029,8 +1083,8 @@ impl Photo {
                 remainder: egui::Vec2::ZERO,
                 translate,
                 pointer,
-                start_scale: scale,
-                scale,
+                start_scale: view.scale,
+                scale: view.scale,
             });
             self.length_scale =
                 f32::from(super::displayed_measure(spec, VisualMeasure::BodyLength))
@@ -1051,23 +1105,37 @@ impl Photo {
                 look = spec.build().ok()?.appearance(spec.sex);
                 guide = self.guide_look(look);
                 rays = self.ray_guides(spec.sex, &guide);
-                // Zoom before drawing either layer. Keep this zoom until release
-                // so dragging back from outside the photograph stays stable.
-                scale =
-                    scale.min(self.guide_scale(spec.sex, &guide, rays.as_ref(), area.shrink(9.)));
-                drag.scale = scale;
+                if matches!(self.camera, Camera::Manual(_)) {
+                    // In close-up, pan with the active point instead of shrinking the detail.
+                    let point = match drag.target {
+                        Handle::Landmark(id) => self.points[id],
+                        Handle::Ray(p) => rays.as_ref().map_or(view.focus, |g| g.position(p)),
+                    };
+                    view.follow(area, point);
+                    self.camera = Camera::Manual(view);
+                } else {
+                    view.scale = view.scale.min(self.guide_scale(
+                        spec.sex,
+                        &guide,
+                        rays.as_ref(),
+                        area.shrink(9.),
+                    ));
+                    drag.scale = view.scale;
+                }
                 ui.ctx().request_repaint();
             }
             self.dragging = Some(drag);
         }
         if self.dragging.is_some() && !down {
             self.dragging = None;
-            scale = self.guide_scale(spec.sex, &guide, rays.as_ref(), frame);
+            if matches!(self.camera, Camera::Fit) {
+                view.scale = self.guide_scale(spec.sex, &guide, rays.as_ref(), frame);
+            }
             ui.ctx().request_repaint();
         }
-        paint(scale, self, look, spec.sex);
+        paint(view, self, look, spec.sex);
         let active = self.dragging.as_ref().map(|d| d.target).or(hover);
-        let points = self.points.map(|p| center + (p - origin) * scale);
+        let points = self.points.map(|p| view.project(area, p));
         let line = |a: usize, b: usize| {
             if visible(a) && visible(b) {
                 let edge = [points[a], points[b]];
@@ -1094,16 +1162,18 @@ impl Photo {
                 continue;
             }
             let color = guide_color(tip);
-            let rim = crate::fish_art::fan_outline(
+            let surface = FinSurface::new(
                 ids.map(|i| points[i].to_vec2()),
                 index,
                 spec.sex,
                 [axis, up],
                 &guide,
-            )
-            .into_iter()
-            .map(|p| p.to_pos2())
-            .collect::<Vec<_>>();
+            );
+            let rim = surface
+                .guide()
+                .into_iter()
+                .map(|p| p.to_pos2())
+                .collect::<Vec<_>>();
             painter.add(egui::Shape::line(
                 rim.clone(),
                 (3., Color32::from_black_alpha(140)),
@@ -1114,13 +1184,7 @@ impl Photo {
                     Some(Handle::Ray(point)) => Some(point),
                     _ => None,
                 };
-                guides.paint(
-                    &painter,
-                    |p| center + (p - origin) * scale,
-                    color,
-                    self.selected_ray,
-                    active,
-                );
+                guides.paint(&painter, &surface, color, self.selected_ray, active);
                 if let Some(point) = active {
                     ui.ctx().set_cursor_icon(if self.dragging.is_some() {
                         egui::CursorIcon::Grabbing

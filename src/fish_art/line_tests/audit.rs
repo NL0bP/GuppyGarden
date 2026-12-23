@@ -995,7 +995,7 @@ pub(crate) fn studio_portrait(sex: Sex, look: Appearance, anchors: [egui::Pos2;2
 }
 
 // Opt-in screenshot of the reference panel, using the exact egui meshes.
-pub(crate) fn studio_guides(ctx: &Context, mut out: egui::FullOutput, strain: Strain) {
+pub(crate) fn studio_guides(ctx: &Context, mut out: egui::FullOutput, name: &str) {
     use egui::{Shape, TextureId, epaint::{ClippedShape, Primitive}};
     let Some(dir) = std::env::var_os("GUPPY_VOLUME_AUDIT_DIR") else { return };
     let mut image = ColorImage::filled([760, 400], egui::Color32::TRANSPARENT);
@@ -1018,7 +1018,7 @@ pub(crate) fn studio_guides(ctx: &Context, mut out: egui::FullOutput, strain: St
             *dst = dst.blend(src);
         }
     }
-    save(&std::path::PathBuf::from(dir).join(format!("guides-{strain:?}.png")), &image);
+    save(&std::path::PathBuf::from(dir).join(format!("guides-{name}.png")), &image);
 }
 
 fn save(path: &std::path::Path, image: &ColorImage) {

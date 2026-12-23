@@ -78,7 +78,7 @@ fn gallery_guides_stay_on_their_own_crop_and_fit_in_both_directions() {
         assert!(photo.measured_sample());
         assert!(photo.points.iter().all(|p| area.contains(*p)), "{strain:?}");
         let out = draw_frame(&ctx, &mut photo, &mut spec, vec![]);
-        crate::fish_art::studio_guides(&ctx, out, strain);
+        crate::fish_art::studio_guides(&ctx, out, &format!("{strain:?}"));
         let points = photo.points;
         let before = spec.build().unwrap().appearance(sex);
         spec.set_region_color(ColorRegion::Tail, [25, 30, 190]);
@@ -345,5 +345,216 @@ fn dragging_both_ends_of_a_numbered_ray_handles_mirroring_and_zoom() {
             }
             assert_eq!(outcomes[0], outcomes[1], "{sex:?} group {group}");
         }
+    }
+}
+
+#[test]
+fn fine_tuning_a_new_ray_preserves_neighbouring_handles_and_the_opposite_end() {
+    let page = crate::field_guide::GuidePage::default();
+    let ctx = Context::default();
+    for mirror in [false, true] {
+        for group in [2, 3] {
+            let mut spec = GenotypeSpec::from_strain(Strain::CobaltSail, Sex::Sire);
+            let image = page.model_photo(Strain::CobaltSail, spec.sex).unwrap();
+            let mut photo = Photo::new(&ctx, image, &spec);
+            photo.group = group;
+            photo.edit_rays = true;
+            if mirror {
+                photo.reflect_guides();
+            }
+            let fin = photo.selected_fin().unwrap();
+            if group == 3 {
+                photo.fit(&mut spec);
+                spec.set_fin_ray(fin, 0, Some([[14, -18], [62, 20]]));
+                spec.set_fin_ray(fin, 7, Some([[10, 4], [-8, 24]]));
+            }
+            let look = photo.guide_look(spec.build().unwrap().appearance(spec.sex));
+            let (axis, up) = axes(photo.points[0], photo.points[1]);
+            let delta = axis * 0.012 - up * 0.005;
+            let unit = axis.length() / 1000.;
+            for slot in 9..15 {
+                let mut draft = spec;
+                let state = photo.state();
+                photo.selected_ray = slot;
+                let before = photo.ray_guides(spec.sex, &look).unwrap();
+                let tip = before.points[slot][1];
+                let target = before.nearest(tip, slot, 1., Rect::EVERYTHING).unwrap();
+                let mut remainder = egui::Vec2::ZERO;
+                assert!(photo.move_ray(&mut draft, &look, target, delta, &mut remainder));
+                let fitted = draft.build().unwrap().appearance(spec.sex);
+                let after = photo.ray_guides(spec.sex, &fitted).unwrap();
+                for (i, pair) in before.points.iter().enumerate() {
+                    for (end, &p) in pair.iter().enumerate() {
+                        let expected = if i == slot && end == 1 { p + delta } else { p };
+                        let distance = after.points[i][end].distance(expected);
+                        assert!(
+                            distance < unit,
+                            "fin {fin}, slot {slot}, {i}/{end}: {distance}"
+                        );
+                    }
+                }
+                photo.restore(state);
+            }
+        }
+    }
+}
+
+#[test]
+fn dragging_the_last_extra_ray_across_zero_does_not_restore_the_old_curve() {
+    let mut spec = GenotypeSpec::from_strain(Strain::ScarletFan, Sex::Sire);
+    let mut photo = Photo::new(&Context::default(), example(spec.sex), &spec);
+    photo.group = 3;
+    photo.edit_rays = true;
+    photo.fit(&mut spec);
+    spec.set_fin_contour(3, None);
+    photo.fit_fin(&mut spec, 3);
+    spec.set_fin_ray(3, 0, Some([[0, 0], [100, 0]]));
+    let axis = photo.points[0] - photo.points[1];
+    let before = spec.build().unwrap().appearance(spec.sex);
+    let guides = photo.ray_guides(spec.sex, &before).unwrap();
+    let start = guides.points[9][1];
+    let point = guides.nearest(start, 9, 1., Rect::EVERYTHING).unwrap();
+    let mut remainder = egui::Vec2::ZERO;
+    for step in 1..=53 {
+        let look = spec.build().unwrap().appearance(spec.sex);
+        photo.move_ray(&mut spec, &look, point, -axis / 1000., &mut remainder);
+        let look = spec.build().unwrap().appearance(spec.sex);
+        let after = photo.ray_guides(spec.sex, &look).unwrap();
+        let expected = start - axis * (step as f32 / 1000.);
+        assert!(after.points[9][1].distance(expected) < axis.length() * 0.00101);
+    }
+}
+
+#[test]
+fn zoom_at_cursor_pan_and_edge_drag_use_one_photo_transform() {
+    let ctx = Context::default();
+    let mut spec = GenotypeSpec::from_strain(Strain::ScarletFan, Sex::Sire);
+    let initial = spec;
+    let mut photo = Photo::new(&ctx, example(spec.sex), &spec);
+    let area = Rect::from_min_size(pos2(100., 100.), vec2(760., 400.));
+    let anchor = frame(&ctx, &mut photo, &mut spec, vec![]);
+    let wheel = |delta| egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: vec2(0., delta),
+        modifiers: Default::default(),
+    };
+    let zoomed = frame(
+        &ctx,
+        &mut photo,
+        &mut spec,
+        vec![Event::PointerMoved(anchor), wheel(180.)],
+    );
+    let Camera::Manual(view) = photo.camera else {
+        panic!("no zoom")
+    };
+    assert!(anchor.distance(zoomed) < 0.01);
+    let right = |pos, pressed| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Secondary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    let pan = vec2(34., 48.);
+    frame(&ctx, &mut photo, &mut spec, vec![right(anchor, true)]);
+    frame(
+        &ctx,
+        &mut photo,
+        &mut spec,
+        vec![Event::PointerMoved(anchor + pan)],
+    );
+    let start = frame(
+        &ctx,
+        &mut photo,
+        &mut spec,
+        vec![right(anchor + pan, false)],
+    );
+    assert!(start.distance(anchor + pan) < 0.01);
+    assert_eq!(spec, initial);
+    let before = photo.points[9];
+    let end = start - vec2(0., 850.);
+    let at = frame(
+        &ctx,
+        &mut photo,
+        &mut spec,
+        vec![
+            button(start, true),
+            Event::PointerMoved(end),
+            button(end, false),
+        ],
+    );
+    let Camera::Manual(next) = photo.camera else {
+        panic!("lost close-up")
+    };
+    assert_eq!(view.scale, next.scale);
+    assert!(area.contains(at));
+    assert!(photo.points[9].y < 0.);
+    assert!((photo.points[9] - before - (end - start) / view.scale).length() < 0.01);
+    let edited = spec;
+    frame(
+        &ctx,
+        &mut photo,
+        &mut spec,
+        vec![Event::PointerMoved(at), wheel(-1500.)],
+    );
+    assert!(matches!(photo.camera, Camera::Fit));
+    assert_eq!(spec, edited);
+}
+
+#[test]
+fn focused_fins_show_all_their_rays_in_rim_order() {
+    use crate::fish_art::ray_layout::{ORDER, POSITIONS, number, phase};
+    for (i, slot) in ORDER.into_iter().enumerate() {
+        assert_eq!(number(slot), i + 1);
+        assert_eq!(phase(POSITIONS[slot]), (i + 1) as f32);
+    }
+    let area = Rect::from_min_size(pos2(100., 100.), vec2(760., 400.));
+    let page = crate::field_guide::GuidePage::default();
+    for (strain, sex, group) in [
+        (Strain::CobaltSail, Sex::Sire, 2),
+        (Strain::MoscowBlue, Sex::Dam, 2),
+        (Strain::ScarletFan, Sex::Sire, 3),
+    ] {
+        let ctx = Context::default();
+        let mut spec = GenotypeSpec::from_strain(strain, sex);
+        let original = spec;
+        let mut photo = Photo::new(&ctx, page.model_photo(strain, sex).unwrap(), &spec);
+        photo.group = group;
+        photo.edit_rays = true;
+        photo.camera = Camera::FocusPart;
+        let out = draw_frame(&ctx, &mut photo, &mut spec, vec![]);
+        let Camera::Manual(view) = photo.camera else {
+            panic!("no close-up")
+        };
+        let look = photo.guide_look(spec.build().unwrap().appearance(sex));
+        let guides = photo.ray_guides(sex, &look).unwrap();
+        let hidden = guides.points[4][1];
+        let outside = Rect::from_min_size(hidden + vec2(0.5, 0.), vec2(1., 1.));
+        assert!(
+            guides
+                .nearest(outside.center(), 4, view.scale, outside)
+                .is_none()
+        );
+        for p in guides.points.into_iter().flatten() {
+            assert!(area.shrink(8.).contains(view.project(area, p)));
+        }
+        assert_eq!(original, spec);
+        crate::fish_art::studio_guides(&ctx, out, &format!("{strain:?}-rays"));
+        // A numeric length change can move a tip a long way off screen.
+        photo.fit(&mut spec);
+        let fin = photo.selected_fin().unwrap();
+        spec.set_fin_ray(fin, 4, Some([[0, 0], [3000, 5000]]));
+        photo.reveal_ray = true;
+        photo.solo_ray = true;
+        let out = draw_frame(&ctx, &mut photo, &mut spec, vec![]);
+        let mut rings = 0;
+        for shape in out.shapes {
+            if let Shape::Circle(c) = shape.shape
+                && c.stroke.width > 0.
+            {
+                assert!(area.shrink(8.).contains(c.center));
+                rings += 1;
+            }
+        }
+        assert_eq!(rings, 2);
     }
 }

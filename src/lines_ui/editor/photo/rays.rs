@@ -1,6 +1,7 @@
 use super::*;
 
-pub(super) const RAY_COUNT: usize = 15;
+use crate::fish_art::ray_layout;
+pub(super) use ray_layout::COUNT as RAY_COUNT;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct RayPoint {
@@ -15,22 +16,43 @@ impl RayPoint {
         } else {
             pick("кончик", "tip")
         };
-        format!("{} {} · {part}", pick("Луч", "Ray"), self.ray + 1)
+        format!(
+            "{} {} · {part}",
+            pick("Луч", "Ray"),
+            ray_layout::number(self.ray)
+        )
     }
 }
 
 pub(super) struct RayGuides {
     pub(super) points: [[Pos2; 2]; RAY_COUNT],
+    solo: bool,
 }
 
 impl RayGuides {
-    pub(super) fn nearest(&self, p: Pos2, selected: usize, scale: f32) -> Option<RayPoint> {
+    pub(super) fn position(&self, point: RayPoint) -> Pos2 {
+        self.points[point.ray][point.end]
+    }
+
+    pub(super) fn nearest(
+        &self,
+        p: Pos2,
+        selected: usize,
+        scale: f32,
+        visible: Rect,
+    ) -> Option<RayPoint> {
         // Several rays can share a socket. Within the selected handle's
         // visible ring its number breaks the tie, even after zooming out.
         let mut nearest = None;
         let mut best = 15.;
         for (ray, ends) in self.points.iter().enumerate() {
+            if self.solo && ray != selected {
+                continue;
+            }
             for (end, point) in ends.iter().enumerate() {
+                if !visible.contains(*point) {
+                    continue;
+                }
                 let distance = p.distance(*point) * scale;
                 let score = if ray == selected && distance <= 6. {
                     distance - 7.
@@ -49,17 +71,17 @@ impl RayGuides {
     pub(super) fn paint(
         &self,
         painter: &egui::Painter,
-        project: impl Fn(Pos2) -> Pos2,
+        surface: &FinSurface,
         color: Color32,
         selected: usize,
         active: Option<RayPoint>,
     ) {
         let dark = Color32::from_rgb(8, 28, 34);
         let selected_line = Color32::WHITE;
-        let points = self.points.map(|ends| ends.map(&project));
+        let points = surface.handles().map(|ends| ends.map(|p| p.to_pos2()));
         // Keep the selected ray above all adjacent sockets.
         let order = (0..points.len())
-            .filter(|&i| i != selected)
+            .filter(|&i| !self.solo && i != selected)
             .chain([selected]);
         for i in order.clone() {
             let focus = i == selected || active.is_some_and(|p| p.ray == i);
@@ -68,11 +90,12 @@ impl RayGuides {
             } else {
                 color.gamma_multiply(0.78)
             };
-            painter.line_segment(
-                points[i],
+            let path: Vec<_> = surface.path(i).map(|p| p.to_pos2()).collect();
+            painter.add(egui::Shape::line(
+                path.clone(),
                 (if focus { 4. } else { 2.5 }, Color32::from_black_alpha(155)),
-            );
-            painter.line_segment(points[i], (if focus { 2. } else { 1. }, ink));
+            ));
+            painter.add(egui::Shape::line(path, (if focus { 2. } else { 1. }, ink)));
         }
         for i in order {
             for (end, p) in points[i].into_iter().enumerate() {
@@ -98,7 +121,7 @@ impl RayGuides {
         }
         let [base, tip] = points[selected];
         let clip = painter.clip_rect();
-        if clip.width() < 20. || clip.height() < 20. {
+        if !clip.contains(tip) || clip.width() < 20. || clip.height() < 20. {
             return;
         }
         let bounds = clip.shrink(10.);
@@ -112,7 +135,7 @@ impl RayGuides {
         painter.text(
             at,
             egui::Align2::CENTER_CENTER,
-            (selected + 1).to_string(),
+            ray_layout::number(selected).to_string(),
             egui::FontId::proportional(12.),
             Color32::WHITE,
         );
@@ -217,9 +240,10 @@ impl Photo {
         look: &Appearance,
     ) -> RayGuides {
         let landmarks = FIN_POINTS[index].map(|i| self.points[i].to_vec2());
-        let points = crate::fish_art::ray_handles(landmarks, index, sex, frame, look);
+        let points = FinSurface::new(landmarks, index, sex, frame, look).handles();
         RayGuides {
             points: points.map(|ends| ends.map(|p| p.to_pos2())),
+            solo: self.solo_ray,
         }
     }
 
@@ -251,6 +275,30 @@ impl Photo {
         (bounds.width().max(1.) / extent.x).min(bounds.height().max(1.) / extent.y)
     }
 
+    // The first nine slots predate the six optional midpoints. In old files
+    // a missing midpoint follows the smooth curve between its neighbours.
+    fn expanded_offsets(source: &[[[i32; 2]; 2]; RAY_COUNT]) -> [[[i32; 2]; 2]; RAY_COUNT] {
+        let mut offsets = *source;
+        let first = ray_layout::ORIGINAL;
+        if offsets[first..].iter().all(|&pair| pair == [[0; 2]; 2]) {
+            let at = |i: usize| {
+                if (1..=first).contains(&i) {
+                    source[i - 1]
+                } else {
+                    [[0; 2]; 2]
+                }
+            };
+            for (i, slot) in ray_layout::MIDPOINT.into_iter().enumerate() {
+                let Some(slot) = slot else { continue };
+                let (a, b) = (at(i), at(i + 1));
+                offsets[slot] = std::array::from_fn(|end| {
+                    std::array::from_fn(|axis| a[end][axis].midpoint(b[end][axis]))
+                });
+            }
+        }
+        offsets
+    }
+
     // Work in the mouth–peduncle frame, including on mirrored and inclined
     // photographs. Keep fractions between events so slow drags do not stall.
     pub(super) fn move_ray(
@@ -274,18 +322,34 @@ impl Photo {
         if step == egui::Vec2::ZERO {
             return false;
         }
-        let mut offsets = look.fin_ray(index, point.ray).unwrap_or_default();
-        let [x, y] = &mut offsets[point.end];
-        *x = x.saturating_add(step.x as i32);
-        *y = y.saturating_add(step.y as i32);
         if self.from_sample[index] || look.fin_contours[index].is_none() {
             self.fit_fin(spec, index);
         }
-        spec.set_fin_ray(
-            index,
-            point.ray,
-            (offsets != [[0; 2]; 2]).then_some(offsets),
-        );
+        let first = ray_layout::ORIGINAL;
+        let mut offsets = if point.ray >= first {
+            Self::expanded_offsets(&look.fin_rays[index])
+        } else {
+            look.fin_rays[index]
+        };
+        let [x, y] = &mut offsets[point.ray][point.end];
+        *x = x.saturating_add(step.x as i32);
+        *y = y.saturating_add(step.y as i32);
+        if point.ray >= first && offsets[first..].iter().all(|&pair| pair == [[0; 2]; 2]) {
+            // An all-zero extension means "interpolate" in existing fish files.
+            // If that would move the point, use the closest representable step
+            // and carry it into the next event so a slow drag can cross zero.
+            if Self::expanded_offsets(&offsets) != offsets {
+                let k = usize::from(step.y.abs() > step.x.abs());
+                let n = step[k].signum();
+                offsets[point.ray][point.end][k] = n as i32;
+                remainder[k] -= n;
+            }
+        }
+        for (ray, pair) in offsets.into_iter().enumerate() {
+            if pair != look.fin_rays[index][ray] {
+                spec.set_fin_ray(index, ray, Some(pair));
+            }
+        }
         true
     }
 
@@ -307,53 +371,99 @@ impl Photo {
         let Some(guides) = self.ray_guides(spec.sex, &look) else {
             return false;
         };
-        let axis = self.points[0] - self.points[1];
+        let (axis, up) = axes(self.points[0], self.points[1]);
         let unit = axis.length() / 100.;
         let ray_name = pick("Луч", "Ray");
+        let previous = self.selected_ray;
         let select = |ui: &mut Ui, selected: &mut usize| {
-            for (ray, [base, tip]) in guides.points.into_iter().enumerate() {
+            for (i, ray) in ray_layout::ORDER.into_iter().enumerate() {
+                let [base, tip] = guides.points[ray];
                 let length = tip.distance(base) / unit;
-                ui.selectable_value(selected, ray, (ray + 1).to_string())
-                    .on_hover_text(format!("{ray_name} {} · {length:.1}%", ray + 1));
+                ui.selectable_value(selected, ray, (i + 1).to_string())
+                    .on_hover_text(format!("{ray_name} {} · {length:.1}%", i + 1));
             }
         };
-        if ui.available_width() >= 510. {
+        // Leave enough space for both numerical fields and reset at high UI zoom.
+        let width = ui.available_size_before_wrap().x;
+        if width >= 820. {
             ui.label(ray_name);
             select(ui, &mut self.selected_ray);
         } else {
+            if width >= 485.
+                && ui
+                    .button("←")
+                    .on_hover_text(pick("Предыдущий луч", "Previous ray"))
+                    .clicked()
+            {
+                let i = ray_layout::number(self.selected_ray) - 1;
+                self.selected_ray = ray_layout::ORDER[(i + RAY_COUNT - 1) % RAY_COUNT];
+            }
             egui::ComboBox::from_id_salt("photo-ray")
-                .width(76.)
-                .selected_text(format!("{ray_name} {}", self.selected_ray + 1))
+                .width(78.)
+                .selected_text(format!(
+                    "{ray_name} {}",
+                    ray_layout::number(self.selected_ray)
+                ))
                 .show_ui(ui, |ui| select(ui, &mut self.selected_ray));
+            if width >= 485.
+                && ui
+                    .button("→")
+                    .on_hover_text(pick("Следующий луч", "Next ray"))
+                    .clicked()
+            {
+                self.selected_ray =
+                    ray_layout::ORDER[ray_layout::number(self.selected_ray) % RAY_COUNT];
+            }
         }
         let ray = self.selected_ray;
         let [base, tip] = guides.points[ray];
-        let mut length = tip.distance(base) / unit;
-        let label = ui.label(pick("Длина", "Length"));
-        let response = ui
-            .push_id(("ray-length", index, ray), |ui| {
-                ui.add(
-                    egui::DragValue::new(&mut length)
-                        .speed(0.1)
-                        .fixed_decimals(1)
-                        .range(0.0..=f32::INFINITY)
-                        .update_while_editing(false)
-                        .suffix("%"),
-                )
-            })
-            .inner;
-        if response
+        self.reveal_ray |= ray != previous;
+        let vector = tip - base;
+        let mut length = vector.length() / unit;
+        let mut angle = if base == tip {
+            0.
+        } else {
+            vector.dot(up).atan2(-vector.dot(axis)).to_degrees()
+        };
+        let changed = ui.push_id(("ray", index, ray), |ui| {
+            let label = ui.label(pick("Длина", "Length"));
+            let resized = ui.add(
+                egui::DragValue::new(&mut length)
+                    .speed(0.1)
+                    .fixed_decimals(1)
+                    .range(0.0..=f32::INFINITY)
+                    .update_while_editing(false)
+                    .suffix("%"),
+            )
             .labelled_by(label.id)
             .on_hover_text(pick(
                 "Длина в процентах корпуса. Потяните число или щёлкните для точного ввода.",
                 "Percent of body length. Drag the value or click to type it.",
             ))
-            .changed()
-        {
-            let direction = if base == tip { -axis } else { tip - base };
-            let delta = direction.normalized() * (length * unit) - (tip - base);
+            .changed();
+            let label = ui.label(pick("Угол", "Angle"));
+            let rotated = ui.add_enabled(
+                vector != egui::Vec2::ZERO,
+                egui::DragValue::new(&mut angle)
+                    .speed(0.5)
+                    .fixed_decimals(1)
+                    .update_while_editing(false)
+                    .suffix("°"),
+            )
+            .labelled_by(label.id)
+            .on_hover_text(pick(
+                "Поворот вокруг основания луча. 0° направлен к хвосту, +90° к спине, −90° к брюшку.",
+                "Rotate about the base. 0° points to the tail, +90° to the back, −90° to the belly.",
+            ))
+            .changed();
+            resized || rotated
+        }).inner;
+        if changed {
+            let (sin, cos) = angle.to_radians().sin_cos();
+            let delta = (up * sin - axis * cos) * (length / 100.) - vector;
             let mut remainder = egui::Vec2::ZERO;
-            self.move_ray(spec, &look, RayPoint { ray, end: 1 }, delta, &mut remainder);
+            self.reveal_ray |=
+                self.move_ray(spec, &look, RayPoint { ray, end: 1 }, delta, &mut remainder);
         }
         if ui
             .add_enabled(
@@ -370,6 +480,7 @@ impl Photo {
                 self.fit_fin(spec, index);
             }
             spec.set_fin_ray(index, ray, None);
+            self.reveal_ray = true;
         }
         true
     }

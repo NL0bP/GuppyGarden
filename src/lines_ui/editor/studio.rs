@@ -146,6 +146,7 @@ impl Studio {
             if photo.mode == Mode::Original {
                 return;
             }
+            photo.view_controls(ui);
             if photo.mode == Mode::Outline {
                 photo.parts(ui, spec);
                 if ui.button(pick("Отразить точки", "Flip points")).clicked() {
