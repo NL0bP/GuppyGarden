@@ -51,6 +51,8 @@ pub(super) struct Photo {
     overlay: bool,
     opacity: u8,
     selected_ray: usize,
+    selected_body: Option<BodyPoint>,
+    reveal_body: bool,
     edited: [bool; 28],
     length_scale: f32,
     dragging: Option<Drag>,
@@ -332,6 +334,8 @@ impl Photo {
             overlay: false,
             opacity: 55,
             selected_ray: 4,
+            selected_body: None,
+            reveal_body: false,
             edited: [false; 28],
             length_scale: 0.,
             dragging: None,
@@ -983,6 +987,15 @@ impl Photo {
             view.reveal(area, guides.ray_bounds(self.selected_ray));
             self.camera = Camera::Manual(view);
         }
+        if std::mem::take(&mut self.reveal_body)
+            && self.group == 1
+            && matches!(self.camera, Camera::Manual(_))
+            && let Some(point) = self.selected_body
+        {
+            let at = self.profile(look, spec.sex).position(point);
+            view.reveal(area, [at, at]);
+            self.camera = Camera::Manual(view);
+        }
         if self.mode == Mode::Outline && self.hide_guides {
             paint(view, self, look, spec.sex);
             return None;
@@ -1093,6 +1106,10 @@ impl Photo {
             let translate = match target {
                 Handle::Ray(point) => {
                     self.selected_ray = point.ray;
+                    None
+                }
+                Handle::Body(point) => {
+                    self.selected_body = Some(point);
                     None
                 }
                 Handle::Landmark(index) if shift => {
@@ -1255,7 +1272,7 @@ impl Photo {
             );
         }
         if let Some(profile) = &body {
-            profile.paint(&painter, |p| view.project(area, p), active);
+            profile.paint(&painter, |p| view.project(area, p), self.selected_body, active);
         }
         if let Some(Handle::Body(point)) = active {
             ui.ctx().set_cursor_icon(if self.dragging.is_some() {

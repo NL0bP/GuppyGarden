@@ -308,7 +308,12 @@ impl Studio {
                                 "Скрыть или вернуть линии и точки, сохранив масштаб фото.",
                                 "Hide or show the lines and points at the same photo scale.",
                             ));
-                        if photo.ray_controls(ui, spec) || photo.inclination(ui, spec) { return; }
+                        if photo.body_controls(ui, spec)
+                            || photo.ray_controls(ui, spec)
+                            || photo.inclination(ui, spec)
+                        {
+                            return;
+                        }
                         let hint = if photo.hide_guides {
                             pick("Нажмите ещё раз, чтобы вернуть точки.", "Click again to restore the guides.")
                         } else {

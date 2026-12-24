@@ -383,6 +383,80 @@ fn atlas_ray_controls_isolate_rotate_and_undo_without_moving_the_base() {
 }
 
 #[test]
+fn studio_edits_and_resets_individual_body_points_with_history() {
+    let (ctx, mut session) = open(Sex::Dam);
+    let original = session.model.as_ref().unwrap().spec;
+    let look = original.build().unwrap().appearance(original.sex);
+    let natural = crate::fish_art::body_landmarks(original.sex, look);
+    let size = vec2(1080., 720.);
+    let press = |session: &mut LineSession, label: &str| {
+        let p = point(&frame(&ctx, session, size, vec![]), label);
+        click(&ctx, session, size, p);
+    };
+    let photo = Photo::new(&ctx, photo::example(original.sex), &original);
+    session.model.as_mut().unwrap().studio.photo = Some(photo);
+    for label in ["Все точки", "Голова и тело"] {
+        press(&mut session, label);
+    }
+
+    let out = frame(&ctx, &mut session, size, vec![]);
+    let belly = out.shapes.iter().filter_map(|s| match &s.shape {
+        Shape::Path(p) if p.closed && p.points.len() == 4 && p.stroke.width == 1.5 =>
+            Some(Rect::from_points(&p.points).center()),
+        _ => None,
+    }).nth(13).unwrap();
+    click(&ctx, &mut session, size, belly);
+    point(&frame(&ctx, &mut session, size, vec![]), "Живот · 5");
+    assert_eq!(session.model.as_ref().unwrap().spec, original);
+
+    let enter_offset = |session: &mut LineSession, axis: &str, value: &str| {
+        let out = frame(&ctx, session, size, vec![]);
+        let label = point(&out, axis);
+        let field = out.shapes.iter().filter_map(|s| match &s.shape {
+            Shape::Text(t) if t.galley.text() == "0.0%" => {
+                let p = t.pos + t.galley.size() * 0.5;
+                (p.x > label.x && (p.y - label.y).abs() < 5.).then_some(p)
+            }
+            _ => None,
+        }).min_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
+        click(&ctx, session, size, field);
+        frame(&ctx, session, size, vec![Event::Text(value.to_owned())]);
+        frame(&ctx, session, size, vec![Event::Key {
+            key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false,
+            modifiers: Default::default(),
+        }]);
+    };
+    let knots = |session: &LineSession| {
+        let spec = &session.model.as_ref().unwrap().spec;
+        spec.build().unwrap().appearance(spec.sex).body_contour
+    };
+    enter_offset(&mut session, "Y", "-3.4");
+    let mut expected = natural;
+    expected[1][4][1] -= 34;
+    assert_eq!(knots(&session), Some(expected));
+
+    press(&mut session, "Живот · 5");
+    press(&mut session, "Спина · 5");
+    enter_offset(&mut session, "X", "5.2");
+    expected[0][4][0] += 52;
+    assert_eq!(knots(&session), Some(expected));
+
+    press(&mut session, "Сбросить точку");
+    let mut partly_reset = expected;
+    partly_reset[0][4] = natural[0][4];
+    assert_eq!(knots(&session), Some(partly_reset));
+    press(&mut session, "Отменить");
+    assert_eq!(knots(&session), Some(expected));
+    press(&mut session, "Повторить");
+    assert_eq!(knots(&session), Some(partly_reset));
+
+    press(&mut session, "Спина · 5");
+    press(&mut session, "Живот · 5");
+    press(&mut session, "Сбросить точку");
+    assert_eq!(knots(&session), None);
+}
+
+#[test]
 fn keyboard_history_restores_the_model_and_leaves_text_editing_alone() {
     let ctx = Context::default();
     let mut studio = Studio::default();

@@ -8,13 +8,13 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
+## What's New in Build 134
+
+- Select any body profile point on the photo or in the list. Enter its X and Y offsets numerically, or reset that point while keeping the rest of the profile.
+
 ## What's New in Build 133
 
 - Shape the body with 18 profile points and bend individual fin rays. New shapes are saved and inherited.
-
-## What's New in Build 132
-
-- Zoom the photo and precisely adjust fin ray length and angle.
 
 ## Play in Browser
 

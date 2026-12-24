@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 134
+
+- Select any body profile point on the photo or in the list. Enter its X and Y offsets numerically, or reset that point while keeping the rest of the profile.
+
 ## Build 133
 
 - Added 18 body profile points and a bend handle for every fin ray. Body edits blend smoothly, and bends deform both the ray and its membrane. Profiles and bends are saved and inherited using `.fsh` 15 and `.roe` 14. Ctrl+Z undoes a change, and Ctrl+Y or Ctrl+Shift+Z redoes it.

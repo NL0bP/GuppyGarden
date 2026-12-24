@@ -57,6 +57,7 @@ impl Profile {
         &self,
         painter: &egui::Painter,
         screen: impl Fn(Pos2) -> Pos2,
+        selected: Option<BodyPoint>,
         active: Option<Handle>,
     ) {
         let colors = [
@@ -75,7 +76,8 @@ impl Profile {
         }
         for (point, at) in self.positions() {
             let center = screen(at);
-            let r = if active == Some(Handle::Body(point)) {
+            let selected = selected == Some(point);
+            let r = if selected || active == Some(Handle::Body(point)) {
                 6.
             } else {
                 4.
@@ -87,7 +89,11 @@ impl Profile {
                     center + vec2(r, 0.),
                     center - vec2(0., r),
                 ],
-                Color32::from_rgb(8, 28, 34),
+                if selected {
+                    colors[point.side]
+                } else {
+                    Color32::from_rgb(8, 28, 34)
+                },
                 (1.5, colors[point.side]),
             ));
         }
@@ -95,6 +101,134 @@ impl Profile {
 }
 
 impl Photo {
+    pub(in crate::lines_ui::editor) fn body_controls(
+        &mut self,
+        ui: &mut Ui,
+        spec: &mut GenotypeSpec,
+    ) -> bool {
+        if self.group != 1 || self.hide_guides || self.mode != Mode::Outline {
+            return false;
+        }
+        let Ok(genome) = spec.build() else {
+            return false;
+        };
+        let look = genome.appearance(spec.sex);
+        let profile = self.profile(look, spec.sex);
+        let previous = self.selected_body;
+        egui::ComboBox::from_id_salt("photo-body-point")
+            .selected_text(previous.map_or_else(
+                || pick("Точка тела", "Body point").to_owned(),
+                BodyPoint::label,
+            ))
+            .show_ui(ui, |ui| {
+                ui.horizontal_top(|ui| {
+                    for side in 0..2 {
+                        ui.vertical(|ui| {
+                            for station in 0..profile.knots[side].len() {
+                                let point = BodyPoint { side, station };
+                                ui.selectable_value(&mut self.selected_body, Some(point), point.label());
+                            }
+                        });
+                    }
+                });
+            })
+            .response
+            .on_hover_text(pick(
+                "Выберите ромб в списке или щёлкните по нему на фото. Точки пронумерованы от хвоста к голове.",
+                "Choose a diamond from the list or click it on the photo. Points are numbered from tail to head.",
+            ));
+        self.reveal_body |= self.selected_body != previous;
+        let Some(point) = self.selected_body else {
+            ui.weak(pick(
+                "Выберите ромб для точной настройки.",
+                "Choose a diamond for precise adjustment.",
+            ));
+            return true;
+        };
+
+        let natural = if look.body_contour.is_some() {
+            body_landmarks(
+                spec.sex,
+                Appearance {
+                    body_contour: None,
+                    ..look
+                },
+            )
+        } else {
+            profile.knots
+        };
+        let mut knots = profile.knots;
+        let origin = natural[point.side][point.station];
+        let current = &mut knots[point.side][point.station];
+        let before = *current;
+        ui.push_id(("body-point", point.side, point.station), |ui| {
+            let axes = [
+                (
+                    "X",
+                    pick(
+                        "Смещение вдоль тела. Плюс направлен к голове.",
+                        "Offset along the body. Positive is towards the head.",
+                    ),
+                ),
+                (
+                    "Y",
+                    pick(
+                        "Смещение поперёк тела. Плюс направлен к спине.",
+                        "Offset across the body. Positive is towards the back.",
+                    ),
+                ),
+            ];
+            for (i, (axis, hint)) in axes.into_iter().enumerate() {
+                let mut offset = (f64::from(before[i]) - f64::from(origin[i])) / 10.;
+                let edited = ui
+                    .horizontal(|ui| {
+                        let label = ui.label(axis);
+                        ui.add(
+                            egui::DragValue::new(&mut offset)
+                                .speed(0.1)
+                                .fixed_decimals(1)
+                                .update_while_editing(false)
+                                .suffix("%"),
+                        )
+                        .labelled_by(label.id)
+                        .on_hover_text(format!(
+                            "{hint} {}",
+                            pick(
+                                "В процентах длины тела от исходной точки.",
+                                "Percent of body length measured from the original point.",
+                            )
+                        ))
+                        .changed()
+                    })
+                    .inner;
+                if edited && offset.is_finite() {
+                    current[i] = (f64::from(origin[i]) + (offset * 10.).round()) as i32;
+                }
+            }
+        });
+        if ui
+            .add_enabled(
+                before != origin,
+                egui::Button::new(pick("Сбросить точку", "Reset point")),
+            )
+            .on_hover_text(pick(
+                "Вернуть выбранную точку на исходное место.",
+                "Return the selected point to its original position.",
+            ))
+            .clicked()
+        {
+            *current = origin;
+        }
+        if *current != before {
+            spec.set_body_contour((knots != natural).then_some(knots));
+            self.reveal_body = true;
+        }
+        if self.reveal_body {
+            ui.ctx().request_repaint();
+        }
+        true
+    }
+
     pub(super) fn profile(&self, look: Appearance, sex: Sex) -> Profile {
         let root = self.points[1];
         let (axis, up) = axes(self.points[0], root);
