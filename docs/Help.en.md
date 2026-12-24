@@ -416,7 +416,9 @@ In **Outline**, turn on **Overlay**. Place the mouth and tail base first. The mo
 
 In **Outline**, select a fin and choose **Zoom in** to frame the whole fin. Use the wheel to zoom at the pointer. Drag with the right or middle mouse button to pan. You can drag points beyond the photo. When zoomed in, the view follows the point at the panel edge. Choose **Fit** to see all points again. The sampler works at any zoom level.
 
-Select **Tail**, **Dorsal** or another fin and choose **Rays**. The 15 numbers below the photo follow the order along the rim. For overlapping points, turn on **Solo ray** and select a number. Drag the base and tip or enter the length as a percentage of body length and the angle in degrees. At 0° the ray points towards the tail, at +90° towards the back and at −90° towards the belly. **Reset ray** returns both ends of that ray to the current outline. Paired fins share the same edits.
+In **Outline**, choose **Head and body**. Diamonds mark nine points along the back and nine along the belly. Move them to shape the head, trunk and peduncle with smooth transitions. **Reset body outline** restores the original profile. Ctrl+Z undoes the last change, and Ctrl+Y or Ctrl+Shift+Z redoes it.
+
+Select **Tail**, **Dorsal** or another fin and choose **Rays**. The 15 numbers below the photo follow the order along the rim. For overlapping points, turn on **Solo ray** and select a number. Drag the base, tip and the selected ray’s bend diamond, or enter the length as a percentage of body length and the angle in degrees. At 0° the ray points towards the tail, at +90° towards the back and at −90° towards the belly. **Bend X** and **Y** set the midpoint displacement as a percentage of body length. The membrane bends with the ray. **Reset bend** restores just the midpoint. **Reset ray** restores its ends as well. Paired fins share the same edits.
 
 In Outline, select Anal, Pectoral or Pelvic. Tilt below the photo rotates the free portion while preserving length. Both ends of the female anal fin base stay fixed. Shift-drag a point to move an entire fin, including the dorsal. Align fin bases beside Save model moves traced fins back to the body, leaving the tail in place. Undo reverses this step.
 
@@ -430,7 +432,7 @@ In a card for one of your broods, open **Export roe (.roe)**, save your name or 
 
 Inspect a fish from one of your broods and choose **Export fish (.fsh)** beside **Side view**. The file carries the guppy's name and genome. If a received `.fsh` includes a snapshot, the nursery saves it and shows it when you inspect that fish.
 
-Ray base and tip offsets are inherited with the fin outline. The original nine rays use `GGFSH 13` and `GGROE 12` (build 129 or later). Editing any of the six additional rays requires `GGFSH 14` and `GGROE 13` (build 131 or later). On-screen numbering does not change the stored order. Older files still open and asterisks on estimated copies survive import.
+Ray base and tip offsets are inherited with the fin outline. The original nine rays use `GGFSH 13` and `GGROE 12` (build 129 or later). Editing any of the six additional rays requires `GGFSH 14` and `GGROE 13` (build 131 or later). Body profiles and ray bends require `GGFSH 15` and `GGROE 14` (build 133 or later). Bends are inherited with their fin shape. On-screen numbering does not change the stored order. Older files still open and asterisks on estimated copies survive import.
 
 Under **Fish and roe exchange**, choose **Open file (.fsh, .roe)**, check the preview and select **Add to nursery**. On desktop you can also drop a file onto the window while the section is open. An individual guppy opens in inspection and remains available under **Received guppies**. Open a fry from **Received roe** to inspect it or select it for breeding. The parents and generations of received fry are unknown.
 

@@ -558,3 +558,81 @@ fn focused_fins_show_all_their_rays_in_rim_order() {
         assert_eq!(rings, 2);
     }
 }
+
+#[test]
+fn dragging_the_belly_knot_changes_only_its_profile_section() {
+    for sex in [Sex::Dam, Sex::Sire] {
+        let ctx = Context::default();
+        let mut spec = GenotypeSpec::from_strain(Strain::ScarletFan, sex);
+        let mut photo = Photo::new(&ctx, example(sex), &spec);
+        photo.group = 1;
+        let look = spec.build().unwrap().appearance(sex);
+        let original = crate::fish_art::body_landmarks(sex, look);
+        let diamond = |out: &egui::FullOutput| {
+            let knobs: Vec<_> = out.shapes.iter().filter_map(|s| match &s.shape {
+                Shape::Path(p) if p.closed && p.points.len() == 4 && p.stroke.width == 1.5 =>
+                    Some(Rect::from_points(&p.points).center()),
+                _ => None,
+            }).collect();
+            assert_eq!(knobs.len(), 18);
+            knobs[13]
+        };
+        let start = diamond(&draw_frame(&ctx, &mut photo, &mut spec, vec![]));
+        let finish = start + vec2(0., 22.);
+        draw_frame(&ctx, &mut photo, &mut spec, vec![button(start, true), button(finish, false)]);
+        let edited = spec.build().unwrap().appearance(sex);
+        let knots = edited.body_contour.unwrap();
+        assert_eq!(knots[0], original[0]);
+        for i in 0..9 {
+            if i == 4 {
+                assert!(knots[1][i][1] < original[1][i][1]);
+            } else {
+                assert_eq!(knots[1][i], original[1][i]);
+            }
+        }
+        let anchors = [photo.points[0], photo.points[1]];
+        assert_ne!(
+            crate::fish_art::studio_portrait(sex, look, anchors),
+            crate::fish_art::studio_portrait(sex, edited, anchors),
+        );
+    }
+}
+
+#[test]
+fn dragging_the_ray_bend_keeps_both_endpoints_in_place() {
+    for sex in [Sex::Dam, Sex::Sire] {
+        let ctx = Context::default();
+        let mut spec = GenotypeSpec::from_strain(Strain::ScarletFan, sex);
+        let mut photo = Photo::new(&ctx, example(sex), &spec);
+        photo.group = 2;
+        photo.fit_fin(&mut spec, 4);
+        photo.edit_rays = true;
+        photo.solo_ray = true;
+        let before = spec.build().unwrap().appearance(sex);
+        let out = draw_frame(&ctx, &mut photo, &mut spec, vec![]);
+        let start = out.shapes.iter().find_map(|s| match &s.shape {
+            Shape::Path(p) if p.closed && p.points.len() == 4 && p.stroke.width == 2. =>
+                Some(Rect::from_points(&p.points).center()),
+            _ => None,
+        }).expect("bend handle");
+        let finish = start + vec2(10., -24.);
+        draw_frame(&ctx, &mut photo, &mut spec, vec![button(start, true), button(finish, false)]);
+        let after = spec.build().unwrap().appearance(sex);
+        assert!(after.fin_ray_bend(4, photo.selected_ray).is_some());
+        assert_eq!(before.fin_contours, after.fin_contours);
+        assert_eq!(before.fin_rays, after.fin_rays);
+
+        let [root, mouth] = [photo.points[1], photo.points[0]];
+        let (axis, up) = axes(mouth, root);
+        let points = FIN_POINTS[4].map(|i| photo.points[i].to_vec2());
+        let surface = |look| FinSurface::new(points, 4, sex, [axis, up], look);
+        let (a, b) = (surface(&before), surface(&after));
+        let ray = photo.selected_ray;
+        assert_eq!(a.handles(), b.handles());
+        assert!((a.midpoints()[ray] - b.midpoints()[ray]).length() > 10.);
+        assert_ne!(
+            crate::fish_art::studio_portrait(sex, before, [mouth, root]),
+            crate::fish_art::studio_portrait(sex, after, [mouth, root]),
+        );
+    }
+}

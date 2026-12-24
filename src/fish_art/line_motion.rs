@@ -19,6 +19,8 @@ mod trace_uv;
 mod traced;
 pub(crate) use traced::{FinSurface, fin_landmarks, contour_dimensions, fin_sockets};
 mod caudal;
+mod body_profile;
+pub(crate) use body_profile::{body_landmarks, body_profile_curve};
 mod fin_rest;
 mod maternity;
 mod measurements;
@@ -55,6 +57,7 @@ struct Caudal {
     look: Appearance,
     age: BroodAge,
     volume: bool,
+    body_profile: std::cell::OnceCell<Option<body_profile::Deformation>>,
 }
 
 #[test]
@@ -105,7 +108,13 @@ impl Caudal {
             look,
             age: BroodAge::ADULT,
             volume: false,
+            body_profile: std::cell::OnceCell::new(),
         }
+    }
+
+    fn body_offset(&self, src: f32, across: f32) -> Vec2 {
+        self.body_profile.get_or_init(|| body_profile::Deformation::new(self))
+            .as_ref().map_or(Vec2::ZERO, |profile| profile.offset(self, src, across))
     }
 
     fn caudal_overlap(&self) -> f32 {
@@ -605,6 +614,7 @@ fn tail(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
             (shape.base * reach * body_ratio, tip_y * shape.height * body_ratio)
         };
         let insertion = caudal::insertion(joint_radius, q);
+        let socket = shape.body_offset(tail_root(sex), fraction);
         let pleat = (pleated > 0.).then(|| fan::Pleat::new(fraction, fish.pose.fin_phase, false, facing));
         for (j, &t) in NODES.iter().enumerate() {
             // Overlap the body by a few texels at the root, as in the photograph.
@@ -623,7 +633,8 @@ fn tail(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
             let (relief, fold_light) = pleat.as_ref().map_or((0., 0.), |fold| fold.at(t));
             let hem = 0.020 * pleated * relief * t * t * motion;
             let hanging = slack * t * t;
-            let curved_u = u + span * (1. - axial - hem + 0.13 * hanging);
+            let joined = socket * (1. - smooth(0., 0.35, t));
+            let curved_u = u + joined.x + span * (1. - axial - hem + 0.13 * hanging);
             let opening = 1. - t * t * motion * (0.12 * turn_load.abs() + 0.09 * fish.effort * wave * wave);
             let h = (root_mid - 0.5) * body_height
                 + q * root_half * body_height * (1. - open)
@@ -637,7 +648,7 @@ fn tail(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
             } else { h };
             let middle = (root_mid - 0.5) * body_height;
             let fall = (h - middle) * hanging;
-            let h = h - 0.40 * fall + 0.16 * shape.base * hanging;
+            let h = h + joined.y - 0.40 * fall + 0.16 * shape.base * hanging;
             // Keep the membrane slightly banked at the peduncle, where the
             // longitudinal flex is zero and an edge-on view could lose the root.
             let bank = if fish.elevation.is_some() {
@@ -807,10 +818,11 @@ fn body(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, s
                 let at = at + axial + sweep * free;
                 let root_q = ((v - mid) / half.max(0.001)).clamp(-1., 1.);
                 let insertion = caudal::insertion(joint_radius, root_q);
-                let at = at + insertion * (1. - smooth(root, root + 0.11, src_u));
+                let offset = shape.body_offset(src_u, (root_q + 1.) * 0.5);
+                let at = at + offset.x + insertion * (1. - smooth(root, root + 0.11, src_u));
                 let pos = fish.spatial_point(
                     at,
-                    shape.body_y(anchor, scaled_v + maternity::offset(fish.maternal_week, src_u, v, mid, bottom), depth_scale) + free * drop,
+                    shape.body_y(anchor, scaled_v + maternity::offset(fish.maternal_week, src_u, v, mid, bottom), depth_scale) + offset.y + free * drop,
                     girth * relief * side + free * sway,
                     if at == u { spine } else { fish.spine.sample(at) },
                 );
@@ -866,8 +878,9 @@ fn pelvic_fin(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, shape
     let depth = shape.depth_scale(sex, src);
     let v = bottom - (bottom - top) * if shape.volume { 0.038 } else { 0.065 };
     let belly = v + maternity::offset(fish.maternal_week, src, v, mid, bottom);
-    let height = shape.body_y(if male { top } else { mid }, belly, depth);
-    let base = shape.body_station(sex, src);
+    let offset = shape.body_offset(src, 0.96);
+    let height = shape.body_y(if male { top } else { mid }, belly, depth) + offset.y;
+    let base = shape.body_station(sex, src) + offset.x;
     let width = if shape.volume { volume::pelvic_width(shape, src, depth) } else { 1. };
     let girth = (bottom - top) * shape.aspect * shape.body_scale * depth * 0.13 * width;
     if traced::paint(mesh, depths, fish, shape, 2, side, girth) {
@@ -893,9 +906,10 @@ fn pelvic_fin(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, shape
 
 fn pectoral(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Sex, shape: &Caudal, side: f32) {
     let (src, v) = fins::insertion(sex);
-    let u = shape.body_station(sex, src);
-    let spine = fish.spine.sample(u);
     let (top, bottom) = motion::body_section(sex, src);
+    let offset = shape.body_offset(src, (v - top) / (bottom - top).max(0.001));
+    let u = shape.body_station(sex, src) + offset.x;
+    let spine = fish.spine.sample(u);
     let anchor = Caudal::body_anchor(sex, top, bottom);
     let depth = shape.depth_scale(sex, src);
     // Bury the insertion inside the curved flank so that the faint inner
@@ -910,7 +924,7 @@ fn pectoral(mesh: &mut Mesh, depths: &mut Vec<f32>, fish: &FishPose<'_>, sex: Se
         return;
     }
     let v = shape.shoulder_v(src, v, depth);
-    let joint = fish.spatial_point(u, shape.body_y(anchor, v, depth), side * girth, spine);
+    let joint = fish.spatial_point(u, shape.body_y(anchor, v, depth) + offset.y, side * girth, spine);
     let dumbo = if shape.look.ornaments & DUMBO != 0 {
         // Filmed dumbo ears span about the body depth; keep them broad in both sexes.
         let extra = if sex == Sex::Sire { 1.7 } else { 1.1 };
@@ -1091,7 +1105,8 @@ fn dorsal(
         let rear_fraction = 1. - col as f32 / columns as f32;
         let at = front - attached_span * rear_fraction;
         let overhang = (full_span - attached_span) * rear_fraction * shape.body_scale;
-        let u = shape.base + (at - root) * shape.body_scale;
+        let offset = shape.body_offset(at, 0.);
+        let u = shape.base + (at - root) * shape.body_scale + offset.x;
         let (top, bottom) = motion::body_section(sex, at);
         let anchor = Caudal::body_anchor(sex, top, bottom);
         let attachment = if (rear..=front).contains(&at) {
@@ -1100,7 +1115,7 @@ fn dorsal(
             top
         };
         let attachment = shape.shoulder_v(at, attachment + 0.012, shape.depth_scale(sex, at));
-        let anchored = shape.body_y(anchor, attachment, shape.depth_scale(sex, at));
+        let anchored = shape.body_y(anchor, attachment, shape.depth_scale(sex, at)) + offset.y;
         let source_base = dorsal_base(sex, source);
         let base_v = source_base + 0.012;
         for &free in nodes {
@@ -1335,9 +1350,18 @@ fn paint_to(
     // The opaque lip is at this body station in both source photographs.
     let mut mouth = fish.mouth(sex, &shape);
     if let Some([lip, pivot]) = photo {
-        let root = traced::body_frame(&shape).0;
-        let joint = fish.project(root.x,root.y,0.,fish.spine.sample(root.x));
-        let axis = mouth-joint;
+        let (root, rest_axis) = traced::body_frame(&shape);
+        let joint = fish.project(root.x, root.y, 0., fish.spine.sample(root.x));
+        // In a traced profile the lip itself can move. Keep the two photo
+        // anchors fixed so moving it never rotates or rescales the other knots.
+        let edited_profile = shape.volume && look.body_contour.is_some();
+        let tip = if edited_profile {
+            let at = root + rest_axis;
+            fish.project(at.x, at.y, 0., fish.spine.sample(at.x))
+        } else {
+            mouth
+        };
+        let axis = tip - joint;
         let span = lip-pivot;
         let up = span.rot90() * if span.x < 0. { -1. } else { 1. };
         let project = |pos: Pos2| {
@@ -1346,12 +1370,15 @@ fn paint_to(
         };
         for v in &mut mesh.vertices { v.pos = project(v.pos); }
         p.add(egui::Shape::mesh(mesh));
-        return super::Placement { mouth: lip, center: project(pose.center) };
+        return super::Placement {
+            mouth: if edited_profile { project(mouth) } else { lip },
+            center: project(pose.center),
+        };
     }
     // The usual portrait envelope does not include exceptional free rays
     // (especially enlarged Dumbo ears and dorsal overhang). Only refit
     // edited extremes, leaving the common millimetre scale intact otherwise.
-    let large_fins = look.fin_contours.iter().any(Option::is_some)
+    let large_fins = look.body_contour.is_some() || look.fin_contours.iter().any(Option::is_some)
         || look.extended_dimensions.iter().any(|&v| v != 0) || matches!(look.dorsal_form, DorsalForm::Free { .. })
         || look.dorsal_length_pct > 96 || look.dorsal_height_pct > 70
         || look.anal_scale_pct > 200 || look.pectoral_scale_pct > 200 || look.pelvic_scale_pct > 200

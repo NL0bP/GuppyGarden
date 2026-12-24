@@ -26,6 +26,8 @@ pub(crate) struct Surface {
     edits: [[Vec2; 2]; RAYS_PER_WEB],
     edited: bool,
     detailed: bool,
+    bends: [Vec2; RAYS_PER_WEB],
+    curved: bool,
 }
 
 // The top and bottom margins start on different sides of the last trunk
@@ -39,7 +41,12 @@ pub(super) fn attachment(sex: Sex, frame: [Vec2; 2], look: &Appearance) -> [Vec2
     let thickness = f32::from(look.dimension(VisualMeasure::Peduncle)) / 100.;
     let mid = 0.5 * (top + bottom);
     let half = 0.5 * (bottom - top) * thickness;
-    [mid - half, mid + half].map(|v| axis * (0.53 * half * extent) + up * ((mid - v) * extent))
+    let offsets = body_profile::tail_socket_offsets(sex, look);
+    std::array::from_fn(|i| {
+        let v = [mid - half, mid + half][i];
+        let offset = offsets[i];
+        axis * (0.53 * half * extent + offset.x) + up * ((mid - v) * extent + offset.y)
+    })
 }
 
 impl Surface {
@@ -75,6 +82,11 @@ impl Surface {
             .iter()
             .flatten()
             .any(|&v| v != Vec2::ZERO);
+        let bends = std::array::from_fn(|r| {
+            let [x, y] = look.fin_ray_bend(index, r).unwrap_or_default();
+            (frame[0] * x as f32 + frame[1] * y as f32) / 1000.
+        });
+        let curved = bends.iter().any(|&v| v != Vec2::ZERO);
         Self {
             rim,
             form,
@@ -82,6 +94,8 @@ impl Surface {
             edits,
             edited,
             detailed,
+            bends,
+            curved,
         }
     }
 
@@ -126,6 +140,39 @@ impl Surface {
             }
         }
         offsets
+    }
+
+    // Bend controls are new: all fifteen slots are interpolation knots from
+    // the start. Moving one never materialises or shifts any other control.
+    fn bend(&self, q: f32) -> Vec2 {
+        if !self.curved {
+            return Vec2::ZERO;
+        }
+        let n = ray_layout::ORDER.partition_point(|&i| RAY_POSITIONS[i] < q);
+        let (left, a) = if n == 0 {
+            (0., Vec2::ZERO)
+        } else {
+            let i = ray_layout::ORDER[n - 1];
+            (RAY_POSITIONS[i], self.bends[i])
+        };
+        let (right, b) = if n == RAYS_PER_WEB {
+            (1., Vec2::ZERO)
+        } else {
+            let i = ray_layout::ORDER[n];
+            (RAY_POSITIONS[i], self.bends[i])
+        };
+        egui::lerp(a..=b, smooth(0., 1., (q - left) / (right - left)))
+    }
+
+    fn ray_span(&self) -> [f32; 2] {
+        match self.form {
+            Form::Tail | Form::Paired => [SOCKET as f32 / STEPS as f32, 1.],
+            Form::Bundle => {
+                let margin = SOCKET as f32 / (2 * STEPS) as f32;
+                [margin, 1. - margin]
+            }
+            _ => [0., 1.],
+        }
     }
 
     fn sample(&self, at: f32) -> Vec2 {
@@ -177,6 +224,18 @@ impl Surface {
 
     // Also cover the socket, so no corner separates when the body turns.
     fn point(&self, q: f32, t: f32, ray: [Vec2; 2]) -> Vec2 {
+        let p = self.unbent_point(q, t, ray);
+        if !self.curved {
+            return p;
+        }
+        // The socket collar stays attached. The draggable midpoint sits
+        // halfway between the actual root/tip handles, including folded fins.
+        let [first, last] = self.ray_span();
+        let along = ((t - first) / (last - first)).clamp(0., 1.);
+        p + self.bend(q) * (4. * along * (1. - along))
+    }
+
+    fn unbent_point(&self, q: f32, t: f32, ray: [Vec2; 2]) -> Vec2 {
         let [a, b] = ray;
         match self.form {
             Form::Crossed => {
@@ -243,10 +302,17 @@ impl Surface {
         let (rows, first, last) = match self.form {
             Form::Tail | Form::Paired => (STEPS, SOCKET, STEPS),
             Form::Bundle => (2 * STEPS, SOCKET, 2 * STEPS - SOCKET),
-            Form::Crossed => (2, 0, 2),
-            Form::Fan | Form::Notched => (1, 0, 1),
+            Form::Crossed | Form::Fan | Form::Notched => (WEB_ROWS, 0, WEB_ROWS),
         };
         (first..last + 1).map(move |row| self.point(q, row as f32 / rows as f32, ray))
+    }
+
+    pub(crate) fn midpoints(&self) -> [Vec2; RAYS_PER_WEB] {
+        let [first, last] = self.ray_span();
+        std::array::from_fn(|i| {
+            let q = RAY_POSITIONS[i];
+            self.point(q, (first + last) * 0.5, self.ray(q))
+        })
     }
 
     pub(crate) fn handles(&self) -> [[Vec2; 2]; RAYS_PER_WEB] {

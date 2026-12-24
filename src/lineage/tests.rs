@@ -3,6 +3,119 @@ use crate::Sex::{Dam, Sire};
 use rand::{SeedableRng, rngs::StdRng};
 
 #[test]
+fn body_contour_and_ray_bends_survive_exchange_and_parental_segregation() {
+    use crate::breeding_room::{BreedingRoom, FishFile, RoeError};
+    let mut room = BreedingRoom::default();
+    room.set_nursery_owner("Marina").unwrap();
+    let mut rng = StdRng::seed_from_u64(58);
+    let contours = [
+        [[0, 0], [-420, 290], [-510, 0], [-400, -310]],
+        [[0, 0], [-610, 230], [-740, 0], [-550, -170]],
+    ];
+    let bodies = [120, 200].map(|depth| {
+        std::array::from_fn(|side| {
+            std::array::from_fn(|i| [i as i32 * 125, if side == 0 { depth } else { -depth }])
+        })
+    });
+    let bends = [[40, -80], [-20, 120]];
+    for (i, sex) in [Dam, Sire].into_iter().enumerate() {
+        let mut spec = GenotypeSpec::from_strain(Strain::Wild, sex);
+        spec.set_body_contour(Some(bodies[i]));
+        spec.set_fin_contour(3, Some(contours[i]));
+        spec.set_fin_ray(3, 14, Some([[0, 0], bends[i]]));
+        spec.set_fin_ray_bend(3, 14, Some(bends[i]));
+        let id = room.create_founder("Curved", spec.build().unwrap()).unwrap();
+        room.select(id).unwrap();
+    }
+    let brood = room.cross_with_count(3, &mut rng).unwrap();
+    let first = room.broods[brood].first;
+    let child = room.fish(first).unwrap();
+    let look = child.look();
+    assert_eq!(look.body_contour.unwrap()[0][4], [500, 160]);
+    assert_eq!(look.body_contour.unwrap()[1][4], [500, -160]);
+    assert_eq!(look.fin_ray_bend(3, 14), Some([10, 20]));
+    assert!(room.valid());
+
+    let mut fsh = room.export_fsh(first).unwrap().encode().unwrap();
+    let mut roe = room.export_roe(brood, false).unwrap().encode().unwrap();
+    assert!(fsh.starts_with(b"GGFSH 15\n"));
+    assert!(roe.starts_with(b"GGROE 14\n"));
+    let FishFile::Fsh(file) = FishFile::decode(&fsh).unwrap() else { panic!() };
+    let FishFile::Roe(fry) = FishFile::decode(&roe).unwrap() else { panic!() };
+    assert_eq!(file.genome(), child.genome);
+    let mut recipient = BreedingRoom::default();
+    let received = recipient.import_roe(fry).unwrap();
+    assert_eq!(recipient.fish(received.start).unwrap().genome, child.genome);
+    fsh[7] = b'4';
+    roe[7] = b'3';
+    for bytes in [&fsh, &roe] {
+        assert!(matches!(FishFile::decode(bytes), Err(RoeError::Version)));
+    }
+
+    let mate = Genome::founder(Strain::Wild, if child.sex == Dam { Sire } else { Dam });
+    let (dam, sire) = if child.sex == Dam { (file.genome(), mate) } else { (mate, file.genome()) };
+    let mut seen_body = [false; 2];
+    let mut seen_fin = [false; 2];
+    for _ in 0..64 {
+        let grandchild = Genome::offspring(dam, sire, Dam, &mut rng);
+        assert!(grandchild.possible_child(dam, sire, Dam));
+        let look = grandchild.appearance(Dam);
+        let body = bodies.iter().position(|&body| Some(body) == look.body_contour).unwrap();
+        let fin = contours.iter().position(|&c| Some(c) == look.fin_contours[3]).unwrap();
+        assert_eq!(look.fin_ray(3, 14), Some([[0, 0], bends[fin]]));
+        assert_eq!(look.fin_ray_bend(3, 14), Some(bends[fin]));
+        let mut wrong = grandchild.genotype();
+        wrong.set_fin_ray_bend(3, 14, Some(bends[1 - fin]));
+        assert!(!wrong.build().unwrap().possible_child(dam, sire, Dam));
+        seen_body[body] = true;
+        seen_fin[fin] = true;
+    }
+    assert_eq!(seen_body, [true, true]);
+    assert_eq!(seen_fin, [true, true]);
+}
+
+#[test]
+fn body_and_bend_edits_are_optional_and_reject_malformed_records() {
+    let original = Genome::founder(Strain::Wild, Dam);
+    let legacy = serde_json::to_value(original.genotype()).unwrap();
+    assert!(legacy["selection"].get("body_contour").is_none());
+    assert!(legacy["selection"].get("fin_ray_bends").is_none());
+    let restored: GenotypeSpec = serde_json::from_value(legacy).unwrap();
+    assert_eq!(restored.build().unwrap(), original);
+    let mut spec = restored;
+    spec.set_fin_ray_bend(5, 0, Some([5, 6]));
+    spec.set_fin_ray_bend(0, 15, Some([5, 6]));
+    assert_eq!(spec.build().unwrap(), original);
+    let mut body = [[[0, 0]; 9]; 2];
+    body[0][0] = [i32::MIN, i32::MAX];
+    spec.set_body_contour(Some(body));
+    spec.set_fin_ray_bend(2, 14, Some([i32::MIN, i32::MAX]));
+    let encoded = serde_json::to_value(spec).unwrap();
+    let restored: GenotypeSpec = serde_json::from_value(encoded.clone()).unwrap();
+    assert_eq!(restored, spec);
+    assert_eq!(restored.build().unwrap().appearance(Dam).body_contour, Some(body));
+    assert_eq!(restored.build().unwrap().exchange_version(), 15);
+    for bad in [
+        serde_json::json!([[5, 0, [[1, 2], [1, 2]]]]),
+        serde_json::json!([[0, 15, [[1, 2], [1, 2]]]]),
+        serde_json::json!([[0, 0, [[0, 0], [0, 0]]]]),
+        serde_json::json!([[0, 0, [[1, 2], [1, 2]]], [0, 0, [[2, 3], [2, 3]]]]),
+    ] {
+        let mut invalid = encoded.clone();
+        invalid["selection"]["fin_ray_bends"] = bad;
+        assert!(serde_json::from_value::<GenotypeSpec>(invalid).is_err());
+    }
+    spec.set_body_contour(None);
+    assert_eq!(spec.build().unwrap().exchange_version(), 15);
+    spec.set_fin_contour(2, None);
+    assert_eq!(spec.build().unwrap(), original);
+    spec.set_body_contour(Some(body));
+    assert_eq!(spec.build().unwrap().exchange_version(), 15);
+    spec.set_body_contour(None);
+    assert_eq!(spec.build().unwrap(), original);
+}
+
+#[test]
 fn fin_rays_follow_the_parental_contour_and_survive_both_exchange_formats() {
     use crate::breeding_room::{BreedingRoom, FishFile, RoeError};
     let mut room = BreedingRoom::default();

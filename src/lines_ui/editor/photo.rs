@@ -8,7 +8,9 @@ use guppy_garden::lineage::Appearance;
 use guppy_garden::localization::pick;
 use image::RgbImage;
 
+pub(super) mod body;
 mod rays;
+use body::BodyPoint;
 mod view;
 use rays::RayPoint;
 use view::{Camera, View};
@@ -63,6 +65,7 @@ mod drag_tests;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Handle {
     Landmark(usize),
+    Body(BodyPoint),
     Ray(RayPoint),
 }
 
@@ -381,9 +384,10 @@ impl Photo {
     }
 
     fn guide_look(&self, mut look: Appearance) -> Appearance {
-        for (rays, measured) in look.fin_rays.iter_mut().zip(self.from_sample) {
+        for (fin, measured) in self.from_sample.into_iter().enumerate() {
             if measured {
-                *rays = Default::default();
+                look.fin_rays[fin] = Default::default();
+                look.fin_ray_bends[fin] = Default::default();
             }
         }
         if self.from_sample[4]
@@ -531,12 +535,20 @@ impl Photo {
         }
         let Some(index) = self.selected_fin() else {
             self.edit_rays = false;
+            if self.group == 1
+                && ui.add_enabled(
+                    spec.build().is_ok_and(|g| g.appearance(spec.sex).body_contour.is_some()),
+                    egui::Button::new(pick("Сбросить контур тела", "Reset body outline")),
+                ).clicked()
+            {
+                spec.set_body_contour(None);
+            }
             return;
         };
         if ui.toggle_value(&mut self.edit_rays, pick("Лучи", "Rays"))
             .on_hover_text(pick(
-                "У каждого луча можно передвинуть основание и кончик. Для близких точек выберите номер под фото.",
-                "Drag either end of a ray. Pick its number below the photo for overlapping handles.",
+                "У выбранного луча можно передвинуть основание, изгиб и кончик. Для близких точек выберите номер под фото.",
+                "Drag the base, bend or tip of the selected ray. Pick its number below the photo for overlapping handles.",
             ))
             .changed()
         {
@@ -546,8 +558,8 @@ impl Photo {
         if self.edit_rays {
             if ui.toggle_value(&mut self.solo_ray, pick("Один луч", "Solo ray"))
                 .on_hover_text(pick(
-                    "Оставить только основание и кончик выбранного луча. Выберите его номер под фото.",
-                    "Show only the base and tip of the selected ray. Pick its number below the photo.",
+                    "Показать только выбранный луч и его точки. Выберите его номер под фото.",
+                    "Show only the selected ray and its handles. Pick its number below the photo.",
                 ))
                 .changed() && self.solo_ray
             {
@@ -677,6 +689,7 @@ impl Photo {
 
     pub(super) fn fit(&mut self, spec: &mut GenotypeSpec) {
         if self.group == 0 || self.group == 1 {
+            let before = spec.build().ok().map(|g| g.appearance(spec.sex));
             self.fit_body(spec, 2);
             for i in [11, 12, 14] {
                 if self.sample.is_some()
@@ -687,6 +700,7 @@ impl Photo {
                     self.fit_body(spec, i);
                 }
             }
+            if let Some(before) = before { body::rescale(spec, &before); }
         }
         let previous = spec.build().ok().map(|g| g.appearance(spec.sex));
         for (index, group) in [(4, 2), (3, 3)] {
@@ -882,7 +896,9 @@ impl Photo {
                 }
             }
             (_, 1) => {
+                let before = spec.build().ok().map(|g| g.appearance(spec.sex));
                 self.fit_body(spec, i);
+                if let Some(before) = before { body::rescale(spec, &before); }
                 if i <= 1 {
                     self.rebase_fins(spec);
                 }
@@ -964,7 +980,7 @@ impl Photo {
             && matches!(self.camera, Camera::Manual(_))
             && let Some(guides) = &rays
         {
-            view.reveal(area, guides.points[self.selected_ray]);
+            view.reveal(area, guides.ray_bounds(self.selected_ray));
             self.camera = Camera::Manual(view);
         }
         if self.mode == Mode::Outline && self.hide_guides {
@@ -1003,6 +1019,7 @@ impl Photo {
             return None;
         }
         let group = self.group;
+        let mut body = (group == 1).then(|| self.profile(look, spec.sex));
         let visible = |i| group == 0 || group == group_of(i) || (group == 2 && i == 1);
         let clip = response.interact_rect;
         let visible_photo = Rect::from_min_max(
@@ -1019,6 +1036,11 @@ impl Photo {
                         visible_photo,
                     )
                     .map(Handle::Ray);
+            }
+            if let Some(profile) = &body
+                && let Some(point) = profile.nearest(view.unproject(area, p), view.scale, visible_photo)
+            {
+                return Some(Handle::Body(point));
             }
             self.points
                 .iter()
@@ -1097,6 +1119,7 @@ impl Photo {
             let delta = drag.advance(p, area, dt);
             let changed = match drag.target {
                 Handle::Landmark(i) => self.move_landmark(spec, i, drag.translate, delta),
+                Handle::Body(point) => self.move_body(spec, look, point, delta, &mut drag.remainder),
                 Handle::Ray(point) => {
                     self.move_ray(spec, &guide, point, delta, &mut drag.remainder)
                 }
@@ -1104,11 +1127,13 @@ impl Photo {
             if changed {
                 look = spec.build().ok()?.appearance(spec.sex);
                 guide = self.guide_look(look);
+                body = (group == 1).then(|| self.profile(look, spec.sex));
                 rays = self.ray_guides(spec.sex, &guide);
                 if matches!(self.camera, Camera::Manual(_)) {
                     // In close-up, pan with the active point instead of shrinking the detail.
                     let point = match drag.target {
                         Handle::Landmark(id) => self.points[id],
+                        Handle::Body(point) => body.as_ref().map_or(view.focus, |p| p.position(point)),
                         Handle::Ray(p) => rays.as_ref().map_or(view.focus, |g| g.position(p)),
                     };
                     view.follow(area, point);
@@ -1229,6 +1254,18 @@ impl Photo {
                 (2., guide_color(i)),
             );
         }
+        if let Some(profile) = &body {
+            profile.paint(&painter, |p| view.project(area, p), active);
+        }
+        if let Some(Handle::Body(point)) = active {
+            ui.ctx().set_cursor_icon(if self.dragging.is_some() {
+                egui::CursorIcon::Grabbing
+            } else {
+                egui::CursorIcon::Grab
+            });
+            response.on_hover_text(point.label());
+            return None;
+        }
         if let Some(Handle::Landmark(index)) = active {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
             response.on_hover_text(guide_label(index, spec.sex));
@@ -1248,6 +1285,9 @@ impl Photo {
                 "Щёлкните на фото, чтобы взять цвет.",
                 "Click the photo to sample a colour.",
             )
+        } else if self.group == 1 && self.points[0].distance(self.points[1]) >= 0.001 {
+            pick("Ромбы меняют профиль тела. Колесо приближает фото.",
+                 "Drag diamonds to shape the body. Scroll to zoom the photo.")
         } else if self.points[0].distance(self.points[1]) < 0.001 {
             pick(
                 "Разведите точки рта и основания хвоста.",

@@ -9,6 +9,7 @@ const EDITOR_APPEARANCE_VERSION: u8 = 6;
 const EXTENDED_SHAPE_VERSION: u8 = 7;
 const FIN_RAY_HEADER: &[u8] = b"GGROE 12\n";
 const EXTENDED_FIN_RAY_HEADER: &[u8] = b"GGROE 13\n";
+const BODY_BEND_HEADER: &[u8] = b"GGROE 14\n";
 const HEADERS: &[(u8, &[u8])] = &[
     (1, b"GGROE 1\n"),
     (2, b"GGROE 2\n"),
@@ -23,6 +24,7 @@ const HEADERS: &[(u8, &[u8])] = &[
     (11, b"GGROE 11\n"),
     (12, FIN_RAY_HEADER),
     (13, EXTENDED_FIN_RAY_HEADER),
+    (14, BODY_BEND_HEADER),
 ];
 
 pub(super) fn versioned_payload<'a>(
@@ -113,13 +115,14 @@ pub struct RoeExchange {
 
 impl RoeExchange {
     const BASE_BYTES: usize = 512 * 1024;
-    // At most 75 ray records with two copies of four signed i32 coordinates
-    // per fry, including JSON punctuation. A full litter can exceed 512 KiB.
-    pub const MAX_BYTES: usize = Self::BASE_BYTES + MAX_LITTER as usize * 6 * 1024;
+    // Per fry: 75 root/tip records, 75 bend records and two body contours.
+    // Include signed i32 extremes and JSON punctuation for every inherited copy.
+    pub const MAX_BYTES: usize = Self::BASE_BYTES + MAX_LITTER as usize * 14 * 1024;
 
     pub(super) fn check_size(bytes: &[u8]) -> Result<(), RoeError> {
         let limit = if bytes.starts_with(FIN_RAY_HEADER)
             || bytes.starts_with(EXTENDED_FIN_RAY_HEADER)
+            || bytes.starts_with(BODY_BEND_HEADER)
         {
             Self::MAX_BYTES
         } else {

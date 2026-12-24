@@ -11,10 +11,10 @@ pub(super) struct RayPoint {
 
 impl RayPoint {
     pub(super) fn label(self) -> String {
-        let part = if self.end == 0 {
-            pick("основание", "base")
-        } else {
-            pick("кончик", "tip")
+        let part = match self.end {
+            0 => pick("основание", "base"),
+            1 => pick("кончик", "tip"),
+            _ => pick("изгиб", "bend"),
         };
         format!(
             "{} {} · {part}",
@@ -26,12 +26,26 @@ impl RayPoint {
 
 pub(super) struct RayGuides {
     pub(super) points: [[Pos2; 2]; RAY_COUNT],
+    midpoints: [Pos2; RAY_COUNT],
+    bounds: [[Pos2; 2]; RAY_COUNT],
     solo: bool,
 }
 
 impl RayGuides {
     pub(super) fn position(&self, point: RayPoint) -> Pos2 {
-        self.points[point.ray][point.end]
+        if point.end == 2 {
+            self.midpoints[point.ray]
+        } else {
+            self.points[point.ray][point.end]
+        }
+    }
+
+    pub(super) fn ray_bounds(&self, ray: usize) -> [Pos2; 2] {
+        self.bounds[ray]
+    }
+
+    fn extent_points(&self) -> impl Iterator<Item = &Pos2> {
+        self.bounds.iter().flatten()
     }
 
     pub(super) fn nearest(
@@ -63,6 +77,14 @@ impl RayGuides {
                     nearest = Some(RayPoint { ray, end });
                     best = score;
                 }
+            }
+        }
+        let midpoint = self.midpoints[selected];
+        if visible.contains(midpoint) {
+            let distance = p.distance(midpoint) * scale;
+            let score = if distance <= 7. { distance - 8. } else { distance };
+            if score < best {
+                nearest = Some(RayPoint { ray: selected, end: 2 });
             }
         }
         nearest
@@ -119,6 +141,15 @@ impl RayGuides {
                 }
             }
         }
+        let mid = surface.midpoints()[selected].to_pos2();
+        let hot = active == Some(RayPoint { ray: selected, end: 2 });
+        let r = if hot { 8. } else { 6.5 };
+        painter.add(egui::Shape::convex_polygon(
+            [vec2(-r, 0.), vec2(0., -r), vec2(r, 0.), vec2(0., r)]
+                .map(|delta| mid + delta).to_vec(),
+            dark,
+            (2., selected_line),
+        ));
         let [base, tip] = points[selected];
         let clip = painter.clip_rect();
         if !clip.contains(tip) || clip.width() < 20. || clip.height() < 20. {
@@ -240,9 +271,17 @@ impl Photo {
         look: &Appearance,
     ) -> RayGuides {
         let landmarks = FIN_POINTS[index].map(|i| self.points[i].to_vec2());
-        let points = FinSurface::new(landmarks, index, sex, frame, look).handles();
+        let surface = FinSurface::new(landmarks, index, sex, frame, look);
         RayGuides {
-            points: points.map(|ends| ends.map(|p| p.to_pos2())),
+            points: surface.handles().map(|ends| ends.map(|p| p.to_pos2())),
+            midpoints: surface.midpoints().map(|p| p.to_pos2()),
+            bounds: std::array::from_fn(|ray| {
+                let mut bounds = Rect::NOTHING;
+                for p in surface.path(ray) {
+                    bounds.extend_with(p.to_pos2());
+                }
+                [bounds.min, bounds.max]
+            }),
             solo: self.solo_ray,
         }
     }
@@ -259,16 +298,23 @@ impl Photo {
         let origin = (size * 0.5).to_pos2();
         let include = |extent: egui::Vec2, p: &Pos2| extent.max((*p - origin).abs() * 2.);
         let mut extent = self.points.iter().fold(size, include);
+        if self.group == 1 {
+            for (_, point) in self.profile(*look, sex).positions() {
+                extent = include(extent, &point);
+            }
+        }
         if let Some(rays) = rays {
-            extent = rays.points.iter().flatten().fold(extent, include);
+            extent = rays.extent_points().fold(extent, include);
         } else if self.mode == Mode::Outline {
             let (axis, up) = axes(self.points[0], self.points[1]);
             for index in 0..FIN_POINTS.len() {
                 if (self.group == 0 || self.selected_fin() == Some(index))
-                    && (0..RAY_COUNT).any(|r| look.fin_ray(index, r).is_some())
+                    && (0..RAY_COUNT).any(|r| {
+                        look.fin_ray(index, r).is_some() || look.fin_ray_bend(index, r).is_some()
+                    })
                 {
                     let guides = self.handles_for_fin(index, sex, [axis, up], look);
-                    extent = guides.points.iter().flatten().fold(extent, include);
+                    extent = guides.extent_points().fold(extent, include);
                 }
             }
         }
@@ -324,6 +370,13 @@ impl Photo {
         }
         if self.from_sample[index] || look.fin_contours[index].is_none() {
             self.fit_fin(spec, index);
+        }
+        if point.end == 2 {
+            let mut bend = look.fin_ray_bend(index, point.ray).unwrap_or_default();
+            bend[0] = bend[0].saturating_add(step.x as i32);
+            bend[1] = bend[1].saturating_add(step.y as i32);
+            spec.set_fin_ray_bend(index, point.ray, Some(bend));
+            return true;
         }
         let first = ray_layout::ORIGINAL;
         let mut offsets = if point.ray >= first {
@@ -383,9 +436,9 @@ impl Photo {
                     .on_hover_text(format!("{ray_name} {} · {length:.1}%", i + 1));
             }
         };
-        // Leave enough space for both numerical fields and reset at high UI zoom.
+        // Leave space for length, angle and the two bend coordinates.
         let width = ui.available_size_before_wrap().x;
-        if width >= 820. {
+        if width >= 1120. {
             ui.label(ray_name);
             select(ui, &mut self.selected_ray);
         } else {
@@ -465,14 +518,57 @@ impl Photo {
             self.reveal_ray |=
                 self.move_ray(spec, &look, RayPoint { ray, end: 1 }, delta, &mut remainder);
         }
+        let old_bend = look.fin_ray_bend(index, ray).unwrap_or_default();
+        let mut bend = old_bend.map(|value| value as f64 / 10.);
+        let bend_changed = ui.push_id(("bend", index, ray), |ui| {
+            let mut changed = false;
+            for i in 0..2 {
+                let label = if i == 0 { pick("Изгиб X", "Bend X") } else { pick("Изгиб Y", "Bend Y") };
+                changed |= ui.horizontal(|ui| {
+                    let label = ui.label(label);
+                    ui.add(
+                        egui::DragValue::new(&mut bend[i])
+                            .speed(0.1)
+                            .fixed_decimals(1)
+                            .update_while_editing(false)
+                            .suffix("%"),
+                    )
+                    .labelled_by(label.id)
+                }).inner
+                .on_hover_text(pick(
+                    "Смещение середины луча в процентах корпуса. X — к голове, Y — к спине. Ромб на луче можно тянуть мышью.",
+                    "Midpoint offset as a percentage of body length. X points to the head, Y to the back. Drag the diamond on the ray to bend it.",
+                ))
+                .changed();
+            }
+            changed
+        }).inner;
+        let bend_offset = bend.map(|value| (value * 10.).round() as i32);
+        if bend_changed && bend.iter().all(|v| v.is_finite()) && bend_offset != old_bend {
+            if self.from_sample[index] || look.fin_contours[index].is_none() {
+                self.fit_fin(spec, index);
+            }
+            spec.set_fin_ray_bend(index, ray, Some(bend_offset));
+            self.reveal_ray = true;
+        }
+        if ui.add_enabled(
+            look.fin_ray_bend(index, ray).is_some(),
+            egui::Button::new(pick("Сбросить изгиб", "Reset bend")),
+        ).on_hover_text(pick(
+            "Убрать изгиб выбранного луча, сохранив положение его основания и кончика.",
+            "Remove this ray's bend while keeping its base and tip in place.",
+        )).clicked() {
+            spec.set_fin_ray_bend(index, ray, None);
+            self.reveal_ray = true;
+        }
         if ui
             .add_enabled(
-                look.fin_ray(index, ray).is_some(),
+                look.fin_ray(index, ray).is_some() || look.fin_ray_bend(index, ray).is_some(),
                 egui::Button::new(pick("Сбросить луч", "Reset ray")),
             )
             .on_hover_text(pick(
-                "Вернуть оба конца выбранного луча на исходный контур.",
-                "Restore both ends of this ray to the original outline.",
+                "Вернуть основание, кончик и изгиб выбранного луча на исходный контур.",
+                "Restore this ray's base, tip and bend to the original outline.",
             ))
             .clicked()
         {
@@ -480,6 +576,7 @@ impl Photo {
                 self.fit_fin(spec, index);
             }
             spec.set_fin_ray(index, ray, None);
+            spec.set_fin_ray_bend(index, ray, None);
             self.reveal_ray = true;
         }
         true

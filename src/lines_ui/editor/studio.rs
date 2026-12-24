@@ -47,25 +47,43 @@ impl Studio {
     }
 
     fn history(&mut self, ui: &mut Ui, spec: &mut GenotypeSpec) {
-        if ui
+        // Text fields keep their own undo stack; a live point drag stays one action.
+        let shortcuts = !ui.ctx().wants_keyboard_input()
+            && !ui.input(|i| i.pointer.primary_down());
+        let (undo_key, redo_key) = if shortcuts {
+            ui.input_mut(|i| {
+                let redo = i.consume_shortcut(&egui::KeyboardShortcut::new(
+                    egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z,
+                )) || i.consume_shortcut(&egui::KeyboardShortcut::new(
+                    egui::Modifiers::COMMAND, egui::Key::Y,
+                ));
+                let undo = i.consume_shortcut(&egui::KeyboardShortcut::new(
+                    egui::Modifiers::COMMAND, egui::Key::Z,
+                ));
+                (undo, redo)
+            })
+        } else {
+            (false, false)
+        };
+        let undo = ui
             .add_enabled(
                 !self.undo.is_empty(),
                 egui::Button::new(pick("Отменить", "Undo")),
             )
-            .clicked()
-            && let Some(old) = self.undo.pop()
-        {
+            .on_hover_text("Ctrl+Z")
+            .clicked();
+        if (undo || undo_key) && let Some(old) = self.undo.pop() {
             let current = self.exchange(spec, old);
             self.redo.push(current);
         }
-        if ui
+        let redo = ui
             .add_enabled(
                 !self.redo.is_empty(),
                 egui::Button::new(pick("Повторить", "Redo")),
             )
-            .clicked()
-            && let Some(next) = self.redo.pop()
-        {
+            .on_hover_text("Ctrl+Y / Ctrl+Shift+Z")
+            .clicked();
+        if (redo || redo_key) && let Some(next) = self.redo.pop() {
             let current = self.exchange(spec, next);
             self.undo.push(current);
         }
@@ -707,9 +725,11 @@ impl AtlasEditor {
                     );
                 }
             });
-        if *spec != before_settings && let Some(photo) = &mut studio.photo
-        {
-            photo.load_fins(spec, Some(&look));
+        if *spec != before_settings {
+            photo::body::rescale(spec, &look);
+            if let Some(photo) = &mut studio.photo {
+                photo.load_fins(spec, Some(&look));
+            }
         }
         let down = ui.input(|i| i.pointer.primary_down());
         if *spec != before {

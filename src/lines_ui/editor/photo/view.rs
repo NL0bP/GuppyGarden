@@ -79,6 +79,11 @@ impl Photo {
                 }
             }
         } else {
+            if self.group == 1 {
+                for (_, point) in self.profile(*look, sex).positions() {
+                    bounds.extend_with(point);
+                }
+            }
             for (id, &p) in self.points.iter().enumerate() {
                 if self.group == 0 || self.group == group_of(id) {
                     bounds.extend_with(p);

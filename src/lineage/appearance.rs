@@ -4,6 +4,9 @@ use guppy_garden::localization::{pick, text as tr};
 mod atlas;
 mod dam_palette;
 mod rays;
+mod bends;
+mod body;
+use bends::BendLoci;
 pub use atlas::LinePigments;
 use rays::RayLoci;
 mod variation;
@@ -414,6 +417,8 @@ pub struct Appearance {
     pub extended_dimensions: [u16; VisualMeasure::ALL.len()],
     pub fin_contours: [Option<FinContour>; 5],
     pub fin_rays: [rays::Fan; 5],
+    pub fin_ray_bends: [bends::Bends; 5],
+    pub body_contour: Option<body::BodyContour>,
     pub spots: [Option<DecorativeSpot>; 6],
     pub head_length_pct: u8,
     pub head_depth_pct: u8,
@@ -982,6 +987,10 @@ pub(super) struct Selection {
     fin_contours: ContourLoci,
     #[serde(default, skip_serializing_if = "RayLoci::is_empty")]
     fin_rays: RayLoci,
+    #[serde(default, skip_serializing_if = "BendLoci::is_empty")]
+    fin_ray_bends: BendLoci,
+    #[serde(default = "body::empty", skip_serializing_if = "body::is_empty")]
+    body_contour: body::BodyLocus,
     #[serde(default = "empty_spots", skip_serializing_if = "no_spots")]
     spots: SpotLoci,
     body: Pair<Option<[u8; 3]>>,
@@ -1107,6 +1116,8 @@ impl Selection {
             && self.fin_variation == reference.fin_variation
             && self.fin_contours == reference.fin_contours
             && self.fin_rays == reference.fin_rays
+            && self.fin_ray_bends == reference.fin_ray_bends
+            && self.body_contour == reference.body_contour
             && self.spots == reference.spots
             && self.dorsal_form == reference.dorsal_form
             && self.explicit_tail_form == reference.explicit_tail_form
@@ -1265,6 +1276,8 @@ impl Selection {
         let mut traits = Self {
             fin_contours: empty_contours(),
             fin_rays: RayLoci::default(),
+            fin_ray_bends: BendLoci::default(),
+            body_contour: body::empty(),
             spots: empty_spots(),
             body: Pair::same(body),
             fin: Pair::same(fin),
@@ -1464,6 +1477,7 @@ impl Selection {
 
     pub(super) fn cross(self, sire: Self, rng: &mut impl Rng) -> Self {
         let mut fin_rays = RayLoci::default();
+        let mut fin_ray_bends = BendLoci::default();
         Self {
             body: self.body.cross(sire.body, rng),
             fin: self.fin.cross(sire.fin, rng),
@@ -1505,15 +1519,24 @@ impl Selection {
             fin_variation: self.fin_variation.cross(sire.fin_variation, rng),
             fin_contours: std::array::from_fn(|i| {
                 let (a, b) = (self.fin_copies(i), sire.fin_copies(i));
-                let Pair((dam, left), (father, right)) = if a.0 == a.1 && b.0 == b.1 {
+                let Pair((dam, left, bend_left), (father, right, bend_right)) = if a.0 == a.1 && b.0 == b.1 {
                     Pair(a.0, b.0)
                 } else {
                     a.cross(b, rng)
                 };
                 fin_rays.0[i] = Pair(*left, *right);
+                fin_ray_bends.0[i] = Pair(*bend_left, *bend_right);
                 Pair(*dam, *father)
             }),
             fin_rays,
+            fin_ray_bends,
+            body_contour: if self.body_contour.0 == self.body_contour.1
+                && sire.body_contour.0 == sire.body_contour.1
+            {
+                Pair(self.body_contour.0, sire.body_contour.0)
+            } else {
+                self.body_contour.cross(sire.body_contour, rng)
+            },
             spots: std::array::from_fn(|i| {
                 let (a, b) = (self.spots[i], sire.spots[i]);
                 if a.0 == a.1 && b.0 == b.1 {
@@ -1527,6 +1550,7 @@ impl Selection {
 
     pub(super) fn inherited(self, dam: Self, sire: Self, recorded: Option<FinCopyChange>) -> bool {
         self.body.inherited(dam.body, sire.body)
+            && self.body_contour.inherited(dam.body_contour, sire.body_contour)
             && self.fin.inherited(dam.fin, sire.fin)
             && self.contrast.inherited(dam.contrast, sire.contrast)
             && (0..MOTIFS.len())
@@ -2098,6 +2122,8 @@ impl Selection {
             extended_dimensions: [0; VisualMeasure::ALL.len()],
             fin_contours: self.fin_contours.map(express_contour),
             fin_rays: self.fin_rays.express(),
+            fin_ray_bends: self.fin_ray_bends.express(),
+            body_contour: body::express(self.body_contour),
             spots: self.spots.map(DecorativeSpot::express),
             head_length_pct: 100,
             head_depth_pct: 100,
@@ -2256,6 +2282,7 @@ impl super::GenotypeSpec {
             *slot = Pair::same(contour);
             if contour.is_none() {
                 self.selection.fin_rays.0[index] = Pair::same(Default::default());
+                self.selection.fin_ray_bends.0[index] = Pair::same(Default::default());
             }
         }
     }

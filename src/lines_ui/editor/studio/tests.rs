@@ -381,3 +381,40 @@ fn atlas_ray_controls_isolate_rotate_and_undo_without_moving_the_base() {
     press(&mut session, "Вписать");
     assert_eq!(session.model.as_ref().unwrap().spec, edited);
 }
+
+#[test]
+fn keyboard_history_restores_the_model_and_leaves_text_editing_alone() {
+    let ctx = Context::default();
+    let mut studio = Studio::default();
+    let original = GenotypeSpec::from_strain(Strain::BackgroundGrey, Sex::Sire);
+    let mut draft = original;
+    draft.set_adult_measure(M::BodyDepth, 43);
+    let edited = draft;
+    studio.undo.push((original, None));
+    let command = egui::Modifiers { ctrl: true, command: true, ..Default::default() };
+    let mut text = String::from("43");
+    let mut run = |key: Option<egui::Key>, shift, focus_text| {
+        let modifiers = egui::Modifiers { shift, ..command };
+        let _ = ctx.run(egui::RawInput {
+            modifiers,
+            events: key.map(|key| Event::Key {
+                key, physical_key: None, pressed: true, repeat: false, modifiers,
+            }).into_iter().collect(),
+            ..Default::default()
+        }, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let response = ui.text_edit_singleline(&mut text);
+                if focus_text { response.request_focus(); }
+                studio.history(ui, &mut draft);
+            });
+        });
+        draft
+    };
+    run(None, false, false);
+    assert_eq!(run(Some(egui::Key::Z), false, false), original);
+    assert_eq!(run(Some(egui::Key::Y), false, false), edited);
+    assert_eq!(run(Some(egui::Key::Z), false, false), original);
+    assert_eq!(run(Some(egui::Key::Z), true, false), edited);
+    run(None, false, true);
+    assert_eq!(run(Some(egui::Key::Z), false, true), edited);
+}

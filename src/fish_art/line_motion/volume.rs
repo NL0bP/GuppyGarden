@@ -208,16 +208,54 @@ pub(super) fn mouth_station(shape: &Caudal) -> Vec2 {
 pub(super) fn mouth(fish: &FishPose<'_>, shape: &Caudal) -> Pos2 {
     let rim = &surface(shape.sex, None)[LIP_EDGE].flank;
     let length = shape.body_station(shape.sex, LIP) - shape.base;
-    let project = |p: Vec3| {
-        let u = shape.base + p.x * length;
-        fish.project(u, -p.z * length, 0., fish.spine.sample(u))
+    let project = |p: Vec3, across| {
+        let offset = shape.body_offset(LIP, across);
+        let u = shape.base + p.x * length + offset.x;
+        fish.project(u, -p.z * length + offset.y, 0., fish.spine.sample(u))
     };
-    project(rim[0]).lerp(project(rim[ROWS - 1]), 0.5)
+    project(rim[0], 0.).lerp(project(rim[ROWS - 1], 1.), 0.5)
 }
 
 fn body_section(sex: Sex, src: f32) -> (f32, f32) {
     let (top, bottom) = motion::body_section(sex, src);
     (top, if sex == Sex::Dam { female_belly(src, bottom) } else { bottom })
+}
+
+// Evaluate the same outer vertices as the body mesh, between adjacent rings.
+pub(super) fn profile_edge(shape: &Caudal, along: f32, side: usize) -> Vec2 {
+    let sex = shape.sex;
+    let detail = inspection::surface(sex);
+    let rings = &detail.rings;
+    let last = index::<{ inspection::ROWS }>(LIP_EDGE);
+    let src_root = tail_root(sex);
+    let length = shape.body_station(sex, LIP) - shape.base;
+    let project = |i: usize| {
+        let ring = &rings[i];
+        let src = src_root + ring.along * (LIP - src_root);
+        let (top, bottom) = detail.sections[i];
+        let depth = shape.depth_scale(sex, src);
+        let anchor = Caudal::body_anchor(sex, top, bottom);
+        let p = ring.flank[if side == 0 { 0 } else { inspection::ROWS - 1 }];
+        let v = shape.shoulder_v(src, if side == 0 { top } else { bottom }, depth);
+        let snout = smooth(0.81, 1., ring.along);
+        let cheek = smooth(0.72, 0.86, ring.along) * (1. - smooth(0.93, 1., ring.along));
+        let skull = 1. + cheek * (f32::from(shape.look.dimension(VisualMeasure::HeadDepth)) - 100.) / 100.;
+        let scale = peduncle_scale(shape, ring.along);
+        let offset = if sex == Sex::Sire && shape.look.peduncle_pct != 100 && scale != 0. {
+            0.5 * (bottom - top) * shape.aspect * shape.body_scale * depth / scale * (1. - scale)
+        } else {
+            0.
+        };
+        let u = shape.body_station(sex, src) + (p.x - ring.along) * length * snout;
+        let y = egui::lerp(shape.body_y(anchor, v, depth)..=-p.z * length, snout) * skull + offset;
+        vec2(u, y)
+    };
+    if along >= rings[last].along {
+        return project(last);
+    }
+    let i = rings[..=last].partition_point(|r| r.along < along).clamp(1, last);
+    let t = (along - rings[i - 1].along) / (rings[i].along - rings[i - 1].along);
+    egui::lerp(project(i - 1)..=project(i), t.clamp(0., 1.))
 }
 
 pub(super) fn paint(
@@ -396,6 +434,7 @@ fn paint_surface<const N: usize, const GLOSS: usize>(
                         1. - smooth(0.92, 0.99, ring.along))
                 };
                 let inverse = Vec3::new(stretch.recip(), length / width, skull.recip());
+                let profile = [shape.body_offset(src, 0.), shape.body_offset(src, 1.)];
                 for j in (0..N).step_by(vertical) {
                     let p = ring.flank[j];
                     let h = ((back - p.z) / span).clamp(0., 1.);
@@ -404,10 +443,11 @@ fn paint_surface<const N: usize, const GLOSS: usize>(
                     // At the head the modelling profile takes over, including
                     // the offset between the upper lip and the lower jaw.
                     let v = shape.shoulder_v(src, top + h * (bottom - top), depth);
-                    let height = egui::lerp(shape.body_y(anchor, v, depth)..=-p.z * length, snout)
+                    let contour = egui::lerp(profile[0]..=profile[1], h);
+                    let height = contour.y + egui::lerp(shape.body_y(anchor, v, depth)..=-p.z * length, snout)
                         * skull
                         + offset;
-                    let u = station
+                    let u = station + contour.x
                         + caudal::insertion(joint, q) * peduncle
                         + (p.x - ring.along) * length * snout;
                     // Set the seam inside the opaque part of the photograph.
@@ -730,8 +770,9 @@ pub(super) fn anal_fan(
         let (top, photo_bottom) = motion::body_section(Sex::Dam, src);
         let bottom = female_belly(src, photo_bottom);
         let depth = shape.depth_scale(Sex::Dam, src);
-        let height = shape.body_y((top + bottom) * 0.5, bottom, depth);
-        let station = shape.body_station(Sex::Dam, src);
+        let offset = shape.body_offset(src, 1.);
+        let height = shape.body_y((top + bottom) * 0.5, bottom, depth) + offset.y;
+        let station = shape.body_station(Sex::Dam, src) + offset.x;
         let tip = y / 320.;
         let (sweep, drop, sway) = fins::anal_flex(fish.pose, Sex::Dam, src);
         let ray = (tip - bottom).max(0.) * shape.aspect * shape.body_scale * depth * scale;
@@ -778,8 +819,9 @@ pub(super) fn gonopodium(
 ) {
     let joint = 0.636;
     let (top, bottom) = motion::body_section(Sex::Sire, joint);
-    let base = shape.body_station(Sex::Sire, joint);
-    let height = shape.body_y(top, bottom, shape.depth_scale(Sex::Sire, joint));
+    let offset = shape.body_offset(joint, 1.);
+    let base = shape.body_station(Sex::Sire, joint) + offset.x;
+    let height = shape.body_y(top, bottom, shape.depth_scale(Sex::Sire, joint)) + offset.y;
     let scale = (1. - shape.base) * f32::from(shape.look.dimension(VisualMeasure::AnalScale)) * 0.01;
     let spread = (f32::from(shape.look.dimension(VisualMeasure::AnalSpread)) - 100.) / 100.;
     // On a very shallow male the vent sits higher than the narrowest part

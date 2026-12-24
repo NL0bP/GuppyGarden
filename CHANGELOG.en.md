@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 133
+
+- Added 18 body profile points and a bend handle for every fin ray. Body edits blend smoothly, and bends deform both the ray and its membrane. Profiles and bends are saved and inherited using `.fsh` 15 and `.roe` 14. Ctrl+Z undoes a change, and Ctrl+Y or Ctrl+Shift+Z redoes it.
+
 ## Build 132
 
 - Added photo zoom, panning, isolated ray editing and an angle control. Guides follow the 3D fin surface, and new rays can be adjusted without snapping the fin shape.

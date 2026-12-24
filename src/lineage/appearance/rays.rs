@@ -1,6 +1,6 @@
 //! Offsets of the root and tip from each fin's interpolated guide.
 //! Keep both copies on the same chromosome as the contour they modify.
-use super::{Appearance, FinContour, GenotypeSpec, Pair, Selection};
+use super::{Appearance, FinContour, GenotypeSpec, Pair, Selection, bends::Bends};
 use serde::{Deserialize, Serialize};
 
 type Offset = [[i32; 2]; 2];
@@ -79,10 +79,11 @@ impl<'de> Deserialize<'de> for RayLoci {
 }
 
 impl Selection {
-    pub(super) fn fin_copies(&self, index: usize) -> Pair<(&Option<FinContour>, &Fan)> {
+    pub(super) fn fin_copies(&self, index: usize) -> Pair<(&Option<FinContour>, &Fan, &Bends)> {
         let Pair(a, b) = &self.fin_contours[index];
         let Pair(left, right) = &self.fin_rays.0[index];
-        Pair((a, left), (b, right))
+        let Pair(bend_left, bend_right) = &self.fin_ray_bends.0[index];
+        Pair((a, left, bend_left), (b, right, bend_right))
     }
 
     pub(in crate::lineage) fn has_fin_rays(&self) -> bool {

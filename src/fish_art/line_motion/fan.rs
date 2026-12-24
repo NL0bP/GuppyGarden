@@ -204,9 +204,10 @@ pub(super) fn dorsal(
         let pleat = Pleat::new(q, fish.pose.fin_phase, true, facing);
         let along = 0.43 + insertion_shift - (0.083 + 0.12 * (1. - dose)) * q;
         let src = root + along * (1. - root);
-        let joint = shape.base + along * body;
+        let socket = shape.body_offset(src, 0.);
+        let joint = shape.base + along * body + socket.x;
         let (top, bottom) = motion::body_section(sex, src);
-        let attached_y = shape.body_y(
+        let attached_y = socket.y + shape.body_y(
             Caudal::body_anchor(sex, top, bottom),
             shape.shoulder_v(src, top + 0.006, shape.depth_scale(sex, src)),
             shape.depth_scale(sex, src),

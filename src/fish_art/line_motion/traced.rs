@@ -135,7 +135,8 @@ pub(crate) fn fin_sockets(ctx: &egui::Context, sex: Sex, look: Appearance) -> [V
             shape.shoulder_v(src, v, depth),
             depth,
         );
-        let offset = vec2(shape.body_station(sex, src), y) - root;
+        let contour = shape.body_offset(src, (v - top) / (bottom - top).max(0.001));
+        let offset = vec2(shape.body_station(sex, src), y) + contour - root;
         vec2(offset.dot(axis), offset.dot(axis.rot90())) / axis.length_sq().max(1e-12)
     })
 }

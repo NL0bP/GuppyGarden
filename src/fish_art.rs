@@ -5,7 +5,7 @@ mod brood_motion;
 mod fins;
 mod growth;
 mod line_motion;
-pub(crate) use line_motion::{FinSurface, photo_overlay, contour_dimensions, fin_sockets, fin_landmarks};
+pub(crate) use line_motion::{FinSurface, body_landmarks, body_profile_curve, photo_overlay, contour_dimensions, fin_sockets, fin_landmarks};
 mod line_skin;
 pub(super) use line_skin::orange::DietPortraits;
 #[cfg(test)]

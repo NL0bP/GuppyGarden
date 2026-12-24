@@ -28,6 +28,7 @@ const FSH_HEADERS: &[(u8, &[u8])] = &[
     (12, b"GGFSH 12\n"),
     (13, b"GGFSH 13\n"),
     (14, b"GGFSH 14\n"),
+    (15, b"GGFSH 15\n"),
 ];
 const MAX_SNAPSHOT_SIDE: usize = 512;
 const MAX_PNG_BYTES: usize = 256 * 1024;
