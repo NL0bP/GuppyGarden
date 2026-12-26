@@ -38,6 +38,7 @@ struct Sample {
 
 pub(super) struct Photo {
     image: RgbImage,
+    sample_radius: i32,
     texture: egui::TextureHandle,
     points: [Pos2; 28],
     group: usize,
@@ -322,6 +323,7 @@ impl Photo {
             .map_or_else(|| Self::initial_guides(w, h, found), |s| s.points);
         let mut photo = Self {
             image,
+            sample_radius: 1,
             texture,
             points: guides,
             group: 0,
@@ -758,6 +760,26 @@ impl Photo {
         set_displayed_measure(spec, measure, (100. * ratio).round() as u16);
     }
 
+    pub(super) fn sampler_controls(&mut self, ui: &mut Ui) {
+        let label = |radius: i32| {
+            let side = radius * 2 + 1;
+            format!("{side}×{side}")
+        };
+        egui::ComboBox::from_id_salt("sample-size")
+            .width(58.)
+            .selected_text(label(self.sample_radius))
+            .show_ui(ui, |ui| {
+                for radius in [0, 1, 3] {
+                    ui.selectable_value(&mut self.sample_radius, radius, label(radius));
+                }
+            })
+            .response
+            .on_hover_text(pick(
+                "Размер выборки в пикселях. Для нескольких пикселей берётся медианный цвет.",
+                "Sample size in pixels. Larger samples use the median colour.",
+            ));
+    }
+
     // Median of a small patch rejects specular highlights on individual scales.
     fn sample(&self, p: Pos2, radius: i32) -> [u8; 3] {
         let w = self.image.width() as i32;
@@ -1005,7 +1027,7 @@ impl Photo {
             let local = |p: Pos2| view.unproject(area, p);
             if let Some(p) = response.hover_pos().filter(|p| rect.contains(*p)) {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
-                let rgb = self.sample(local(p), 1);
+                let rgb = self.sample(local(p), self.sample_radius);
                 // Show source pixels at a constant magnification even when
                 // the guide has zoomed out to fit distant landmarks.
                 let side = 96_f32.min(area.width() * 0.4).min(area.height() * 0.6);
@@ -1015,11 +1037,12 @@ impl Photo {
                         .clamp(p + vec2(offset * (side * 0.5 + 14.), 0.)),
                     vec2(side, side),
                 );
-                let source = local(p).to_vec2();
+                let source = local(p).to_vec2().floor() + vec2(0.5, 0.5);
                 let uv = Rect::from_center_size((source / size).to_pos2(), vec2(19., 19.) / size);
                 painter.image(texture, lens, uv, Color32::WHITE);
                 painter.rect_stroke(lens, 0., (1., Color32::WHITE), egui::StrokeKind::Inside);
-                let focus = Rect::from_center_size(lens.center(), lens.size() * (3. / 19.));
+                let patch = (2 * self.sample_radius + 1) as f32;
+                let focus = Rect::from_center_size(lens.center(), lens.size() * (patch / 19.));
                 painter.rect_stroke(focus, 0., (3., Color32::BLACK), egui::StrokeKind::Outside);
                 painter.rect_stroke(focus, 0., (1., Color32::WHITE), egui::StrokeKind::Outside);
                 let swatch = lens.right_bottom() - vec2(12., 12.);

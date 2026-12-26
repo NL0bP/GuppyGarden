@@ -167,6 +167,9 @@ impl Studio {
                 return;
             }
             photo.view_controls(ui);
+            if photo.mode == Mode::Sampler {
+                photo.sampler_controls(ui);
+            }
             if photo.mode == Mode::Outline {
                 photo.parts(ui, spec);
                 if ui.button(pick("Отразить точки", "Flip points")).clicked() {

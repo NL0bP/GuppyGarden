@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 146
+
+- Choose a 1×1, 3×3 or 7×7 pixel sample in the atlas editor’s colour picker. The magnifier outlines the sampled patch.
+
 ## Build 145
 
 - In Rays mode, a dot marks rays with adjusted endpoints or bends. Hover over a number in the list to see ray length and angle.

@@ -758,3 +758,40 @@ fn ray_selector_marks_endpoint_and_bend_edits_until_reset() {
         spec.set_fin_ray_bend(4, ORDER[1], None);
     }
 }
+
+#[test]
+fn sampler_uses_selected_patch_size_and_clips_at_photo_edges() {
+    let ctx = Context::default();
+    let mut spec = GenotypeSpec::from_strain(Strain::ScarletFan, Sex::Sire);
+    let dark = [20, 40, 60];
+    let light = [230, 215, 200];
+    let mut image = RgbImage::from_pixel(21, 21, image::Rgb(dark));
+    for y in 9..=11 {
+        for x in 9..=11 {
+            image.put_pixel(x, y, image::Rgb(light));
+        }
+    }
+    image.put_pixel(10, 10, image::Rgb([255; 3]));
+    let mut photo = Photo::new(&ctx, image, &spec);
+    photo.mode = Mode::Sampler;
+    assert_eq!(photo.sample_radius, 1);
+    let area = Rect::from_min_size(pos2(100., 100.), vec2(760., 400.));
+    let center = area.center();
+    for (radius, expected) in [(0, [255; 3]), (1, light), (3, dark)] {
+        photo.sample_radius = radius;
+        draw_frame(&ctx, &mut photo, &mut spec, vec![Event::PointerMoved(center)]);
+        draw_frame(&ctx, &mut photo, &mut spec, vec![button(center, true)]);
+        let mut picked = None;
+        let _ = ctx.run(RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(960., 600.))),
+            events: vec![button(center, false)],
+            ..Default::default()
+        }, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                picked = photo.draw(ui, area, &mut spec);
+            });
+        });
+        assert_eq!(picked, Some(expected));
+    }
+    assert_eq!(photo.sample(Pos2::ZERO, 3), dark);
+}
