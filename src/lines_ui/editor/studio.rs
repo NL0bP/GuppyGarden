@@ -288,6 +288,16 @@ impl Studio {
     }
 
     fn sample_readout(&self, ui: &mut Ui, look: Appearance, sampled: [u8; 3]) {
+        let mut slots = ui.data(|data| data.get_temp::<[Option<[u8; 3]>; 8]>(pinned_colours_id()))
+            .unwrap_or_default();
+        if !slots.contains(&Some(sampled))
+            && let Some(slot) = slots.iter_mut().find(|slot| slot.is_none())
+            && !ui.ctx().wants_keyboard_input()
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::P))
+        {
+            *slot = Some(sampled);
+            ui.data_mut(|data| data.insert_temp(pinned_colours_id(), slots));
+        }
         let current = if self.panel == Panel::Spots {
             look.spots[self.spot].map(|spot| spot.rgb)
         } else if let Some(selected) = self.sample_fins {
@@ -317,6 +327,14 @@ impl Studio {
             }
             ui.label("→");
             swatch(ui, sampled);
+            let status = if slots.contains(&Some(sampled)) {
+                pick("Закреплён", "Pinned")
+            } else if slots.iter().all(Option::is_some) {
+                pick("Палитра заполнена", "Palette full")
+            } else {
+                pick("P · Закрепить", "P · Pin")
+            };
+            ui.weak(status);
         });
     }
 

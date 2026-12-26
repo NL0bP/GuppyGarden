@@ -1059,3 +1059,41 @@ fn sampler_readout_compares_current_and_hovered_colours_without_applying_them() 
     assert_eq!(session.model.as_ref().unwrap().spec, draft);
     assert!(session.model.as_ref().unwrap().studio.undo.is_empty());
 }
+
+#[test]
+fn sampler_pins_hovered_colour_without_editing_the_model_or_replacing_full_palette() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    editor.studio.panel = Panel::Colour;
+    let initial = editor.spec;
+    let colour = [13, 228, 190];
+    let mut photo = Photo::new(
+        &ctx, image::RgbImage::from_pixel(120, 60, image::Rgb(colour)), &initial,
+    );
+    photo.mode = Mode::Sampler;
+    editor.studio.photo = Some(photo);
+    let out = frame(&ctx, &mut session, size, vec![]);
+    let center = photo_center(&out, size);
+    let out = frame(&ctx, &mut session, size, vec![Event::PointerMoved(center)]);
+    point(&out, "P · Закрепить");
+    let pin = || Event::Key {
+        key: egui::Key::P, physical_key: None, pressed: true, repeat: false,
+        modifiers: Default::default(),
+    };
+    let out = frame(&ctx, &mut session, size, vec![pin()]);
+    point(&out, "Закреплён");
+    frame(&ctx, &mut session, size, vec![pin()]);
+    let palette = || ctx.data(|data| data.get_temp::<[Option<[u8; 3]>; 8]>(pinned_colours_id())).unwrap();
+    assert_eq!(palette()[0], Some(colour));
+    assert!(palette()[1..].iter().all(Option::is_none));
+    let full = std::array::from_fn::<_, 8, _>(|i| Some([i as u8, 50, 80]));
+    ctx.data_mut(|data| data.insert_temp(pinned_colours_id(), full));
+    let out = frame(&ctx, &mut session, size, vec![pin()]);
+    point(&out, "Палитра заполнена");
+    assert_eq!(palette(), full);
+    let editor = session.model.as_ref().unwrap();
+    assert_eq!(editor.spec, initial);
+    assert!(editor.studio.undo.is_empty());
+    assert!(ctx.data(|data| data.get_temp::<Vec<[u8; 3]>>(recent_colours_id())).is_none());
+}

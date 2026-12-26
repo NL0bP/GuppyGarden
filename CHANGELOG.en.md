@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 161
+
+- In Sampler mode, hover over the photo and press P to pin the sampled shade without changing the fish’s colours.
+
 ## Build 160
 
 - In Sampler mode, hover over the photo to compare swatches and hex codes for the current colour and the shade under the pointer.
