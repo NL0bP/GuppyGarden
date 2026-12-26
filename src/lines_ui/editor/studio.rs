@@ -928,7 +928,7 @@ fn spots(
     let initial = spot;
     crate::appearance::control_row(ui, |ui| {
         ui.color_edit_button_srgb(&mut spot.rgb);
-        if let Some(colour) = colour_menu(ui, look, Some(spot.rgb), pick("Взять цвет", "Copy colour")) {
+        if let Some(colour) = colour_menu(ui, look, ColourTarget::Single(spot.rgb), pick("Взять цвет", "Copy colour")) {
             spot.rgb = colour;
         }
         for region in ColorRegion::ALL {
@@ -1216,13 +1216,36 @@ fn transfer_palette(ui: &mut Ui, pinned: &mut Vec<[u8; 3]>) {
     });
 }
 
-fn colour_menu(ui: &mut Ui, look: Appearance, current: Option<[u8; 3]>, label: &str) -> Option<[u8; 3]> {
+enum ColourTarget<'a> {
+    Single([u8; 3]),
+    Fins(&'a mut [bool; 5]),
+}
+
+fn colour_menu(ui: &mut Ui, look: Appearance, target: ColourTarget<'_>, label: &str) -> Option<[u8; 3]> {
+    let current = match target {
+        ColourTarget::Single(rgb) => Some(rgb),
+        ColourTarget::Fins(_) => None,
+    };
     let mut selected = None;
     let input_id = ui.next_auto_id().with("hex-colour");
     let button = ui.button(label);
     let menu = egui::Popup::menu(&button)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
+        if let ColourTarget::Fins(fins) = target {
+            let id = input_id.with("fin-selection");
+            *fins = ui.data(|data| data.get_temp(id)).unwrap_or([true; 5]);
+            ui.label(pick("Окрасить", "Colour"));
+            for (index, region) in FIN_REGIONS.into_iter().enumerate() {
+                ui.checkbox(&mut fins[index], region.label());
+            }
+            ui.data_mut(|data| data.insert_temp(id, *fins));
+            ui.separator();
+            if !fins.iter().any(|&active| active) {
+                ui.label(pick("Выберите хотя бы один плавник.", "Select at least one fin."));
+                return;
+            }
+        }
         let [r, g, b] = current.unwrap_or(look.region_color(ColorRegion::Tail));
         let previous = ui.data_mut(|data| data.get_temp::<String>(input_id));
         let opening = previous.is_none();
@@ -1315,7 +1338,10 @@ fn colour_menu(ui: &mut Ui, look: Appearance, current: Option<[u8; 3]>, label: &
         }
     });
     if menu.is_none() {
-        ui.data_mut(|data| data.remove::<String>(input_id));
+        ui.data_mut(|data| {
+            data.remove::<String>(input_id);
+            data.remove::<[bool; 5]>(input_id.with("fin-selection"));
+        });
     }
     button.on_hover_text(pick(
         "Введите HEX-код или выберите цвет другого участка рыбки.",
@@ -1368,7 +1394,7 @@ fn region_colour(
             }
         }
         let code = format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]);
-        if let Some(colour) = colour_menu(ui, look, Some(rgb), &code) && colour != rgb {
+        if let Some(colour) = colour_menu(ui, look, ColourTarget::Single(rgb), &code) && colour != rgb {
             rgb = colour;
             spec.set_region_color(region, rgb);
             remember_colour(ui, rgb);
@@ -1396,9 +1422,12 @@ fn colours(
             region_colour(&mut cols[i / 4], spec, look, studio, region, saved);
         }
         cols[1].horizontal(|ui| {
-            if let Some(colour) = colour_menu(ui, look, None, pick("Все плавники", "All fins")) {
-                for region in FIN_REGIONS {
-                    if look.region_color(region) != colour {
+            let mut selected = [true; 5];
+            if let Some(colour) = colour_menu(
+                ui, look, ColourTarget::Fins(&mut selected), pick("Все плавники", "All fins"),
+            ) {
+                for (region, active) in FIN_REGIONS.into_iter().zip(selected) {
+                    if active && look.region_color(region) != colour {
                         spec.set_region_color(region, colour);
                     }
                 }

@@ -926,3 +926,32 @@ fn restoring_fin_colours_keeps_body_and_spot_edits_and_can_be_undone() {
     click(&ctx, &mut session, size, point(&out, "Отменить"));
     assert_eq!(session.model.as_ref().unwrap().spec, draft);
 }
+
+#[test]
+fn fin_selection_limits_the_group_colour_to_checked_fins() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    editor.studio.panel = Panel::Colour;
+    let spot = DecorativeSpot { rgb: [13, 88, 217], ..new_spot() };
+    editor.spec.set_spot(0, Some(spot));
+    let initial = editor.spec;
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Все плавники"));
+    for label in ["Анальный плавник", "Грудные плавники", "Брюшные плавники"] {
+        let out = frame(&ctx, &mut session, size, vec![]);
+        let pos = out.shapes.iter()
+            .skip_while(|s| !matches!(&s.shape, Shape::Text(t) if t.galley.text() == "Окрасить"))
+            .find_map(|s| match &s.shape {
+            Shape::Text(t) if t.galley.text() == label => Some(t.pos + t.galley.size() * 0.5),
+            _ => None,
+        }).unwrap();
+        click(&ctx, &mut session, size, pos);
+    }
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Пятно 1"));
+    let mut expected = initial;
+    expected.set_region_color(ColorRegion::Tail, spot.rgb);
+    expected.set_region_color(ColorRegion::Dorsal, spot.rgb);
+    assert_eq!(session.model.as_ref().unwrap().spec, expected);
+}
