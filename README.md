@@ -8,6 +8,10 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
+## What's New in Build 155
+
+- In Colours, click All fins and choose a shade to colour the tail and all other fins in one step.
+
 ## What's New in Build 154
 
 - Open Manage palette in the colour menu to remove a pinned shade or replace it with the current colour of the selected region or spot.
@@ -15,10 +19,6 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 ## What's New in Build 153
 
 - Open Transfer palette in the colour menu to copy your pinned shades or paste space-separated hex codes and select Add colours.
-
-## What's New in Build 152
-
-- Pinned colours in the atlas editor now persist between launches with the display settings.
 
 ## Play in Browser
 

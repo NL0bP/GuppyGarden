@@ -928,7 +928,9 @@ fn spots(
     let initial = spot;
     crate::appearance::control_row(ui, |ui| {
         ui.color_edit_button_srgb(&mut spot.rgb);
-        colour_menu(ui, look, &mut spot.rgb, pick("Взять цвет", "Copy colour"));
+        if let Some(colour) = colour_menu(ui, look, Some(spot.rgb), pick("Взять цвет", "Copy colour")) {
+            spot.rgb = colour;
+        }
         for region in ColorRegion::ALL {
             ui.selectable_value(&mut spot.region, region, region.label());
         }
@@ -1114,7 +1116,7 @@ fn remember_colour(ui: &Ui, colour: [u8; 3]) {
 
 use crate::appearance::pinned_colours_id;
 
-fn colour_swatches(ui: &mut Ui, title: &str, colours: &[[u8; 3]], rgb: &mut [u8; 3]) {
+fn colour_swatches(ui: &mut Ui, title: &str, colours: &[[u8; 3]], selected: &mut Option<[u8; 3]>) {
     if colours.is_empty() {
         return;
     }
@@ -1126,7 +1128,7 @@ fn colour_swatches(ui: &mut Ui, title: &str, colours: &[[u8; 3]], rgb: &mut [u8;
             ui.painter().rect_filled(rect, 3., egui::Color32::from_rgb(r, g, b));
             ui.painter().rect_stroke(rect, 3., stroke, egui::StrokeKind::Inside);
             if response.on_hover_text(format!("#{r:02X}{g:02X}{b:02X}")).clicked() {
-                *rgb = [r, g, b];
+                *selected = Some([r, g, b]);
                 ui.close();
             }
         }
@@ -1214,13 +1216,14 @@ fn transfer_palette(ui: &mut Ui, pinned: &mut Vec<[u8; 3]>) {
     });
 }
 
-fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
+fn colour_menu(ui: &mut Ui, look: Appearance, current: Option<[u8; 3]>, label: &str) -> Option<[u8; 3]> {
+    let mut selected = None;
     let input_id = ui.next_auto_id().with("hex-colour");
     let button = ui.button(label);
     let menu = egui::Popup::menu(&button)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
-        let [r, g, b] = *rgb;
+        let [r, g, b] = current.unwrap_or(look.region_color(ColorRegion::Tail));
         let previous = ui.data_mut(|data| data.get_temp::<String>(input_id));
         let opening = previous.is_none();
         let mut code = previous
@@ -1242,7 +1245,7 @@ fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
             if (ui.add_enabled(parsed.is_some(), egui::Button::new(pick("Применить", "Apply"))).clicked()
                 || enter) && let Some(colour) = parsed
             {
-                *rgb = colour;
+                selected = Some(colour);
                 ui.close();
             }
             if parsed.is_none() {
@@ -1254,49 +1257,51 @@ fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
         let slots = ui.data(|data| data.get_temp::<[Option<[u8; 3]>; 8]>(pinned_colours_id()))
             .unwrap_or_default();
         let mut pinned: Vec<_> = slots.into_iter().flatten().collect();
-        let current = pinned.iter().position(|colour| colour == rgb);
-        let label = if current.is_some() {
-            pick("Открепить", "Unpin")
-        } else {
-            pick("Закрепить", "Pin")
-        };
-        if ui.add_enabled(current.is_some() || pinned.len() < 8, egui::Button::new(label))
-            .on_hover_text(pick(
-                "Текущий цвет рыбки · до восьми оттенков в палитре.",
-                "Current fish colour · up to eight shades in the palette.",
-            ))
-            .on_disabled_hover_text(pick(
-                "В «Управлении палитрой» замените или уберите один из восьми цветов.",
-                "Replace or remove one of the eight colours in Manage palette.",
-            ))
-            .clicked()
-        {
-            if let Some(index) = current {
-                pinned.remove(index);
+        if let Some(rgb) = current {
+            let current_pin = pinned.iter().position(|&colour| colour == rgb);
+            let label = if current_pin.is_some() {
+                pick("Открепить", "Unpin")
             } else {
-                pinned.push(*rgb);
+                pick("Закрепить", "Pin")
+            };
+            if ui.add_enabled(current_pin.is_some() || pinned.len() < 8, egui::Button::new(label))
+                .on_hover_text(pick(
+                    "Текущий цвет рыбки · до восьми оттенков в палитре.",
+                    "Current fish colour · up to eight shades in the palette.",
+                ))
+                .on_disabled_hover_text(pick(
+                    "В «Управлении палитрой» замените или уберите один из восьми цветов.",
+                    "Replace or remove one of the eight colours in Manage palette.",
+                ))
+                .clicked()
+            {
+                if let Some(index) = current_pin {
+                    pinned.remove(index);
+                } else {
+                    pinned.push(rgb);
+                }
             }
+            manage_palette(ui, &mut pinned, rgb);
         }
-        manage_palette(ui, &mut pinned, *rgb);
         transfer_palette(ui, &mut pinned);
         let updated: [Option<[u8; 3]>; 8] = std::array::from_fn(|i| pinned.get(i).copied());
         if updated != slots {
             ui.data_mut(|data| data.insert_temp(pinned_colours_id(), updated));
         }
-        colour_swatches(ui, pick("Закреплённые цвета", "Pinned colours"), &pinned, rgb);
+        colour_swatches(ui, pick("Закреплённые цвета", "Pinned colours"), &pinned, &mut selected);
         let recent = ui.data_mut(|data| data.get_temp::<Vec<[u8; 3]>>(recent_colours_id()))
             .unwrap_or_default();
-        colour_swatches(ui, pick("Недавние цвета", "Recent colours"), &recent, rgb);
+        colour_swatches(ui, pick("Недавние цвета", "Recent colours"), &recent, &mut selected);
         let mut choose = |name: &str, colour: [u8; 3]| {
             let [r, g, b] = colour;
             let response = ui.horizontal(|ui| {
                 let (rect, _) = ui.allocate_exact_size(vec2(16., 16.), egui::Sense::hover());
                 ui.painter().rect_filled(rect, 3., egui::Color32::from_rgb(r, g, b));
-                ui.add_enabled(*rgb != colour, egui::Button::new(name))
+                ui.add_enabled(current != Some(colour), egui::Button::new(name))
                     .on_hover_text(format!("#{r:02X}{g:02X}{b:02X}"))
             }).inner;
             if response.clicked() {
-                *rgb = colour;
+                selected = Some(colour);
                 ui.close();
             }
         };
@@ -1316,6 +1321,7 @@ fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
         "Введите HEX-код или выберите цвет другого участка рыбки.",
         "Enter a hex code or copy the colour of another part of the fish.",
     ));
+    selected
 }
 
 fn region_colour(
@@ -1362,9 +1368,8 @@ fn region_colour(
             }
         }
         let code = format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]);
-        let before = rgb;
-        colour_menu(ui, look, &mut rgb, &code);
-        if rgb != before {
+        if let Some(colour) = colour_menu(ui, look, Some(rgb), &code) && colour != rgb {
+            rgb = colour;
             spec.set_region_color(region, rgb);
             remember_colour(ui, rgb);
         }
@@ -1381,6 +1386,16 @@ fn colours(
     ui.columns(2, |cols| {
         for (i, region) in ColorRegion::ALL.into_iter().enumerate() {
             region_colour(&mut cols[i / 4], spec, look, studio, region, saved);
+        }
+        if let Some(colour) = colour_menu(&mut cols[1], look, None, pick("Все плавники", "All fins")) {
+            for region in [ColorRegion::Tail, ColorRegion::Dorsal, ColorRegion::Anal,
+                ColorRegion::Pectoral, ColorRegion::Pelvic]
+            {
+                if look.region_color(region) != colour {
+                    spec.set_region_color(region, colour);
+                }
+            }
+            remember_colour(&cols[1], colour);
         }
         if studio.photo.is_some() {
             small(

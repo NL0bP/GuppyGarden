@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 155
+
+- In Colours, click All fins and choose a shade to colour the tail and all other fins in one step.
+
 ## Build 154
 
 - Open Manage palette in the colour menu to remove a pinned shade or replace it with the current colour of the selected region or spot.

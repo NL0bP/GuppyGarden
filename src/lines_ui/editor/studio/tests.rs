@@ -880,3 +880,30 @@ fn manage_full_palette_replaces_and_removes_without_recolouring_the_fish() {
     assert_eq!(session.model.as_ref().unwrap().spec, initial);
     assert!(session.model.as_ref().unwrap().studio.undo.is_empty());
 }
+
+#[test]
+fn all_fins_colour_is_one_undoable_change_and_preserves_body_and_spots() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    editor.studio.panel = Panel::Colour;
+    let spot = DecorativeSpot { rgb: [13, 88, 217], ..new_spot() };
+    editor.spec.set_spot(0, Some(spot));
+    let initial = editor.spec;
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Все плавники"));
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Пятно 1"));
+    let mut expected = initial;
+    for region in [ColorRegion::Tail, ColorRegion::Dorsal, ColorRegion::Anal,
+        ColorRegion::Pectoral, ColorRegion::Pelvic]
+    {
+        expected.set_region_color(region, spot.rgb);
+    }
+    let editor = session.model.as_ref().unwrap();
+    assert_eq!(editor.spec, expected);
+    assert_eq!(editor.studio.undo.len(), 1);
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Отменить"));
+    assert_eq!(session.model.as_ref().unwrap().spec, initial);
+}
