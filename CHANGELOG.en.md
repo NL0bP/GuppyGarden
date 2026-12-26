@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 156
+
+- In Colours, click Restore fin colours to recover the saved colours of the tail and other fins while keeping body and spot edits.
+
 ## Build 155
 
 - In Colours, click All fins and choose a shade to colour the tail and all other fins in one step.

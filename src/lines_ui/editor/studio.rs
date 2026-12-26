@@ -1376,6 +1376,14 @@ fn region_colour(
     });
 }
 
+const FIN_REGIONS: [ColorRegion; 5] = [
+    ColorRegion::Tail,
+    ColorRegion::Dorsal,
+    ColorRegion::Anal,
+    ColorRegion::Pectoral,
+    ColorRegion::Pelvic,
+];
+
 fn colours(
     ui: &mut Ui,
     spec: &mut GenotypeSpec,
@@ -1387,16 +1395,29 @@ fn colours(
         for (i, region) in ColorRegion::ALL.into_iter().enumerate() {
             region_colour(&mut cols[i / 4], spec, look, studio, region, saved);
         }
-        if let Some(colour) = colour_menu(&mut cols[1], look, None, pick("Все плавники", "All fins")) {
-            for region in [ColorRegion::Tail, ColorRegion::Dorsal, ColorRegion::Anal,
-                ColorRegion::Pectoral, ColorRegion::Pelvic]
+        cols[1].horizontal(|ui| {
+            if let Some(colour) = colour_menu(ui, look, None, pick("Все плавники", "All fins")) {
+                for region in FIN_REGIONS {
+                    if look.region_color(region) != colour {
+                        spec.set_region_color(region, colour);
+                    }
+                }
+                remember_colour(ui, colour);
+            }
+            if let Some((original, _)) = saved
+                && FIN_REGIONS.iter().any(|&region| spec.region_color_changed(region, original))
+                && ui.button(pick("Вернуть цвета плавников", "Restore fin colours"))
+                    .on_hover_text(pick(
+                        "Вернуть сохранённую окраску хвоста и остальных плавников.",
+                        "Restore the saved colours of the tail and all other fins.",
+                    ))
+                    .clicked()
             {
-                if look.region_color(region) != colour {
-                    spec.set_region_color(region, colour);
+                for region in FIN_REGIONS {
+                    spec.restore_region_color(region, original);
                 }
             }
-            remember_colour(&cols[1], colour);
-        }
+        });
         if studio.photo.is_some() {
             small(
                 &mut cols[1],

@@ -895,9 +895,7 @@ fn all_fins_colour_is_one_undoable_change_and_preserves_body_and_spots() {
     let out = frame(&ctx, &mut session, size, vec![]);
     click(&ctx, &mut session, size, point(&out, "Пятно 1"));
     let mut expected = initial;
-    for region in [ColorRegion::Tail, ColorRegion::Dorsal, ColorRegion::Anal,
-        ColorRegion::Pectoral, ColorRegion::Pelvic]
-    {
+    for region in FIN_REGIONS {
         expected.set_region_color(region, spot.rgb);
     }
     let editor = session.model.as_ref().unwrap();
@@ -906,4 +904,25 @@ fn all_fins_colour_is_one_undoable_change_and_preserves_body_and_spots() {
     let out = frame(&ctx, &mut session, size, vec![]);
     click(&ctx, &mut session, size, point(&out, "Отменить"));
     assert_eq!(session.model.as_ref().unwrap().spec, initial);
+}
+
+#[test]
+fn restoring_fin_colours_keeps_body_and_spot_edits_and_can_be_undone() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    editor.studio.panel = Panel::Colour;
+    editor.spec.set_region_color(ColorRegion::Body, [11, 42, 75]);
+    editor.spec.set_spot(0, Some(new_spot()));
+    let expected = editor.spec;
+    for region in FIN_REGIONS {
+        editor.spec.set_region_color(region, [120, 55, 10]);
+    }
+    let draft = editor.spec;
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Вернуть цвета плавников"));
+    assert_eq!(session.model.as_ref().unwrap().spec, expected);
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Отменить"));
+    assert_eq!(session.model.as_ref().unwrap().spec, draft);
 }
