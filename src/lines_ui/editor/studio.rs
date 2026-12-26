@@ -1154,6 +1154,38 @@ fn merge_palette(pinned: &[[u8; 3]], text: &str) -> Result<Vec<[u8; 3]>, &'stati
     Ok(result)
 }
 
+fn manage_palette(ui: &mut Ui, pinned: &mut Vec<[u8; 3]>, current: [u8; 3]) {
+    if pinned.is_empty() {
+        return;
+    }
+    ui.collapsing(pick("Управление палитрой", "Manage palette"), |ui| {
+        let can_replace = !pinned.contains(&current);
+        let mut remove = None;
+        for (index, colour) in pinned.iter_mut().enumerate() {
+            ui.push_id(index, |ui| {
+                ui.horizontal(|ui| {
+                    let [r, g, b] = *colour;
+                    let (rect, _) = ui.allocate_exact_size(vec2(16., 16.), egui::Sense::hover());
+                    ui.painter().rect_filled(rect, 3., egui::Color32::from_rgb(r, g, b));
+                    ui.monospace(format!("#{r:02X}{g:02X}{b:02X}"));
+                    if ui.add_enabled(can_replace, egui::Button::new(pick("Заменить", "Replace")))
+                        .on_hover_text(pick("Заменить текущим цветом рыбки.", "Replace with the current fish colour."))
+                        .clicked()
+                    {
+                        *colour = current;
+                    }
+                    if ui.button(pick("Убрать", "Remove")).clicked() {
+                        remove = Some(index);
+                    }
+                });
+            });
+        }
+        if let Some(index) = remove {
+            pinned.remove(index);
+        }
+    });
+}
+
 fn transfer_palette(ui: &mut Ui, pinned: &mut Vec<[u8; 3]>) {
     ui.collapsing(pick("Перенос палитры", "Transfer palette"), |ui| {
         let id = ui.id().with("palette-text");
@@ -1184,7 +1216,10 @@ fn transfer_palette(ui: &mut Ui, pinned: &mut Vec<[u8; 3]>) {
 
 fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
     let input_id = ui.next_auto_id().with("hex-colour");
-    let menu = ui.menu_button(label, |ui| {
+    let button = ui.button(label);
+    let menu = egui::Popup::menu(&button)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
         let [r, g, b] = *rgb;
         let previous = ui.data_mut(|data| data.get_temp::<String>(input_id));
         let opening = previous.is_none();
@@ -1231,8 +1266,8 @@ fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
                 "Current fish colour · up to eight shades in the palette.",
             ))
             .on_disabled_hover_text(pick(
-                "Открепите один из восьми цветов, чтобы освободить место.",
-                "Unpin one of the eight colours to make room.",
+                "В «Управлении палитрой» замените или уберите один из восьми цветов.",
+                "Replace or remove one of the eight colours in Manage palette.",
             ))
             .clicked()
         {
@@ -1242,6 +1277,7 @@ fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
                 pinned.push(*rgb);
             }
         }
+        manage_palette(ui, &mut pinned, *rgb);
         transfer_palette(ui, &mut pinned);
         let updated: [Option<[u8; 3]>; 8] = std::array::from_fn(|i| pinned.get(i).copied());
         if updated != slots {
@@ -1273,10 +1309,10 @@ fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
             }
         }
     });
-    if menu.inner.is_none() {
+    if menu.is_none() {
         ui.data_mut(|data| data.remove::<String>(input_id));
     }
-    menu.response.on_hover_text(pick(
+    button.on_hover_text(pick(
         "Введите HEX-код или выберите цвет другого участка рыбки.",
         "Enter a hex code or copy the colour of another part of the fish.",
     ));

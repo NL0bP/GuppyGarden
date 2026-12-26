@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 154
+
+- Open Manage palette in the colour menu to remove a pinned shade or replace it with the current colour of the selected region or spot.
+
 ## Build 153
 
 - Open Transfer palette in the colour menu to copy your pinned shades or paste space-separated hex codes and select Add colours.

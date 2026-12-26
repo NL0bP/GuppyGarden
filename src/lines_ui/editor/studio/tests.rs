@@ -853,3 +853,30 @@ fn palette_transfer_round_trips_and_merges_without_overwriting_existing_colours(
     assert!(merge_palette(&full, "#000000 #123456").is_err());
     assert_eq!(merge_palette(&full, "#000000").unwrap(), full);
 }
+
+#[test]
+fn manage_full_palette_replaces_and_removes_without_recolouring_the_fish() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    editor.studio.panel = Panel::Spots;
+    editor.spec.set_spot(0, Some(new_spot()));
+    let initial = editor.spec;
+    let slots: [Option<[u8; 3]>; 8] = std::array::from_fn(|i| Some([i as u8, 77, 120]));
+    ctx.data_mut(|data| data.insert_temp(pinned_colours_id(), slots));
+    let press = |session: &mut LineSession, label: &str| {
+        let out = frame(&ctx, session, size, vec![]);
+        click(&ctx, session, size, point(&out, label));
+    };
+    press(&mut session, "Взять цвет");
+    press(&mut session, "Управление палитрой");
+    press(&mut session, "Заменить");
+    let palette = || ctx.data(|data| data.get_temp::<[Option<[u8; 3]>; 8]>(pinned_colours_id())).unwrap();
+    assert_eq!(palette()[0], Some(new_spot().rgb));
+    assert_eq!(palette()[1..], slots[1..]);
+    press(&mut session, "Убрать");
+    assert_eq!(palette()[..7], slots[1..]);
+    assert_eq!(palette()[7], None);
+    assert_eq!(session.model.as_ref().unwrap().spec, initial);
+    assert!(session.model.as_ref().unwrap().studio.undo.is_empty());
+}

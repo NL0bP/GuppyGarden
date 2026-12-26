@@ -8,6 +8,10 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
+## What's New in Build 154
+
+- Open Manage palette in the colour menu to remove a pinned shade or replace it with the current colour of the selected region or spot.
+
 ## What's New in Build 153
 
 - Open Transfer palette in the colour menu to copy your pinned shades or paste space-separated hex codes and select Add colours.
@@ -15,10 +19,6 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 ## What's New in Build 152
 
 - Pinned colours in the atlas editor now persist between launches with the display settings.
-
-## What's New in Build 151
-
-- Click Pin in the atlas editor’s colour menu to keep the current shade in your palette for the session. You can pin up to eight colours.
 
 ## Play in Browser
 
