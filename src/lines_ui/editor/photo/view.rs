@@ -41,6 +41,7 @@ pub(super) enum Camera {
     #[default]
     Fit,
     FocusPart,
+    FocusPoint { point: Pos2, previous_scale: f32 },
     Manual(View),
 }
 
@@ -100,6 +101,14 @@ impl Photo {
         }
     }
 
+    pub(super) fn focus_point(&mut self, point: Pos2) {
+        let previous_scale = match self.camera {
+            Camera::Manual(view) => view.scale,
+            _ => 0.,
+        };
+        self.camera = Camera::FocusPoint { point, previous_scale };
+    }
+
     pub(super) fn navigate(
         &mut self,
         response: &egui::Response,
@@ -112,6 +121,14 @@ impl Photo {
         let mut view = match self.camera {
             Camera::Fit => fit,
             Camera::Manual(view) => view,
+            Camera::FocusPoint { point, previous_scale } => {
+                let view = View {
+                    focus: point,
+                    scale: previous_scale.max(fit.scale * 4.),
+                };
+                self.camera = Camera::Manual(view);
+                view
+            }
             Camera::FocusPart => {
                 let view = self.focus_part(area, sex, look, fit);
                 self.camera = Camera::Manual(view);

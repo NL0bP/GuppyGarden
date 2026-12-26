@@ -223,6 +223,19 @@ impl Photo {
             spec.set_body_contour((knots != natural).then_some(knots));
             self.reveal_body = true;
         }
+        if ui.button(pick("К точке", "Focus point"))
+            .on_hover_text(pick(
+                "Поместить выбранную точку в центр фото и приблизить её.",
+                "Centre the selected point in the photo and zoom in.",
+            ))
+            .clicked()
+        {
+            if let Ok(genome) = spec.build() {
+                let look = genome.appearance(spec.sex);
+                self.focus_point(self.profile(look, spec.sex).position(point));
+            }
+            ui.ctx().request_repaint();
+        }
         if self.reveal_body {
             ui.ctx().request_repaint();
         }

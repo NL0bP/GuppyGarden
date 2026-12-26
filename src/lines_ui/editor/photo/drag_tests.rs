@@ -636,3 +636,28 @@ fn dragging_the_ray_bend_keeps_both_endpoints_in_place() {
         );
     }
 }
+
+#[test]
+fn focus_point_centres_the_landmark_and_preserves_a_closer_zoom() {
+    let ctx = Context::default();
+    let mut spec = GenotypeSpec::from_strain(Strain::ScarletFan, Sex::Sire);
+    let initial = spec;
+    let mut photo = Photo::new(&ctx, example(spec.sex), &spec);
+    photo.group = 1;
+    let look = spec.build().unwrap().appearance(spec.sex);
+    let profile = photo.profile(look, spec.sex);
+    let (point, at) = profile.positions().nth(13).unwrap();
+    photo.selected_body = Some(point);
+    photo.focus_point(at);
+    draw_frame(&ctx, &mut photo, &mut spec, vec![]);
+    let Camera::Manual(view) = photo.camera else { panic!("expected close-up") };
+    assert_eq!(view.focus, at);
+    let closer = view.scale * 2.;
+    photo.camera = Camera::Manual(View { focus: Pos2::ZERO, scale: closer });
+    photo.focus_point(at);
+    draw_frame(&ctx, &mut photo, &mut spec, vec![]);
+    let Camera::Manual(view) = photo.camera else { panic!("expected close-up") };
+    assert_eq!(view.focus, at);
+    assert_eq!(view.scale, closer);
+    assert_eq!(spec, initial);
+}

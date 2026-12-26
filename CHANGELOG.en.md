@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 142
+
+- Select a body profile point in the atlas editor and click Focus point to zoom in and centre it in the photo.
+
 ## Build 141
 
 - The atlas editor highlights changed spot numbers. Select a number and click Restore spot to recover the saved pattern at that position.
