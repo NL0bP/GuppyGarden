@@ -274,6 +274,21 @@ fn studio_samples_a_spot_without_repainting_the_body() {
             _ => None,
         })
         .unwrap();
+    let _ = with_language(Language::Russian, || ctx.run(egui::RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+        modifiers: egui::Modifiers::SHIFT,
+        events: vec![Event::PointerMoved(center)],
+        ..Default::default()
+    }, |ctx| {
+        crate::app::set_line_fish_mode(ctx, true);
+        egui::CentralPanel::default().show(ctx, |ui| session.show(ui, 0.));
+    }));
+    let editor = session.model.as_ref().unwrap();
+    assert_eq!(editor.studio.photo.as_ref().unwrap().preview_colour, Some([13, 228, 190]));
+    assert_eq!(editor.spec, original);
+    assert!(editor.studio.undo.is_empty());
+    frame(&ctx, &mut session, size, vec![]);
+    assert_eq!(session.model.as_ref().unwrap().studio.photo.as_ref().unwrap().preview_colour, None);
     click(&ctx, &mut session, size, center);
     let mut expected = original;
     expected.set_spot(

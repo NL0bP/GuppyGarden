@@ -39,6 +39,7 @@ struct Sample {
 pub(super) struct Photo {
     image: RgbImage,
     sample_radius: i32,
+    pub(super) preview_colour: Option<[u8; 3]>,
     texture: egui::TextureHandle,
     points: [Pos2; 28],
     group: usize,
@@ -324,6 +325,7 @@ impl Photo {
         let mut photo = Self {
             image,
             sample_radius: 1,
+            preview_colour: None,
             texture,
             points: guides,
             group: 0,
@@ -942,6 +944,7 @@ impl Photo {
         area: Rect,
         spec: &mut GenotypeSpec,
     ) -> Option<[u8; 3]> {
+        self.preview_colour = None;
         if self.mode != Mode::Outline || self.hide_guides {
             self.dragging = None;
         }
@@ -1028,6 +1031,9 @@ impl Photo {
             if let Some(p) = response.hover_pos().filter(|p| rect.contains(*p)) {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
                 let rgb = self.sample(local(p), self.sample_radius);
+                if ui.input(|input| input.modifiers.shift_only()) {
+                    self.preview_colour = Some(rgb);
+                }
                 // Show source pixels at a constant magnification even when
                 // the guide has zoomed out to fit distant landmarks.
                 let side = 96_f32.min(area.width() * 0.4).min(area.height() * 0.6);
@@ -1322,8 +1328,8 @@ impl Photo {
         }
         if self.mode == Mode::Sampler {
             pick(
-                "Щёлкните на фото, чтобы взять цвет.",
-                "Click the photo to sample a colour.",
+                "Удерживайте Shift для примерки цвета. Щёлкните, чтобы применить.",
+                "Hold Shift to preview the colour. Click to apply it.",
             )
         } else if self.group == 1 && self.points[0].distance(self.points[1]) >= 0.001 {
             pick("Ромбы меняют профиль тела. Колесо приближает фото.",

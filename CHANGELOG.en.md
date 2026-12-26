@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 147
+
+- In Sampler mode, hold Shift over the photo to preview the colour on the fish. Click to apply it.
+
 ## Build 146
 
 - Choose a 1×1, 3×3 or 7×7 pixel sample in the atlas editor’s colour picker. The magnifier outlines the sampled patch.

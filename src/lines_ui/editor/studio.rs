@@ -258,6 +258,16 @@ impl Studio {
         (fish, scale)
     }
 
+    fn sampled_model(&self, mut spec: GenotypeSpec, look: Appearance, rgb: [u8; 3]) -> GenotypeSpec {
+        if self.panel == Panel::Spots {
+            let spot = look.spots[self.spot].unwrap_or_else(new_spot);
+            spec.set_spot(self.spot, Some(DecorativeSpot { rgb, ..spot }));
+        } else {
+            spec.set_region_color(self.region.unwrap_or(ColorRegion::Body), rgb);
+        }
+        spec
+    }
+
     fn preview(
         &mut self,
         ui: &mut Ui,
@@ -282,26 +292,8 @@ impl Studio {
                 .on_hover_text(pick("Потяните, чтобы повернуть", "Drag to rotate"));
             let painter = ui.painter_at(rect);
             aquarium::observation_water(&painter, rect, time);
-            let (portrait, scale) = self.portrait(sex, look, saved, view);
-            fish_art::inspect_line(
-                &painter,
-                sex,
-                portrait,
-                rect.center(),
-                scale,
-                fish_art::BroodAge::ADULT,
-                self.angle,
-                time,
-            );
-            if self.compare_saved && saved.is_some() {
-                painter.text(
-                    rect.left_top() + vec2(10., 8.),
-                    egui::Align2::LEFT_TOP,
-                    pick("Сохранённая модель", "Saved model"),
-                    egui::FontId::proportional(15.),
-                    egui::Color32::WHITE,
-                );
-            }
+            let portrait_center = rect.center();
+            let portrait_view = view;
             crate::appearance::control_row(ui, |ui| {
                 if ui.button(pick("Сбоку", "Side")).clicked() {
                     self.angle = self.side();
@@ -328,15 +320,9 @@ impl Studio {
             let ui = &mut cols[1];
             let view = vec2(ui.available_width(), height);
             let (rect, _) = ui.allocate_exact_size(view, egui::Sense::hover());
+            let mut picked = None;
             if let Some(photo) = &mut self.photo {
-                if let Some(rgb) = photo.draw(ui, rect, spec) {
-                    if self.panel == Panel::Spots {
-                        let spot = look.spots[self.spot].unwrap_or_else(new_spot);
-                        spec.set_spot(self.spot, Some(DecorativeSpot { rgb, ..spot }));
-                    } else {
-                        spec.set_region_color(self.region.unwrap_or(ColorRegion::Body), rgb);
-                    }
-                }
+                picked = photo.draw(ui, rect, spec);
                 if photo.mode == Mode::Outline {
                     crate::appearance::control_row(ui, |ui| {
                         ui.toggle_value(&mut photo.hide_guides, pick("Без разметки", "Hide guides"))
@@ -384,6 +370,33 @@ impl Studio {
                 small(
                     ui,
                     &format!("{} · {}", tr("Стандарт выставки"), standard.label()),
+                );
+            }
+            if let Some(rgb) = picked {
+                *spec = self.sampled_model(*spec, look, rgb);
+            }
+            let preview = self.photo.as_ref()
+                .and_then(|photo| photo.preview_colour)
+                .and_then(|rgb| self.sampled_model(*spec, look, rgb).build().ok())
+                .map_or(look, |genome| genome.appearance(sex));
+            let (portrait, scale) = self.portrait(sex, preview, saved, portrait_view);
+            fish_art::inspect_line(
+                &painter,
+                sex,
+                portrait,
+                portrait_center,
+                scale,
+                fish_art::BroodAge::ADULT,
+                self.angle,
+                time,
+            );
+            if self.compare_saved && saved.is_some() {
+                painter.text(
+                    painter.clip_rect().left_top() + vec2(10., 8.),
+                    egui::Align2::LEFT_TOP,
+                    pick("Сохранённая модель", "Saved model"),
+                    egui::FontId::proportional(15.),
+                    egui::Color32::WHITE,
                 );
             }
         });
