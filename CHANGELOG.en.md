@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 151
+
+- Click Pin in the atlas editor’s colour menu to keep the current shade in your palette for the session. You can pin up to eight colours.
+
 ## Build 150
 
 - The atlas editor’s colour menu keeps the eight most recent shades used during the session. Click a swatch to reuse it on another fish or spot.

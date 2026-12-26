@@ -808,3 +808,35 @@ fn recent_colours_are_unique_bounded_and_available_on_another_fish() {
     expected.set_spot(0, Some(DecorativeSpot { rgb: recent[0], ..new_spot() }));
     assert_eq!(session.model.as_ref().unwrap().spec, expected);
 }
+
+#[test]
+fn pinning_a_colour_survives_recent_history_and_does_not_edit_the_fish() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    editor.studio.panel = Panel::Spots;
+    editor.spec.set_spot(0, Some(new_spot()));
+    let initial = editor.spec;
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Взять цвет"));
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Закрепить"));
+    let _ = ctx.run(Default::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            for n in 0..10 {
+                remember_colour(ui, [n, 77, 120]);
+            }
+        });
+    });
+    let pinned = ctx.data(|data| data.get_temp::<Vec<[u8; 3]>>(pinned_colours_id())).unwrap();
+    assert_eq!(pinned, vec![new_spot().rgb]);
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Взять цвет"));
+    let out = frame(&ctx, &mut session, size, vec![]);
+    point(&out, "Закреплённые цвета");
+    click(&ctx, &mut session, size, point(&out, "Открепить"));
+    let editor = session.model.as_ref().unwrap();
+    assert_eq!(editor.spec, initial);
+    assert!(editor.studio.undo.is_empty());
+    assert!(ctx.data(|data| data.get_temp::<Vec<[u8; 3]>>(pinned_colours_id())).unwrap().is_empty());
+}

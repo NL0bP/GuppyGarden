@@ -1112,6 +1112,30 @@ fn remember_colour(ui: &Ui, colour: [u8; 3]) {
     });
 }
 
+fn pinned_colours_id() -> egui::Id {
+    egui::Id::new("atlas-pinned-colours")
+}
+
+fn colour_swatches(ui: &mut Ui, title: &str, colours: &[[u8; 3]], rgb: &mut [u8; 3]) {
+    if colours.is_empty() {
+        return;
+    }
+    ui.label(title);
+    ui.horizontal(|ui| {
+        for &[r, g, b] in colours {
+            let (rect, response) = ui.allocate_exact_size(vec2(20., 20.), egui::Sense::click());
+            let stroke = ui.style().interact(&response).fg_stroke;
+            ui.painter().rect_filled(rect, 3., egui::Color32::from_rgb(r, g, b));
+            ui.painter().rect_stroke(rect, 3., stroke, egui::StrokeKind::Inside);
+            if response.on_hover_text(format!("#{r:02X}{g:02X}{b:02X}")).clicked() {
+                *rgb = [r, g, b];
+                ui.close();
+            }
+        }
+    });
+    ui.separator();
+}
+
 fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
     let input_id = ui.next_auto_id().with("hex-colour");
     let menu = ui.menu_button(label, |ui| {
@@ -1146,24 +1170,36 @@ fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
         });
         ui.data_mut(|data| data.insert_temp(input_id, code));
         ui.separator();
+        let mut pinned = ui.data_mut(|data| data.get_temp::<Vec<[u8; 3]>>(pinned_colours_id()))
+            .unwrap_or_default();
+        let current = pinned.iter().position(|colour| colour == rgb);
+        let label = if current.is_some() {
+            pick("Открепить", "Unpin")
+        } else {
+            pick("Закрепить", "Pin")
+        };
+        if ui.add_enabled(current.is_some() || pinned.len() < 8, egui::Button::new(label))
+            .on_hover_text(pick(
+                "Текущий цвет рыбки · до восьми оттенков на этот сеанс.",
+                "Current fish colour · up to eight shades for this session.",
+            ))
+            .on_disabled_hover_text(pick(
+                "Открепите один из восьми цветов, чтобы освободить место.",
+                "Unpin one of the eight colours to make room.",
+            ))
+            .clicked()
+        {
+            if let Some(index) = current {
+                pinned.remove(index);
+            } else {
+                pinned.push(*rgb);
+            }
+            ui.data_mut(|data| data.insert_temp(pinned_colours_id(), pinned.clone()));
+        }
+        colour_swatches(ui, pick("Закреплённые цвета", "Pinned colours"), &pinned, rgb);
         let recent = ui.data_mut(|data| data.get_temp::<Vec<[u8; 3]>>(recent_colours_id()))
             .unwrap_or_default();
-        if !recent.is_empty() {
-            ui.label(pick("Недавние цвета", "Recent colours"));
-            ui.horizontal(|ui| {
-                for [r, g, b] in recent {
-                    let (rect, response) = ui.allocate_exact_size(vec2(20., 20.), egui::Sense::click());
-                    let stroke = ui.style().interact(&response).fg_stroke;
-                    ui.painter().rect_filled(rect, 3., egui::Color32::from_rgb(r, g, b));
-                    ui.painter().rect_stroke(rect, 3., stroke, egui::StrokeKind::Inside);
-                    if response.on_hover_text(format!("#{r:02X}{g:02X}{b:02X}")).clicked() {
-                        *rgb = [r, g, b];
-                        ui.close();
-                    }
-                }
-            });
-            ui.separator();
-        }
+        colour_swatches(ui, pick("Недавние цвета", "Recent colours"), &recent, rgb);
         let mut choose = |name: &str, colour: [u8; 3]| {
             let [r, g, b] = colour;
             let response = ui.horizontal(|ui| {
