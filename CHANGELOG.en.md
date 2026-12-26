@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 149
+
+- Enter a six-digit hex code with or without # in the atlas editor’s colour menu. Press Enter or Apply to colour the selected region or spot.
+
 ## Build 148
 
 - Click a colour code in Colours or Copy colour in Spots to reuse a shade from another part of the fish or a spot.

@@ -1084,8 +1084,51 @@ fn fins(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance, saved_look: Opti
     });
 }
 
+fn parse_hex_colour(text: &str) -> Option<[u8; 3]> {
+    let text = text.trim();
+    let digits = text.strip_prefix('#').unwrap_or(text);
+    if digits.len() != 6 || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let value = u32::from_str_radix(digits, 16).ok()?;
+    let [_, r, g, b] = value.to_be_bytes();
+    Some([r, g, b])
+}
+
 fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
-    ui.menu_button(label, |ui| {
+    let input_id = ui.next_auto_id().with("hex-colour");
+    let menu = ui.menu_button(label, |ui| {
+        let [r, g, b] = *rgb;
+        let previous = ui.data_mut(|data| data.get_temp::<String>(input_id));
+        let opening = previous.is_none();
+        let mut code = previous
+            .unwrap_or_else(|| format!("#{r:02X}{g:02X}{b:02X}"));
+        ui.horizontal(|ui| {
+            let input = ui.add(egui::TextEdit::singleline(&mut code)
+                .id(input_id)
+                .desired_width(90.)
+                .hint_text("#RRGGBB"));
+            if opening {
+                input.request_focus();
+            }
+            let parsed = parse_hex_colour(&code);
+            if let Some([r, g, b]) = parsed {
+                let (rect, _) = ui.allocate_exact_size(vec2(16., 16.), egui::Sense::hover());
+                ui.painter().rect_filled(rect, 3., egui::Color32::from_rgb(r, g, b));
+            }
+            let enter = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if (ui.add_enabled(parsed.is_some(), egui::Button::new(pick("Применить", "Apply"))).clicked()
+                || enter) && let Some(colour) = parsed
+            {
+                *rgb = colour;
+                ui.close();
+            }
+            if parsed.is_none() {
+                ui.label("#RRGGBB");
+            }
+        });
+        ui.data_mut(|data| data.insert_temp(input_id, code));
+        ui.separator();
         let mut choose = |name: &str, colour: [u8; 3]| {
             let [r, g, b] = colour;
             let response = ui.horizontal(|ui| {
@@ -1107,11 +1150,13 @@ fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
                 choose(&format!("{} {}", pick("Пятно", "Spot"), index + 1), spot.rgb);
             }
         }
-    })
-    .response
-    .on_hover_text(pick(
-        "Взять цвет с другого участка рыбки или пятна.",
-        "Copy the colour of another part of the fish or a spot.",
+    });
+    if menu.inner.is_none() {
+        ui.data_mut(|data| data.remove::<String>(input_id));
+    }
+    menu.response.on_hover_text(pick(
+        "Введите HEX-код или выберите цвет другого участка рыбки.",
+        "Enter a hex code or copy the colour of another part of the fish.",
     ));
 }
 

@@ -735,3 +735,39 @@ fn copy_colour_from_another_spot_preserves_shape_and_supports_undo() {
     click(&ctx, &mut session, size, point(&out, "Отменить"));
     assert_eq!(session.model.as_ref().unwrap().spec, original);
 }
+
+#[test]
+fn hex_colour_accepts_exact_rgb_and_rejects_incomplete_or_invalid_codes() {
+    assert_eq!(parse_hex_colour(" #0aB3ff "), Some([10, 179, 255]));
+    assert_eq!(parse_hex_colour("123456"), Some([18, 52, 86]));
+    for invalid in ["", "#123", "12345678", "+12345", "zzzzzz", "цвет", "##123456"] {
+        assert_eq!(parse_hex_colour(invalid), None);
+    }
+}
+
+#[test]
+fn hex_colour_menu_applies_only_on_confirmation() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    editor.studio.panel = Panel::Spots;
+    editor.spec.set_spot(0, Some(new_spot()));
+    let initial = editor.spec;
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Взять цвет"));
+    let out = frame(&ctx, &mut session, size, vec![]);
+    point(&out, "#14181D");
+    let key = |key, modifiers| Event::Key {
+        key, physical_key: None, pressed: true, repeat: false, modifiers,
+    };
+    let command = egui::Modifiers { ctrl: true, command: true, ..Default::default() };
+    let out = frame(&ctx, &mut session, size, vec![
+        key(egui::Key::A, command), Event::Text("#0aB3ff".into()),
+    ]);
+    point(&out, "#0aB3ff");
+    assert_eq!(session.model.as_ref().unwrap().spec, initial);
+    frame(&ctx, &mut session, size, vec![key(egui::Key::Enter, Default::default())]);
+    let mut expected = initial;
+    expected.set_spot(0, Some(DecorativeSpot { rgb: [10, 179, 255], ..new_spot() }));
+    assert_eq!(session.model.as_ref().unwrap().spec, expected);
+}
