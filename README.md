@@ -8,6 +8,10 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
+## What's New in Build 139
+
+- Select a spot in the atlas editor and click Duplicate. The copy appears beside the original and is selected for editing.
+
 ## What's New in Build 138
 
 - The atlas editor shows a saved colour swatch next to each edited colour. Click it to restore that part of the fish.
@@ -15,10 +19,6 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 ## What's New in Build 137
 
 - The atlas editor highlights changed measurements. Hover over a label to see the saved value and double-click to restore it.
-
-## What's New in Build 136
-
-- Hold C in the atlas editor to compare the draft with the saved fish without moving the pointer.
 
 ## Play in Browser
 

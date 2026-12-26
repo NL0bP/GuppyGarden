@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 139
+
+- Select a spot in the atlas editor and click Duplicate. The copy appears beside the original and is selected for editing.
+
 ## Build 138
 
 - The atlas editor shows a saved colour swatch next to each edited colour. Click it to restore that part of the fish.

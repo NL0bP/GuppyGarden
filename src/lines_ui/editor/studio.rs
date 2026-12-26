@@ -807,6 +807,26 @@ fn new_spot() -> DecorativeSpot {
     }
 }
 
+fn duplicate_spot(look: &Appearance, mut spot: DecorativeSpot) -> Option<(usize, DecorativeSpot)> {
+    let slot = look.spots.iter().position(Option::is_none)?;
+    let start = i16::from(spot.center[0]);
+    // Prefer a regular spacing and reverse direction near the edge.
+    for distance in (15..=100).step_by(15) {
+        for x in [start + distance, start - distance] {
+            if !(0..=100).contains(&x) {
+                continue;
+            }
+            spot.center[0] = x as u8;
+            if !look.spots.iter().flatten().any(|other| {
+                other.region == spot.region && other.center == spot.center
+            }) {
+                return Some((slot, spot));
+            }
+        }
+    }
+    None
+}
+
 fn spots(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance, index: &mut usize) {
     crate::appearance::control_row(ui, |ui| {
         ui.strong(pick("Пятно", "Spot"));
@@ -818,7 +838,16 @@ fn spots(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance, index: &mut usi
             };
             ui.selectable_value(index, i, label);
         }
-        if look.spots[*index].is_some() {
+        if let Some(spot) = look.spots[*index] {
+            let copy = duplicate_spot(&look, spot);
+            if ui.add_enabled(copy.is_some(), egui::Button::new(pick("Дублировать", "Duplicate")))
+                .on_disabled_hover_text(pick("Все шесть мест заняты.", "All six slots are in use."))
+                .clicked()
+                && let Some((slot, duplicate)) = copy
+                && spec.set_spot(slot, Some(duplicate))
+            {
+                *index = slot;
+            }
             if ui.button(pick("Удалить пятно", "Remove spot")).clicked() {
                 spec.set_spot(*index, None);
             }

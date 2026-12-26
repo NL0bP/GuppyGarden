@@ -610,3 +610,35 @@ fn saved_colour_swatch_restores_only_that_region_and_supports_undo() {
     click(&ctx, &mut session, size, point(&out, "Отменить"));
     assert_eq!(session.model.as_ref().unwrap().spec, draft);
 }
+
+#[test]
+fn duplicate_spot_uses_free_slot_and_undo_preserves_existing_pattern() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    editor.studio.panel = Panel::Spots;
+    let spot = DecorativeSpot { center: [95, 31], rgb: [45, 70, 90], ..new_spot() };
+    editor.spec.set_spot(0, Some(spot));
+    editor.spec.set_spot(2, Some(DecorativeSpot { center: [80, 31], ..spot }));
+    let original = editor.spec;
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Дублировать"));
+    let editor = session.model.as_ref().unwrap();
+    assert_eq!(editor.studio.spot, 1);
+    let mut expected = original;
+    expected.set_spot(1, Some(DecorativeSpot { center: [65, 31], ..spot }));
+    assert_eq!(editor.spec, expected);
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Отменить"));
+    assert_eq!(session.model.as_ref().unwrap().spec, original);
+}
+
+#[test]
+fn duplicate_spot_never_overwrites_a_full_pattern() {
+    let mut spec = GenotypeSpec::from_strain(Strain::BackgroundGrey, Sex::Sire);
+    for slot in 0..6 {
+        spec.set_spot(slot, Some(new_spot()));
+    }
+    let look = spec.build().unwrap().appearance(Sex::Sire);
+    assert_eq!(duplicate_spot(&look, new_spot()), None);
+}
