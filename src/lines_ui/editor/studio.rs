@@ -927,6 +927,7 @@ fn spots(
     let initial = spot;
     crate::appearance::control_row(ui, |ui| {
         ui.color_edit_button_srgb(&mut spot.rgb);
+        colour_menu(ui, look, &mut spot.rgb, pick("Взять цвет", "Copy colour"));
         for region in ColorRegion::ALL {
             ui.selectable_value(&mut spot.region, region, region.label());
         }
@@ -1083,6 +1084,37 @@ fn fins(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance, saved_look: Opti
     });
 }
 
+fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
+    ui.menu_button(label, |ui| {
+        let mut choose = |name: &str, colour: [u8; 3]| {
+            let [r, g, b] = colour;
+            let response = ui.horizontal(|ui| {
+                let (rect, _) = ui.allocate_exact_size(vec2(16., 16.), egui::Sense::hover());
+                ui.painter().rect_filled(rect, 3., egui::Color32::from_rgb(r, g, b));
+                ui.add_enabled(*rgb != colour, egui::Button::new(name))
+                    .on_hover_text(format!("#{r:02X}{g:02X}{b:02X}"))
+            }).inner;
+            if response.clicked() {
+                *rgb = colour;
+                ui.close();
+            }
+        };
+        for region in ColorRegion::ALL {
+            choose(region.label(), look.region_color(region));
+        }
+        for (index, spot) in look.spots.iter().enumerate() {
+            if let Some(spot) = spot {
+                choose(&format!("{} {}", pick("Пятно", "Spot"), index + 1), spot.rgb);
+            }
+        }
+    })
+    .response
+    .on_hover_text(pick(
+        "Взять цвет с другого участка рыбки или пятна.",
+        "Copy the colour of another part of the fish or a spot.",
+    ));
+}
+
 fn region_colour(
     ui: &mut Ui,
     spec: &mut GenotypeSpec,
@@ -1125,7 +1157,12 @@ fn region_colour(
                 rgb = fish.region_color(region);
             }
         }
-        ui.weak(format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]));
+        let code = format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]);
+        let before = rgb;
+        colour_menu(ui, look, &mut rgb, &code);
+        if rgb != before {
+            spec.set_region_color(region, rgb);
+        }
     });
 }
 

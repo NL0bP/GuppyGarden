@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 148
+
+- Click a colour code in Colours or Copy colour in Spots to reuse a shade from another part of the fish or a spot.
+
 ## Build 147
 
 - In Sampler mode, hold Shift over the photo to preview the colour on the fish. Click to apply it.

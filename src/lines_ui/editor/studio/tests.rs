@@ -713,3 +713,25 @@ fn restore_deleted_spot_recovers_saved_properties() {
     draft.restore_spot(3, &saved);
     assert_eq!(draft, saved);
 }
+
+#[test]
+fn copy_colour_from_another_spot_preserves_shape_and_supports_undo() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    editor.studio.panel = Panel::Spots;
+    let source = DecorativeSpot { rgb: [13, 88, 217], center: [22, 68], ..new_spot() };
+    editor.spec.set_spot(0, Some(new_spot()));
+    editor.spec.set_spot(1, Some(source));
+    let original = editor.spec;
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Взять цвет"));
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Пятно 2"));
+    let mut expected = original;
+    expected.set_spot(0, Some(DecorativeSpot { rgb: source.rgb, ..new_spot() }));
+    assert_eq!(session.model.as_ref().unwrap().spec, expected);
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Отменить"));
+    assert_eq!(session.model.as_ref().unwrap().spec, original);
+}
