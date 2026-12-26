@@ -642,3 +642,30 @@ fn duplicate_spot_never_overwrites_a_full_pattern() {
     let look = spec.build().unwrap().appearance(Sex::Sire);
     assert_eq!(duplicate_spot(&look, new_spot()), None);
 }
+
+#[test]
+fn spot_isolation_only_changes_the_draft_portrait() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    editor.studio.panel = Panel::Spots;
+    editor.spec.set_spot(0, Some(new_spot()));
+    editor.spec.set_spot(1, Some(DecorativeSpot { center: [70, 50], ..new_spot() }));
+    let draft = editor.spec;
+    let look = draft.build().unwrap().appearance(Sex::Sire);
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Только выбранное"));
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "2 •"));
+    let editor = session.model.as_mut().unwrap();
+    let portrait = editor.studio.portrait(Sex::Sire, look, None, size).0;
+    assert_eq!(portrait.spots[0], None);
+    assert_eq!(portrait.spots[1], look.spots[1]);
+    assert_eq!(editor.spec, draft);
+    assert!(editor.studio.undo.is_empty());
+    editor.studio.compare_saved = true;
+    assert_eq!(editor.studio.portrait(Sex::Sire, look, Some(look), size).0.spots, look.spots);
+    editor.studio.compare_saved = false;
+    editor.studio.panel = Panel::Body;
+    assert_eq!(editor.studio.portrait(Sex::Sire, look, None, size).0.spots, look.spots);
+}

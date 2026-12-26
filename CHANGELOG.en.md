@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 140
+
+- In Spots, turn on Selected only to temporarily hide the other decorative spots. Hover over a spot number to see its colour and coordinates.
+
 ## Build 139
 
 - Select a spot in the atlas editor and click Duplicate. The copy appears beside the original and is selected for editing.

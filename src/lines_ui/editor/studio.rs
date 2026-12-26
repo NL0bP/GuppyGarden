@@ -33,6 +33,7 @@ pub(super) struct Studio {
     compare_lengths: bool,
     compare_saved: bool,
     spot: usize,
+    isolate_spot: bool,
     undo: Vec<Change>,
     redo: Vec<Change>,
     dragging: bool,
@@ -239,6 +240,13 @@ impl Studio {
             if self.compare_saved {
                 fish = saved;
             }
+        }
+        if self.panel == Panel::Spots && self.isolate_spot
+            && !(self.compare_saved && saved.is_some())
+            && let Some(selected) = fish.spots[self.spot]
+        {
+            fish.spots.fill(None);
+            fish.spots[self.spot] = Some(selected);
         }
         // Fit a 71 mm adult so length edits visibly scale the specimen.
         if self.compare_lengths {
@@ -671,6 +679,7 @@ impl AtlasEditor {
                 }
                 if ui.selectable_label(current == panel, label).clicked() {
                     studio.panel = panel;
+                    studio.isolate_spot = false;
                     if let Some(photo) = studio.photo.as_mut()
                         && photo.mode != Mode::Original
                     {
@@ -752,7 +761,7 @@ impl AtlasEditor {
                 Panel::Fins => fins(ui, spec, look, saved_look),
                 Panel::Colour => colours(ui, spec, look, studio, saved_look.map(|fish| (&saved, fish))),
                 Panel::Pattern => markings::controls(ui, spec),
-                Panel::Spots => spots(ui, spec, look, &mut studio.spot),
+                Panel::Spots => spots(ui, spec, look, studio),
                 Panel::Standard => {
                     crate::appearance::control_row(ui, |ui| {
                         ui.label(tr("Стандарт выставки"));
@@ -827,7 +836,8 @@ fn duplicate_spot(look: &Appearance, mut spot: DecorativeSpot) -> Option<(usize,
     None
 }
 
-fn spots(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance, index: &mut usize) {
+fn spots(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance, studio: &mut Studio) {
+    let index = &mut studio.spot;
     crate::appearance::control_row(ui, |ui| {
         ui.strong(pick("Пятно", "Spot"));
         for (i, spot) in look.spots.iter().enumerate() {
@@ -836,9 +846,21 @@ fn spots(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance, index: &mut usi
             } else {
                 (i + 1).to_string()
             };
-            ui.selectable_value(index, i, label);
+            let response = ui.selectable_value(index, i, label);
+            if let Some(spot) = spot {
+                let [r, g, b] = spot.rgb;
+                let [x, y] = spot.center;
+                response.on_hover_text(format!(
+                    "{} · {}%, {}% · #{r:02X}{g:02X}{b:02X}", spot.region.label(), x, y
+                ));
+            }
         }
         if let Some(spot) = look.spots[*index] {
+            ui.toggle_value(&mut studio.isolate_spot, pick("Только выбранное", "Selected only"))
+                .on_hover_text(pick(
+                    "Временно скрыть остальные декоративные пятна на портрете.",
+                    "Temporarily hide the other decorative spots in the portrait.",
+                ));
             let copy = duplicate_spot(&look, spot);
             if ui.add_enabled(copy.is_some(), egui::Button::new(pick("Дублировать", "Duplicate")))
                 .on_disabled_hover_text(pick("Все шесть мест заняты.", "All six slots are in use."))
@@ -856,6 +878,7 @@ fn spots(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance, index: &mut usi
         }
     });
     let Some(mut spot) = look.spots[*index] else {
+        studio.isolate_spot = false;
         small(
             ui,
             pick(
