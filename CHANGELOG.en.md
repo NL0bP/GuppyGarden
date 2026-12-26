@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 158
+
+- In All fins, select the fins and click Sample from photo. Hold Shift to preview a shade or click the photo to colour the selected fins.
+
 ## Build 157
 
 - In All fins, uncheck any fins you want to keep unchanged. The chosen shade applies only to checked fins.

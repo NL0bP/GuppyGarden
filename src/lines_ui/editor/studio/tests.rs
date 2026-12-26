@@ -54,6 +54,24 @@ fn open(sex: Sex) -> (Context, LineSession) {
     (ctx, session)
 }
 
+fn photo_center(controls: &FullOutput, size: egui::Vec2) -> Pos2 {
+    let center = controls
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            Shape::Mesh(m)
+                if m.vertices.len() == 4
+                    && m.calc_bounds().center().x > size.x * 0.6
+                    && m.calc_bounds().height() > 70. =>
+            {
+                Some(m.calc_bounds().center())
+            }
+            _ => None,
+        })
+        .unwrap();
+    center
+}
+
 fn click(ctx: &Context, session: &mut LineSession, size: egui::Vec2, p: Pos2) {
     for pressed in [true, false] {
         frame(
@@ -260,20 +278,7 @@ fn studio_samples_a_spot_without_repainting_the_body() {
     let tabs = frame(&ctx, &mut session, size, vec![]);
     click(&ctx, &mut session, size, point(&tabs, "Пятна"));
     let controls = frame(&ctx, &mut session, size, vec![]);
-    let center = controls
-        .shapes
-        .iter()
-        .find_map(|s| match &s.shape {
-            Shape::Mesh(m)
-                if m.vertices.len() == 4
-                    && m.calc_bounds().center().x > size.x * 0.6
-                    && m.calc_bounds().height() > 70. =>
-            {
-                Some(m.calc_bounds().center())
-            }
-            _ => None,
-        })
-        .unwrap();
+    let center = photo_center(&controls, size);
     let _ = with_language(Language::Russian, || ctx.run(egui::RawInput {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
         modifiers: egui::Modifiers::SHIFT,
@@ -954,4 +959,40 @@ fn fin_selection_limits_the_group_colour_to_checked_fins() {
     expected.set_region_color(ColorRegion::Tail, spot.rgb);
     expected.set_region_color(ColorRegion::Dorsal, spot.rgb);
     assert_eq!(session.model.as_ref().unwrap().spec, expected);
+}
+
+#[test]
+fn photo_sampler_colours_checked_fins_in_one_edit() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    editor.studio.panel = Panel::Colour;
+    let initial = editor.spec;
+    let colour = [13, 228, 190];
+    editor.studio.photo = Some(Photo::new(
+        &ctx, image::RgbImage::from_pixel(120, 60, image::Rgb(colour)), &initial,
+    ));
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Все плавники"));
+    let out = frame(&ctx, &mut session, size, vec![]);
+    let checkbox = out.shapes.iter()
+        .skip_while(|s| !matches!(&s.shape, Shape::Text(t) if t.galley.text() == "Окрасить"))
+        .find_map(|s| match &s.shape {
+            Shape::Text(t) if t.galley.text() == "Хвост" => Some(t.pos + t.galley.size() * 0.5),
+            _ => None,
+        }).unwrap();
+    click(&ctx, &mut session, size, checkbox);
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Взять с фото"));
+    let out = frame(&ctx, &mut session, size, vec![]);
+    point(&out, "Выбранные плавники");
+    assert_eq!(session.model.as_ref().unwrap().spec, initial);
+    click(&ctx, &mut session, size, photo_center(&out, size));
+    let mut expected = initial;
+    for region in &FIN_REGIONS[1..] {
+        expected.set_region_color(*region, colour);
+    }
+    let editor = session.model.as_ref().unwrap();
+    assert_eq!(editor.spec, expected);
+    assert_eq!(editor.studio.undo.len(), 1);
 }

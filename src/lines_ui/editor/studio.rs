@@ -28,6 +28,7 @@ pub(super) struct Studio {
     previous_photo: Option<Photo>,
     error: Option<&'static str>,
     region: Option<ColorRegion>,
+    sample_fins: Option<[bool; 5]>,
     angle: InspectionAngle,
     animate: bool,
     compare_lengths: bool,
@@ -179,11 +180,19 @@ impl Studio {
                 ui.label(format!("{} {}", pick("Пятно", "Spot"), self.spot + 1));
             } else {
                 let region = self.region.get_or_insert(ColorRegion::Body);
+                let label = if self.sample_fins.is_some() {
+                    pick("Выбранные плавники", "Selected fins")
+                } else {
+                    region.label()
+                };
                 egui::ComboBox::from_id_salt("sample-region")
-                    .selected_text(region.label())
+                    .selected_text(label)
                     .show_ui(ui, |ui| {
                         for r in ColorRegion::ALL {
-                            ui.selectable_value(region, r, r.label());
+                            if ui.selectable_label(self.sample_fins.is_none() && *region == r, r.label()).clicked() {
+                                *region = r;
+                                self.sample_fins = None;
+                            }
                         }
                     });
             }
@@ -262,6 +271,8 @@ impl Studio {
         if self.panel == Panel::Spots {
             let spot = look.spots[self.spot].unwrap_or_else(new_spot);
             spec.set_spot(self.spot, Some(DecorativeSpot { rgb, ..spot }));
+        } else if let Some(selected) = self.sample_fins {
+            colour_fins(&mut spec, look, selected, rgb);
         } else {
             spec.set_region_color(self.region.unwrap_or(ColorRegion::Body), rgb);
         }
@@ -1218,13 +1229,16 @@ fn transfer_palette(ui: &mut Ui, pinned: &mut Vec<[u8; 3]>) {
 
 enum ColourTarget<'a> {
     Single([u8; 3]),
-    Fins(&'a mut [bool; 5]),
+    Fins {
+        selected: &'a mut [bool; 5],
+        sample: Option<&'a mut bool>,
+    },
 }
 
 fn colour_menu(ui: &mut Ui, look: Appearance, target: ColourTarget<'_>, label: &str) -> Option<[u8; 3]> {
     let current = match target {
         ColourTarget::Single(rgb) => Some(rgb),
-        ColourTarget::Fins(_) => None,
+        ColourTarget::Fins { .. } => None,
     };
     let mut selected = None;
     let input_id = ui.next_auto_id().with("hex-colour");
@@ -1232,7 +1246,7 @@ fn colour_menu(ui: &mut Ui, look: Appearance, target: ColourTarget<'_>, label: &
     let menu = egui::Popup::menu(&button)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
-        if let ColourTarget::Fins(fins) = target {
+        if let ColourTarget::Fins { selected: fins, sample } = target {
             let id = input_id.with("fin-selection");
             *fins = ui.data(|data| data.get_temp(id)).unwrap_or([true; 5]);
             ui.label(pick("Окрасить", "Colour"));
@@ -1243,6 +1257,11 @@ fn colour_menu(ui: &mut Ui, look: Appearance, target: ColourTarget<'_>, label: &
             ui.separator();
             if !fins.iter().any(|&active| active) {
                 ui.label(pick("Выберите хотя бы один плавник.", "Select at least one fin."));
+                return;
+            }
+            if let Some(sample) = sample && ui.button(pick("Взять с фото", "Sample from photo")).clicked() {
+                *sample = true;
+                ui.close();
                 return;
             }
         }
@@ -1367,12 +1386,14 @@ fn region_colour(
         if let Some(photo) = &mut studio.photo {
             if ui
                 .selectable_label(
-                    photo.mode == Mode::Sampler && studio.region.unwrap_or(ColorRegion::Body) == region,
+                    photo.mode == Mode::Sampler && studio.sample_fins.is_none()
+                        && studio.region.unwrap_or(ColorRegion::Body) == region,
                     region.label(),
                 )
                 .clicked()
             {
                 studio.region = Some(region);
+                studio.sample_fins = None;
                 photo.mode = Mode::Sampler;
             }
         } else {
@@ -1410,6 +1431,14 @@ const FIN_REGIONS: [ColorRegion; 5] = [
     ColorRegion::Pelvic,
 ];
 
+fn colour_fins(spec: &mut GenotypeSpec, look: Appearance, selected: [bool; 5], colour: [u8; 3]) {
+    for (region, active) in FIN_REGIONS.into_iter().zip(selected) {
+        if active && look.region_color(region) != colour {
+            spec.set_region_color(region, colour);
+        }
+    }
+}
+
 fn colours(
     ui: &mut Ui,
     spec: &mut GenotypeSpec,
@@ -1423,15 +1452,18 @@ fn colours(
         }
         cols[1].horizontal(|ui| {
             let mut selected = [true; 5];
-            if let Some(colour) = colour_menu(
-                ui, look, ColourTarget::Fins(&mut selected), pick("Все плавники", "All fins"),
-            ) {
-                for (region, active) in FIN_REGIONS.into_iter().zip(selected) {
-                    if active && look.region_color(region) != colour {
-                        spec.set_region_color(region, colour);
-                    }
-                }
+            let mut sample = false;
+            let target = ColourTarget::Fins {
+                selected: &mut selected,
+                sample: studio.photo.is_some().then_some(&mut sample),
+            };
+            if let Some(colour) = colour_menu(ui, look, target, pick("Все плавники", "All fins")) {
+                colour_fins(spec, look, selected, colour);
                 remember_colour(ui, colour);
+            }
+            if sample && let Some(photo) = &mut studio.photo {
+                studio.sample_fins = Some(selected);
+                photo.mode = Mode::Sampler;
             }
             if let Some((original, _)) = saved
                 && FIN_REGIONS.iter().any(|&region| spec.region_color_changed(region, original))
