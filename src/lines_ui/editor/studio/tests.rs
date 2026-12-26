@@ -492,3 +492,43 @@ fn keyboard_history_restores_the_model_and_leaves_text_editing_alone() {
     run(None, false, true);
     assert_eq!(run(Some(egui::Key::Z), false, true), edited);
 }
+
+#[test]
+fn comparing_saved_model_preserves_draft_and_history() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = egui::vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    let saved = editor.spec;
+    editor.spec.set_adult_measure(M::BodyDepth, 43);
+    let draft = editor.spec;
+    editor.studio.undo.push((saved, None));
+    let out = frame(&ctx, &mut session, size, vec![]);
+    let pos = point(&out, "Сравнить");
+    let mut saved_scale = 0.;
+    for pressed in [true, false] {
+        frame(&ctx, &mut session, size, vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]);
+        let editor = session.model.as_ref().unwrap();
+        assert_eq!(editor.studio.compare_saved, pressed);
+        let appearance = |model: GenotypeSpec| model.build().unwrap().appearance(Sex::Sire);
+        let (fish, scale) = editor.studio.portrait(
+            Sex::Sire, appearance(draft), Some(appearance(saved)), size,
+        );
+        let expected = if pressed { saved } else { draft };
+        assert_eq!(fish.dimension(M::BodyDepth), appearance(expected).dimension(M::BodyDepth));
+        if pressed {
+            saved_scale = scale;
+        } else {
+            assert_eq!(scale, saved_scale);
+        }
+        assert_eq!(editor.spec, draft);
+        assert_eq!(editor.studio.undo.len(), 1);
+    }
+}

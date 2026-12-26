@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 135
+
+- Hold Compare in the atlas editor to see the saved fish at the same angle and scale. Release to return to the draft.
+
 ## Build 134
 
 - Select any body profile point on the photo or in the list. Enter its X and Y offsets numerically, or reset that point while keeping the rest of the profile.

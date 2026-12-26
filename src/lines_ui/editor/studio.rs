@@ -31,6 +31,7 @@ pub(super) struct Studio {
     angle: InspectionAngle,
     animate: bool,
     compare_lengths: bool,
+    compare_saved: bool,
     spot: usize,
     undo: Vec<Change>,
     redo: Vec<Change>,
@@ -223,10 +224,34 @@ impl Studio {
         }
     }
 
+    fn portrait(
+        &self,
+        sex: Sex,
+        draft: Appearance,
+        saved: Option<Appearance>,
+        view: egui::Vec2,
+    ) -> (Appearance, f32) {
+        let fit = |fish| fish_art::line_portrait_limit(sex, fish, view * 0.94);
+        let mut scale = fit(draft);
+        let mut fish = draft;
+        if let Some(saved) = saved {
+            scale = scale.min(fit(saved));
+            if self.compare_saved {
+                fish = saved;
+            }
+        }
+        // Fit a 71 mm adult so length edits visibly scale the specimen.
+        if self.compare_lengths {
+            scale *= f32::from(fish.dimension(M::BodyLength)) / 71.;
+        }
+        (fish, scale)
+    }
+
     fn preview(
         &mut self,
         ui: &mut Ui,
         look: Appearance,
+        saved: Option<Appearance>,
         spec: &mut GenotypeSpec,
         standard: TailForm,
         height: f32,
@@ -246,26 +271,26 @@ impl Studio {
                 .on_hover_text(pick("Потяните, чтобы повернуть", "Drag to rotate"));
             let painter = ui.painter_at(rect);
             aquarium::observation_water(&painter, rect, time);
-            let size = |fish: Appearance, compare_lengths: bool| {
-                let fit = fish_art::line_portrait_limit(sex, fish, view * 0.94);
-                // Fit a 71 mm adult with this shape so length edits visibly
-                // scale the specimen instead of zooming it back to full size.
-                if compare_lengths {
-                    fit * f32::from(fish.dimension(M::BodyLength)) / 71.
-                } else {
-                    fit
-                }
-            };
+            let (portrait, scale) = self.portrait(sex, look, saved, view);
             fish_art::inspect_line(
                 &painter,
                 sex,
-                look,
+                portrait,
                 rect.center(),
-                size(look, self.compare_lengths),
+                scale,
                 fish_art::BroodAge::ADULT,
                 self.angle,
                 time,
             );
+            if self.compare_saved && saved.is_some() {
+                painter.text(
+                    rect.left_top() + vec2(10., 8.),
+                    egui::Align2::LEFT_TOP,
+                    pick("Сохранённая модель", "Saved model"),
+                    egui::FontId::proportional(15.),
+                    egui::Color32::WHITE,
+                );
+            }
             crate::appearance::control_row(ui, |ui| {
                 if ui.button(pick("Сбоку", "Side")).clicked() {
                     self.angle = self.side();
@@ -342,7 +367,7 @@ impl Studio {
                     sex,
                     reference,
                     rect.center(),
-                    size(reference, self.compare_lengths),
+                    self.portrait(sex, reference, None, view).1,
                     time,
                 );
                 small(
@@ -492,6 +517,13 @@ impl AtlasEditor {
             if !catalogue.models.is_persistent() && catalogue.models.load_error().is_none() {
                 ui.weak(pick("Только на этот сеанс", "This session only"));
             }
+            self.studio.compare_saved = ui
+                .add_enabled(self.spec != saved, egui::Button::new(pick("Сравнить", "Compare")))
+                .on_hover_text(pick(
+                    "Удерживайте, чтобы увидеть сохранённую модель в том же ракурсе.",
+                    "Hold to see the saved model from the same angle.",
+                ))
+                .is_pointer_button_down_on();
             if self.spec != saved {
                 ui.weak(pick("Есть изменения", "Unsaved changes"));
             } else if !self.message.is_empty() {
@@ -606,7 +638,12 @@ impl AtlasEditor {
         };
         let height = (ui.available_height() - reserve)
             .clamp(100., (ui.available_width() * 0.30).clamp(150., 390.));
-        studio.preview(ui, look, spec, self.standard, height, t);
+        let saved_look = if *spec != saved {
+            saved.build().ok().map(|genome| genome.appearance(sex))
+        } else {
+            None
+        };
+        studio.preview(ui, look, saved_look, spec, self.standard, height, t);
         ui.separator();
         crate::appearance::control_row(ui, |ui| {
             for (panel, label) in [
