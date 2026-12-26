@@ -661,3 +661,35 @@ fn focus_point_centres_the_landmark_and_preserves_a_closer_zoom() {
     assert_eq!(view.scale, closer);
     assert_eq!(spec, initial);
 }
+
+#[test]
+fn focus_ray_frames_the_full_bend_without_editing_the_fish() {
+    let ctx = Context::default();
+    let mut spec = GenotypeSpec::from_strain(Strain::ScarletFan, Sex::Sire);
+    let mut photo = Photo::new(&ctx, example(spec.sex), &spec);
+    photo.group = 2;
+    photo.edit_rays = true;
+    photo.selected_ray = 4;
+    photo.fit(&mut spec);
+    spec.set_fin_ray_bend(4, 4, Some([500, 900]));
+    let original = spec;
+    let look = photo.guide_look(spec.build().unwrap().appearance(spec.sex));
+    let guides = photo.ray_guides(spec.sex, &look).unwrap();
+    let bounds = guides.ray_bounds(4);
+    photo.camera = Camera::FocusRay(bounds);
+    photo.solo_ray = true;
+    let out = draw_frame(&ctx, &mut photo, &mut spec, vec![]);
+    let Camera::Manual(view) = photo.camera else { panic!("expected close-up") };
+    let area = Rect::from_min_size(pos2(100., 100.), vec2(760., 400.));
+    for point in bounds.into_iter().chain(guides.points[4]) {
+        assert!(area.shrink(15.).contains(view.project(area, point)));
+    }
+    let bend = out.shapes.iter().find_map(|s| match &s.shape {
+        Shape::Path(p) if p.closed && p.points.len() == 4 && p.stroke.width == 2. =>
+            Some(Rect::from_points(&p.points).center()),
+        _ => None,
+    }).expect("bend handle");
+    assert!(area.shrink(15.).contains(bend));
+    assert!(view.focus.distance(bounds[0].lerp(bounds[1], 0.5)) < 0.01);
+    assert_eq!(spec, original);
+}

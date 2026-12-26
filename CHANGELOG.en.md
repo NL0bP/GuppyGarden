@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 143
+
+- Select a fin ray in the atlas editor and click Focus ray to frame the entire ray, including its bend, in the photo.
+
 ## Build 142
 
 - Select a body profile point in the atlas editor and click Focus point to zoom in and centre it in the photo.

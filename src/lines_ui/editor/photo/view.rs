@@ -41,6 +41,7 @@ pub(super) enum Camera {
     #[default]
     Fit,
     FocusPart,
+    FocusRay([Pos2; 2]),
     FocusPoint { point: Pos2, previous_scale: f32 },
     Manual(View),
 }
@@ -121,6 +122,17 @@ impl Photo {
         let mut view = match self.camera {
             Camera::Fit => fit,
             Camera::Manual(view) => view,
+            Camera::FocusRay([min, max]) => {
+                let bounds = Rect::from_min_max(min, max);
+                let extent = bounds.size().max(vec2(1., 1.));
+                let frame = area.shrink(16.).size().max(vec2(1., 1.));
+                let view = View {
+                    focus: bounds.center(),
+                    scale: (frame.x / extent.x).min(frame.y / extent.y).min(fit.scale * 64.),
+                };
+                self.camera = Camera::Manual(view);
+                view
+            }
             Camera::FocusPoint { point, previous_scale } => {
                 let view = View {
                     focus: point,

@@ -551,6 +551,16 @@ impl Photo {
             spec.set_fin_ray_bend(index, ray, Some(bend_offset));
             self.reveal_ray = true;
         }
+        if ui.button(pick("К лучу", "Focus ray"))
+            .on_hover_text(pick(
+                "Показать выбранный луч целиком, включая изгиб.",
+                "Frame the entire selected ray, including its bend.",
+            ))
+            .clicked()
+        {
+            self.camera = Camera::FocusRay(guides.ray_bounds(ray));
+            ui.ctx().request_repaint();
+        }
         if ui.add_enabled(
             look.fin_ray_bend(index, ray).is_some(),
             egui::Button::new(pick("Сбросить изгиб", "Reset bend")),

@@ -8,6 +8,10 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
+## What's New in Build 143
+
+- Select a fin ray in the atlas editor and click Focus ray to frame the entire ray, including its bend, in the photo.
+
 ## What's New in Build 142
 
 - Select a body profile point in the atlas editor and click Focus point to zoom in and centre it in the photo.
@@ -15,10 +19,6 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 ## What's New in Build 141
 
 - The atlas editor highlights changed spot numbers. Select a number and click Restore spot to recover the saved pattern at that position.
-
-## What's New in Build 140
-
-- In Spots, turn on Selected only to temporarily hide the other decorative spots. Hover over a spot number to see its colour and coordinates.
 
 ## Play in Browser
 
