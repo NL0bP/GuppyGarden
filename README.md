@@ -8,6 +8,10 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
+## What's New in Build 145
+
+- In Rays mode, a dot marks rays with adjusted endpoints or bends. Hover over a number in the list to see ray length and angle.
+
 ## What's New in Build 144
 
 - In Rays mode, use the left and right arrow keys to move between adjacent rays along the fin rim.
@@ -15,10 +19,6 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 ## What's New in Build 143
 
 - Select a fin ray in the atlas editor and click Focus ray to frame the entire ray, including its bend, in the photo.
-
-## What's New in Build 142
-
-- Select a body profile point in the atlas editor and click Focus point to zoom in and centre it in the photo.
 
 ## Play in Browser
 

@@ -729,3 +729,32 @@ fn arrow_keys_cycle_rays_in_rim_order_and_respect_text_focus() {
         assert_eq!(spec, initial);
     }
 }
+
+#[test]
+fn ray_selector_marks_endpoint_and_bend_edits_until_reset() {
+    use crate::fish_art::ray_layout::ORDER;
+    let ctx = Context::default();
+    let mut spec = GenotypeSpec::from_strain(Strain::ScarletFan, Sex::Sire);
+    let mut photo = Photo::new(&ctx, example(spec.sex), &spec);
+    photo.group = 2;
+    photo.edit_rays = true;
+    photo.fit_fin(&mut spec, 4);
+    spec.set_fin_ray(4, ORDER[0], Some([[0, 0], [20, 10]]));
+    spec.set_fin_ray_bend(4, ORDER[1], Some([5, 15]));
+    for edited in [true, false] {
+        let out = ctx.run(RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1600., 700.))),
+            ..Default::default()
+        }, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.horizontal(|ui| photo.ray_controls(ui, &mut spec));
+            });
+        });
+        for number in [1, 2] {
+            let label = if edited { format!("{number} •") } else { number.to_string() };
+            assert!(out.shapes.iter().any(|s| matches!(&s.shape, Shape::Text(t) if t.galley.text() == label)));
+        }
+        spec.set_fin_ray(4, ORDER[0], None);
+        spec.set_fin_ray_bend(4, ORDER[1], None);
+    }
+}

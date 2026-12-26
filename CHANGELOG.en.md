@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 145
+
+- In Rays mode, a dot marks rays with adjusted endpoints or bends. Hover over a number in the list to see ray length and angle.
+
 ## Build 144
 
 - In Rays mode, use the left and right arrow keys to move between adjacent rays along the fin rim.

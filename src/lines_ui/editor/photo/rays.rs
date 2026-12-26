@@ -428,12 +428,35 @@ impl Photo {
         let unit = axis.length() / 100.;
         let ray_name = pick("Луч", "Ray");
         let previous = self.selected_ray;
+        let ray_angle = |vector: egui::Vec2| {
+            if vector == egui::Vec2::ZERO {
+                0.
+            } else {
+                vector.dot(up).atan2(-vector.dot(axis)).to_degrees()
+            }
+        };
+        let ray_label = |ray| {
+            let number = ray_layout::number(ray);
+            if look.fin_ray(index, ray).is_some() || look.fin_ray_bend(index, ray).is_some() {
+                format!("{number} •")
+            } else {
+                number.to_string()
+            }
+        };
         let select = |ui: &mut Ui, selected: &mut usize| {
-            for (i, ray) in ray_layout::ORDER.into_iter().enumerate() {
+            for ray in ray_layout::ORDER {
                 let [base, tip] = guides.points[ray];
-                let length = tip.distance(base) / unit;
-                ui.selectable_value(selected, ray, (i + 1).to_string())
-                    .on_hover_text(format!("{ray_name} {} · {length:.1}%", i + 1));
+                let vector = tip - base;
+                let length = vector.length() / unit;
+                let angle = ray_angle(vector);
+                let mut hint = format!("{ray_name} {} · {length:.1}% · {angle:.1}°", ray_layout::number(ray));
+                if look.fin_ray(index, ray).is_some() {
+                    hint.push_str(pick("\nИзменены концы", "\nAdjusted endpoints"));
+                }
+                if look.fin_ray_bend(index, ray).is_some() {
+                    hint.push_str(pick("\nИзменён изгиб", "\nAdjusted bend"));
+                }
+                ui.selectable_value(selected, ray, ray_label(ray)).on_hover_text(hint);
             }
         };
         let (mut back, mut forward) = if !ui.ctx().wants_keyboard_input()
@@ -460,14 +483,17 @@ impl Photo {
                     .clicked();
             }
             egui::ComboBox::from_id_salt("photo-ray")
-                .width(78.)
+                .width(88.)
                 .selected_text(format!(
                     "{ray_name} {}",
-                    ray_layout::number(self.selected_ray)
+                    ray_label(self.selected_ray)
                 ))
                 .show_ui(ui, |ui| select(ui, &mut self.selected_ray))
                 .response
-                .on_hover_text(pick("Переключайте лучи клавишами ← и →", "Use ← and → to switch rays"));
+                .on_hover_text(pick(
+                    "• — луч с индивидуальной настройкой. Переключайте лучи клавишами ← и →.",
+                    "• marks an adjusted ray. Use ← and → to switch rays.",
+                ));
             if width >= 485. {
                 forward |= ui.button("→")
                     .on_hover_text(pick("Следующий луч · →", "Next ray · →"))
@@ -484,11 +510,7 @@ impl Photo {
         self.reveal_ray |= ray != previous;
         let vector = tip - base;
         let mut length = vector.length() / unit;
-        let mut angle = if base == tip {
-            0.
-        } else {
-            vector.dot(up).atan2(-vector.dot(axis)).to_degrees()
-        };
+        let mut angle = ray_angle(vector);
         let changed = ui.push_id(("ray", index, ray), |ui| {
             let label = ui.label(pick("Длина", "Length"));
             let resized = ui.add(
