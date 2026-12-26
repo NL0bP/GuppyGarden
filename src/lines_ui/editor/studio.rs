@@ -1134,6 +1134,54 @@ fn colour_swatches(ui: &mut Ui, title: &str, colours: &[[u8; 3]], rgb: &mut [u8;
     ui.separator();
 }
 
+fn palette_code(colours: &[[u8; 3]]) -> String {
+    colours.iter().map(|[r, g, b]| format!("#{r:02X}{g:02X}{b:02X}"))
+        .collect::<Vec<_>>().join(" ")
+}
+
+fn merge_palette(pinned: &[[u8; 3]], text: &str) -> Result<Vec<[u8; 3]>, &'static str> {
+    let mut result = pinned.to_vec();
+    for token in text.split_whitespace() {
+        let colour = parse_hex_colour(token)
+            .ok_or_else(|| pick("Проверьте HEX-коды.", "Check the hex codes."))?;
+        if !result.contains(&colour) {
+            if result.len() == 8 {
+                return Err(pick("В палитре только восемь мест.", "The palette holds eight colours."));
+            }
+            result.push(colour);
+        }
+    }
+    Ok(result)
+}
+
+fn transfer_palette(ui: &mut Ui, pinned: &mut Vec<[u8; 3]>) {
+    ui.collapsing(pick("Перенос палитры", "Transfer palette"), |ui| {
+        let id = ui.id().with("palette-text");
+        let mut text = ui.data_mut(|data| data.get_temp::<String>(id)).unwrap_or_default();
+        if ui.add_enabled(!pinned.is_empty(), egui::Button::new(pick("Копировать палитру", "Copy palette"))).clicked() {
+            ui.ctx().copy_text(palette_code(pinned));
+        }
+        ui.add(egui::TextEdit::multiline(&mut text)
+            .desired_width(210.)
+            .desired_rows(2)
+            .hint_text("#0AB3FF #FFCC22"));
+        if !text.trim().is_empty() {
+            match merge_palette(pinned, &text) {
+                Ok(merged) => {
+                    if ui.add_enabled(merged != *pinned, egui::Button::new(pick("Добавить цвета", "Add colours"))).clicked() {
+                        *pinned = merged;
+                        text.clear();
+                    }
+                }
+                Err(message) => {
+                    ui.colored_label(ui.visuals().error_fg_color, message);
+                }
+            }
+        }
+        ui.data_mut(|data| data.insert_temp(id, text));
+    });
+}
+
 fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
     let input_id = ui.next_auto_id().with("hex-colour");
     let menu = ui.menu_button(label, |ui| {
@@ -1193,8 +1241,11 @@ fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
             } else {
                 pinned.push(*rgb);
             }
-            let slots: [Option<[u8; 3]>; 8] = std::array::from_fn(|i| pinned.get(i).copied());
-            ui.data_mut(|data| data.insert_temp(pinned_colours_id(), slots));
+        }
+        transfer_palette(ui, &mut pinned);
+        let updated: [Option<[u8; 3]>; 8] = std::array::from_fn(|i| pinned.get(i).copied());
+        if updated != slots {
+            ui.data_mut(|data| data.insert_temp(pinned_colours_id(), updated));
         }
         colour_swatches(ui, pick("Закреплённые цвета", "Pinned colours"), &pinned, rgb);
         let recent = ui.data_mut(|data| data.get_temp::<Vec<[u8; 3]>>(recent_colours_id()))

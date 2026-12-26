@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 153
+
+- Open Transfer palette in the colour menu to copy your pinned shades or paste space-separated hex codes and select Add colours.
+
 ## Build 152
 
 - Pinned colours in the atlas editor now persist between launches with the display settings.

@@ -840,3 +840,16 @@ fn pinning_a_colour_survives_recent_history_and_does_not_edit_the_fish() {
     assert!(editor.studio.undo.is_empty());
     assert!(ctx.data(|data| data.get_temp::<[Option<[u8; 3]>; 8]>(pinned_colours_id())).unwrap().iter().all(Option::is_none));
 }
+
+#[test]
+fn palette_transfer_round_trips_and_merges_without_overwriting_existing_colours() {
+    let colours = [[0, 0, 0], [10, 179, 255], [255, 204, 34]];
+    let code = palette_code(&colours);
+    assert_eq!(code, "#000000 #0AB3FF #FFCC22");
+    assert_eq!(merge_palette(&[], &code).unwrap(), colours);
+    assert_eq!(merge_palette(&colours[..1], "000000\n0ab3ff #ffcc22").unwrap(), colours);
+    assert!(merge_palette(&colours, "#123456 invalid").is_err());
+    let full: Vec<_> = (0..8).map(|n| [n, 0, 0]).collect();
+    assert!(merge_palette(&full, "#000000 #123456").is_err());
+    assert_eq!(merge_palette(&full, "#000000").unwrap(), full);
+}
