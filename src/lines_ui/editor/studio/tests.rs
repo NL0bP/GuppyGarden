@@ -568,3 +568,26 @@ fn compare_key_tracks_hold_and_ignores_copy() {
         assert_eq!(editor.spec, draft);
     }
 }
+
+#[test]
+fn double_click_restores_one_saved_measure_and_undo_restores_draft() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    editor.studio.panel = Panel::Body;
+    let original = displayed_measure(&editor.spec, M::BodyDepth);
+    editor.spec.set_adult_measure(M::BodyDepth, 43);
+    editor.spec.set_adult_measure(M::HeadWidth, 39);
+    let draft = editor.spec;
+    let out = frame(&ctx, &mut session, size, vec![]);
+    let pos = point(&out, "Высота корпуса, %");
+    click(&ctx, &mut session, size, pos);
+    assert_eq!(session.model.as_ref().unwrap().spec, draft);
+    click(&ctx, &mut session, size, pos);
+    let editor = session.model.as_ref().unwrap();
+    assert_eq!(displayed_measure(&editor.spec, M::BodyDepth), original);
+    assert_eq!(displayed_measure(&editor.spec, M::HeadWidth), displayed_measure(&draft, M::HeadWidth));
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Отменить"));
+    assert_eq!(session.model.as_ref().unwrap().spec, draft);
+}

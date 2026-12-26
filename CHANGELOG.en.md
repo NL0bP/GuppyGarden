@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 137
+
+- The atlas editor highlights changed measurements. Hover over a label to see the saved value and double-click to restore it.
+
 ## Build 136
 
 - Hold C in the atlas editor to compare the draft with the saved fish without moving the pointer.

@@ -8,6 +8,10 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
+## What's New in Build 137
+
+- The atlas editor highlights changed measurements. Hover over a label to see the saved value and double-click to restore it.
+
 ## What's New in Build 136
 
 - Hold C in the atlas editor to compare the draft with the saved fish without moving the pointer.
@@ -15,10 +19,6 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 ## What's New in Build 135
 
 - Hold Compare in the atlas editor to see the saved fish at the same angle and scale. Release to return to the draft.
-
-## What's New in Build 134
-
-- Select any body profile point on the photo or in the list. Enter its X and Y offsets numerically, or reset that point while keeping the rest of the profile.
 
 ## Play in Browser
 

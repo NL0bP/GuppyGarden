@@ -709,7 +709,7 @@ impl AtlasEditor {
                     ui.columns(3, |cols| {
                         sliders(
                             &mut cols[0],
-                            spec,
+                            spec, saved_look,
                             &[
                                 M::BodyLength,
                                 M::BodyDepth,
@@ -721,7 +721,7 @@ impl AtlasEditor {
                             ],
                         );
                         fin_forms(&mut cols[0], spec, look);
-                        sliders(&mut cols[1], spec, FIN_MEASURES);
+                        sliders(&mut cols[1], spec, saved_look, FIN_MEASURES);
                         cols[2].strong(pick("Окраска", "Colours"));
                         for region in ColorRegion::ALL {
                             region_colour(&mut cols[2], spec, look, studio, region);
@@ -733,12 +733,12 @@ impl AtlasEditor {
                 Panel::Body => ui.columns(2, |cols| {
                     sliders(
                         &mut cols[0],
-                        spec,
+                        spec, saved_look,
                         &[M::BodyLength, M::BodyDepth, M::BodyWidth, M::Peduncle],
                     );
                     sliders(
                         &mut cols[1],
-                        spec,
+                        spec, saved_look,
                         &[M::HeadLength, M::HeadDepth, M::HeadWidth],
                     );
                     small(
@@ -749,7 +749,7 @@ impl AtlasEditor {
                         ),
                     );
                 }),
-                Panel::Fins => fins(ui, spec, look),
+                Panel::Fins => fins(ui, spec, look, saved_look),
                 Panel::Colour => colours(ui, spec, look, studio),
                 Panel::Pattern => markings::controls(ui, spec),
                 Panel::Spots => spots(ui, spec, look, &mut studio.spot),
@@ -894,7 +894,7 @@ fn dimension_control(ui: &mut Ui, value: &mut u16, min: u16, track: u16, max: u1
     *value != before
 }
 
-fn sliders(ui: &mut Ui, spec: &mut GenotypeSpec, measures: &[M]) {
+fn sliders(ui: &mut Ui, spec: &mut GenotypeSpec, saved_look: Option<Appearance>, measures: &[M]) {
     for &measure in measures {
         ui.push_id(measure as u8, |ui| {
             let mut value = displayed_measure(spec, measure);
@@ -905,11 +905,32 @@ fn sliders(ui: &mut Ui, spec: &mut GenotypeSpec, measures: &[M]) {
             ui.horizontal(|ui| {
                 let width = ui.available_width();
                 let label = measure.label();
-                ui.add_sized(
+                let saved = saved_look.map(|fish| fish.dimension(measure))
+                    .filter(|&original| original != value);
+                let mut text = egui::RichText::new(label);
+                if saved.is_some() {
+                    text = text.strong().color(ui.visuals().hyperlink_color);
+                }
+                let response = ui.add_sized(
                     vec2((width * 0.49).min(210.), ui.spacing().interact_size.y),
-                    egui::Label::new(label).halign(egui::Align::Min).truncate(),
-                )
-                .on_hover_text(label);
+                    egui::Label::new(text).halign(egui::Align::Min).truncate()
+                        .sense(egui::Sense::click()),
+                );
+                if let Some(original) = saved {
+                    let hint = guppy_garden::localized_format!(
+                        "{} · Сохранено: {}. Дважды щёлкните, чтобы вернуть значение.",
+                        "{} · Saved: {}. Double-click to restore.",
+                        label, original
+                    );
+                    if response.on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text(hint).double_clicked()
+                    {
+                        set_displayed_measure(spec, measure, original);
+                        value = original;
+                    }
+                } else {
+                    response.on_hover_text(label);
+                }
                 ui.spacing_mut().slider_width = (ui.available_width() - 62.).max(40.);
                 if dimension_control(ui, &mut value, min, track, max) {
                     set_displayed_measure(spec, measure, value);
@@ -966,11 +987,11 @@ fn fin_forms(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance) {
     });
 }
 
-fn fins(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance) {
+fn fins(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance, saved_look: Option<Appearance>) {
     ui.columns(2, |cols| {
         fin_forms(&mut cols[0], spec, look);
-        sliders(&mut cols[0], spec, &FIN_MEASURES[..4]);
-        sliders(&mut cols[1], spec, &FIN_MEASURES[4..]);
+        sliders(&mut cols[0], spec, saved_look, &FIN_MEASURES[..4]);
+        sliders(&mut cols[1], spec, saved_look, &FIN_MEASURES[4..]);
     });
 }
 
