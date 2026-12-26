@@ -1112,9 +1112,7 @@ fn remember_colour(ui: &Ui, colour: [u8; 3]) {
     });
 }
 
-fn pinned_colours_id() -> egui::Id {
-    egui::Id::new("atlas-pinned-colours")
-}
+use crate::appearance::pinned_colours_id;
 
 fn colour_swatches(ui: &mut Ui, title: &str, colours: &[[u8; 3]], rgb: &mut [u8; 3]) {
     if colours.is_empty() {
@@ -1170,8 +1168,9 @@ fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
         });
         ui.data_mut(|data| data.insert_temp(input_id, code));
         ui.separator();
-        let mut pinned = ui.data_mut(|data| data.get_temp::<Vec<[u8; 3]>>(pinned_colours_id()))
+        let slots = ui.data(|data| data.get_temp::<[Option<[u8; 3]>; 8]>(pinned_colours_id()))
             .unwrap_or_default();
+        let mut pinned: Vec<_> = slots.into_iter().flatten().collect();
         let current = pinned.iter().position(|colour| colour == rgb);
         let label = if current.is_some() {
             pick("Открепить", "Unpin")
@@ -1180,8 +1179,8 @@ fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
         };
         if ui.add_enabled(current.is_some() || pinned.len() < 8, egui::Button::new(label))
             .on_hover_text(pick(
-                "Текущий цвет рыбки · до восьми оттенков на этот сеанс.",
-                "Current fish colour · up to eight shades for this session.",
+                "Текущий цвет рыбки · до восьми оттенков в палитре.",
+                "Current fish colour · up to eight shades in the palette.",
             ))
             .on_disabled_hover_text(pick(
                 "Открепите один из восьми цветов, чтобы освободить место.",
@@ -1194,7 +1193,8 @@ fn colour_menu(ui: &mut Ui, look: Appearance, rgb: &mut [u8; 3], label: &str) {
             } else {
                 pinned.push(*rgb);
             }
-            ui.data_mut(|data| data.insert_temp(pinned_colours_id(), pinned.clone()));
+            let slots: [Option<[u8; 3]>; 8] = std::array::from_fn(|i| pinned.get(i).copied());
+            ui.data_mut(|data| data.insert_temp(pinned_colours_id(), slots));
         }
         colour_swatches(ui, pick("Закреплённые цвета", "Pinned colours"), &pinned, rgb);
         let recent = ui.data_mut(|data| data.get_temp::<Vec<[u8; 3]>>(recent_colours_id()))

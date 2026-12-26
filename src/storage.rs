@@ -446,6 +446,22 @@ mod tests {
     }
 
     #[test]
+    fn display_settings_restore_pinned_colours_and_accept_older_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let slots = SaveSlots::in_directory(dir.path());
+        fs::write(&slots.display, br#"{"light":true,"zoom":125,"line_fish_3d":false}"#).unwrap();
+        let mut display = slots.load_display();
+        assert_eq!(display.pinned_colours, [None; 8]);
+        assert_eq!(display.effective_zoom(1280.), 125);
+        assert!(!display.line_fish_3d);
+        display.pinned_colours[0] = Some([10, 179, 255]);
+        display.pinned_colours[1] = Some([0, 0, 0]);
+        slots.save_display(display).unwrap();
+        let reopened = SaveSlots::in_directory(dir.path()).load_display();
+        assert!(reopened == display);
+    }
+
+    #[test]
     fn nursery_save_uses_version_five_for_a_background_estimate() {
         use guppy_garden::lineage::{Genome, Strain};
 

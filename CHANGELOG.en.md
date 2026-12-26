@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 152
+
+- Pinned colours in the atlas editor now persist between launches with the display settings.
+
 ## Build 151
 
 - Click Pin in the atlas editor’s colour menu to keep the current shade in your palette for the session. You can pin up to eight colours.

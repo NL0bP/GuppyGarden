@@ -828,8 +828,8 @@ fn pinning_a_colour_survives_recent_history_and_does_not_edit_the_fish() {
             }
         });
     });
-    let pinned = ctx.data(|data| data.get_temp::<Vec<[u8; 3]>>(pinned_colours_id())).unwrap();
-    assert_eq!(pinned, vec![new_spot().rgb]);
+    let pinned = ctx.data(|data| data.get_temp::<[Option<[u8; 3]>; 8]>(pinned_colours_id())).unwrap();
+    assert_eq!(pinned[0], Some(new_spot().rgb));
     let out = frame(&ctx, &mut session, size, vec![]);
     click(&ctx, &mut session, size, point(&out, "Взять цвет"));
     let out = frame(&ctx, &mut session, size, vec![]);
@@ -838,5 +838,5 @@ fn pinning_a_colour_survives_recent_history_and_does_not_edit_the_fish() {
     let editor = session.model.as_ref().unwrap();
     assert_eq!(editor.spec, initial);
     assert!(editor.studio.undo.is_empty());
-    assert!(ctx.data(|data| data.get_temp::<Vec<[u8; 3]>>(pinned_colours_id())).unwrap().is_empty());
+    assert!(ctx.data(|data| data.get_temp::<[Option<[u8; 3]>; 8]>(pinned_colours_id())).unwrap().iter().all(Option::is_none));
 }

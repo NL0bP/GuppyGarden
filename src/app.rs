@@ -395,7 +395,6 @@ impl Nursery {
     }
 
     fn toolbar(&mut self, ui: &mut Ui, collapse_by_brand: bool) {
-        let previous = self.display;
         use appearance::{HEADER_GROUP_GAP, HEADER_GROUP_HEIGHT};
         use egui::{Align, Layout, vec2};
 
@@ -450,6 +449,9 @@ impl Nursery {
                 }
             }
         });
+    }
+
+    fn save_display_changes(&mut self, ui: &Ui, previous: DisplaySettings) {
         if self.display != previous {
             self.display_notice = self.saves.as_ref().and_then(|slots| {
                 // Native writes use the nursery's directory lock. Browser preferences
@@ -626,6 +628,9 @@ pub(crate) fn set_line_fish_mode(ctx: &egui::Context, enabled: bool) {
 }
 
 pub(super) fn render_app(ui: &mut Ui, nursery: &mut Nursery, time: f32) {
+    let previous = nursery.display;
+    let palette_id = appearance::pinned_colours_id();
+    ui.data_mut(|data| data.insert_temp(palette_id, previous.pinned_colours));
     set_line_fish_mode(ui.ctx(), nursery.display.line_fish_3d);
     with_language(nursery.language, || {
         nursery.history.record(nursery.location());
@@ -638,6 +643,9 @@ pub(super) fn render_app(ui: &mut Ui, nursery: &mut Nursery, time: f32) {
             nursery.history.record(nursery.location());
         }
     });
+    nursery.display.pinned_colours = ui.data(|data| data.get_temp(palette_id))
+        .unwrap_or(previous.pinned_colours);
+    nursery.save_display_changes(ui, previous);
     if let Some(language) = nursery.history.requested_language.take() {
         nursery.language = language;
         if let Some(location) = nursery.help.location() {

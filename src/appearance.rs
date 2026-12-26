@@ -15,6 +15,7 @@ pub(crate) struct DisplaySettings {
     light: bool,
     zoom: Option<u16>,
     pub(crate) line_fish_3d: bool,
+    pub(crate) pinned_colours: [Option<[u8; 3]>; 8],
 }
 
 impl Default for DisplaySettings {
@@ -23,8 +24,13 @@ impl Default for DisplaySettings {
             light: false,
             zoom: None,
             line_fish_3d: true,
+            pinned_colours: [None; 8],
         }
     }
+}
+
+pub(crate) fn pinned_colours_id() -> egui::Id {
+    egui::Id::new("atlas-pinned-colours")
 }
 
 impl DisplaySettings {
