@@ -287,6 +287,39 @@ impl Studio {
         (fish, scale)
     }
 
+    fn sample_readout(&self, ui: &mut Ui, look: Appearance, sampled: [u8; 3]) {
+        let current = if self.panel == Panel::Spots {
+            look.spots[self.spot].map(|spot| spot.rgb)
+        } else if let Some(selected) = self.sample_fins {
+            let mut colours = FIN_REGIONS.into_iter().zip(selected)
+                .filter(|&(_, active)| active)
+                .map(|(region, _)| look.region_color(region));
+            colours.next().filter(|&first| colours.all(|rgb| rgb == first))
+        } else {
+            Some(look.region_color(self.region.unwrap_or(ColorRegion::Body)))
+        };
+        let swatch = |ui: &mut Ui, [r, g, b]: [u8; 3]| {
+            let (rect, _) = ui.allocate_exact_size(vec2(16., 16.), egui::Sense::hover());
+            ui.painter().rect_filled(rect, 3., egui::Color32::from_rgb(r, g, b));
+            ui.painter().rect_stroke(rect, 3., ui.visuals().widgets.inactive.bg_stroke, egui::StrokeKind::Inside);
+            ui.monospace(format!("#{r:02X}{g:02X}{b:02X}"));
+        };
+        crate::appearance::control_row(ui, |ui| {
+            if let Some(rgb) = current {
+                swatch(ui, rgb);
+            } else if self.panel == Panel::Spots {
+                ui.label(pick("Новое пятно", "New spot"));
+            } else if self.sample_fins == Some([false; 5]) {
+                ui.label(pick("Выберите плавники", "Select fins"));
+                return;
+            } else {
+                ui.label(pick("Разные цвета", "Mixed colours"));
+            }
+            ui.label("→");
+            swatch(ui, sampled);
+        });
+    }
+
     fn sampled_model(&self, mut spec: GenotypeSpec, look: Appearance, rgb: [u8; 3]) -> GenotypeSpec {
         if self.panel == Panel::Spots {
             let spot = look.spots[self.spot].unwrap_or_else(new_spot);
@@ -374,6 +407,8 @@ impl Studio {
                         };
                         ui.add(egui::Label::new(egui::RichText::new(hint).size(13.).weak()).truncate());
                     });
+                } else if let Some(rgb) = photo.hover_colour {
+                    self.sample_readout(ui, look, rgb);
                 } else {
                     small(ui, photo.hint());
                 }

@@ -279,7 +279,7 @@ fn studio_samples_a_spot_without_repainting_the_body() {
     click(&ctx, &mut session, size, point(&tabs, "Пятна"));
     let controls = frame(&ctx, &mut session, size, vec![]);
     let center = photo_center(&controls, size);
-    let _ = with_language(Language::Russian, || ctx.run(egui::RawInput {
+    let preview = with_language(Language::Russian, || ctx.run(egui::RawInput {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
         modifiers: egui::Modifiers::SHIFT,
         events: vec![Event::PointerMoved(center)],
@@ -288,6 +288,8 @@ fn studio_samples_a_spot_without_repainting_the_body() {
         crate::app::set_line_fish_mode(ctx, true);
         egui::CentralPanel::default().show(ctx, |ui| session.show(ui, 0.));
     }));
+    point(&preview, "Новое пятно");
+    point(&preview, "#0DE4BE");
     let editor = session.model.as_ref().unwrap();
     assert_eq!(editor.studio.photo.as_ref().unwrap().preview_colour, Some([13, 228, 190]));
     assert_eq!(editor.spec, original);
@@ -1026,4 +1028,34 @@ fn sampler_group_can_be_changed_in_the_target_menu() {
     assert_eq!(editor.studio.sample_fins, Some([false, true, true, true, true]));
     assert_eq!(editor.spec, initial);
     assert!(editor.studio.undo.is_empty());
+}
+
+#[test]
+fn sampler_readout_compares_current_and_hovered_colours_without_applying_them() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    editor.studio.panel = Panel::Colour;
+    editor.spec.set_region_color(ColorRegion::Body, [10, 179, 255]);
+    let initial = editor.spec;
+    let mut photo = Photo::new(
+        &ctx, image::RgbImage::from_pixel(120, 60, image::Rgb([13, 228, 190])), &initial,
+    );
+    photo.mode = Mode::Sampler;
+    editor.studio.photo = Some(photo);
+    let out = frame(&ctx, &mut session, size, vec![]);
+    let center = photo_center(&out, size);
+    let out = frame(&ctx, &mut session, size, vec![Event::PointerMoved(center)]);
+    point(&out, "#0AB3FF");
+    point(&out, "#0DE4BE");
+    let editor = session.model.as_mut().unwrap();
+    assert!(editor.studio.photo.as_ref().unwrap().preview_colour.is_none());
+    editor.studio.sample_fins = Some([true, true, false, false, false]);
+    editor.spec.set_region_color(ColorRegion::Tail, [20, 33, 99]);
+    editor.spec.set_region_color(ColorRegion::Dorsal, [95, 78, 40]);
+    let draft = editor.spec;
+    let out = frame(&ctx, &mut session, size, vec![]);
+    point(&out, "Разные цвета");
+    assert_eq!(session.model.as_ref().unwrap().spec, draft);
+    assert!(session.model.as_ref().unwrap().studio.undo.is_empty());
 }

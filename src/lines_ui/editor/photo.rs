@@ -39,6 +39,7 @@ struct Sample {
 pub(super) struct Photo {
     image: RgbImage,
     sample_radius: i32,
+    pub(super) hover_colour: Option<[u8; 3]>,
     pub(super) preview_colour: Option<[u8; 3]>,
     texture: egui::TextureHandle,
     points: [Pos2; 28],
@@ -325,6 +326,7 @@ impl Photo {
         let mut photo = Self {
             image,
             sample_radius: 1,
+            hover_colour: None,
             preview_colour: None,
             texture,
             points: guides,
@@ -944,6 +946,7 @@ impl Photo {
         area: Rect,
         spec: &mut GenotypeSpec,
     ) -> Option<[u8; 3]> {
+        self.hover_colour = None;
         self.preview_colour = None;
         if self.mode != Mode::Outline || self.hide_guides {
             self.dragging = None;
@@ -1031,6 +1034,7 @@ impl Photo {
             if let Some(p) = response.hover_pos().filter(|p| rect.contains(*p)) {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
                 let rgb = self.sample(local(p), self.sample_radius);
+                self.hover_colour = Some(rgb);
                 if ui.input(|input| input.modifiers.shift_only()) {
                     self.preview_colour = Some(rgb);
                 }

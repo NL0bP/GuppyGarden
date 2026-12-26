@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 160
+
+- In Sampler mode, hover over the photo to compare swatches and hex codes for the current colour and the shade under the pointer.
+
 ## Build 159
 
 - In Sampler mode, open the target list above the photo and select Fin group. Check the fins to colour. The counter shows how many of the five are selected.
