@@ -8,6 +8,10 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
+## What's New in Build 159
+
+- In Sampler mode, open the target list above the photo and select Fin group. Check the fins to colour. The counter shows how many of the five are selected.
+
 ## What's New in Build 158
 
 - In All fins, select the fins and click Sample from photo. Hold Shift to preview a shade or click the photo to colour the selected fins.
@@ -15,10 +19,6 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 ## What's New in Build 157
 
 - In All fins, uncheck any fins you want to keep unchanged. The chosen shade applies only to checked fins.
-
-## What's New in Build 156
-
-- In Colours, click Restore fin colours to recover the saved colours of the tail and other fins while keeping body and spot edits.
 
 ## Play in Browser
 

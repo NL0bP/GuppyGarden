@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 159
+
+- In Sampler mode, open the target list above the photo and select Fin group. Check the fins to colour. The counter shows how many of the five are selected.
+
 ## Build 158
 
 - In All fins, select the fins and click Sample from photo. Hold Shift to preview a shade or click the photo to colour the selected fins.

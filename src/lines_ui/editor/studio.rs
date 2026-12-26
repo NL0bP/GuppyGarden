@@ -180,19 +180,39 @@ impl Studio {
                 ui.label(format!("{} {}", pick("Пятно", "Spot"), self.spot + 1));
             } else {
                 let region = self.region.get_or_insert(ColorRegion::Body);
-                let label = if self.sample_fins.is_some() {
-                    pick("Выбранные плавники", "Selected fins")
+                let label = if let Some(selected) = self.sample_fins {
+                    let count = selected.into_iter().filter(|&active| active).count();
+                    guppy_garden::localized_format!("Плавники · {count}/5", "Fins · {count}/5")
                 } else {
-                    region.label()
+                    region.label().to_owned()
                 };
                 egui::ComboBox::from_id_salt("sample-region")
+                    .height(420.)
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                     .selected_text(label)
                     .show_ui(ui, |ui| {
                         for r in ColorRegion::ALL {
                             if ui.selectable_label(self.sample_fins.is_none() && *region == r, r.label()).clicked() {
                                 *region = r;
                                 self.sample_fins = None;
+                                ui.close();
                             }
+                        }
+                        ui.separator();
+                        if ui.selectable_label(
+                            self.sample_fins.is_some(),
+                            pick("Группа плавников", "Fin group"),
+                        ).clicked() {
+                            self.sample_fins.get_or_insert([true; 5]);
+                        }
+                        let mut selected = self.sample_fins.unwrap_or([true; 5]);
+                        let before = selected;
+                        fin_checkboxes(ui, &mut selected);
+                        if selected != before {
+                            self.sample_fins = Some(selected);
+                        }
+                        if !selected.iter().any(|&active| active) {
+                            ui.weak(pick("Выберите хотя бы один плавник.", "Select at least one fin."));
                         }
                     });
             }
@@ -384,8 +404,11 @@ impl Studio {
                 );
             }
             if let Some(rgb) = picked {
-                *spec = self.sampled_model(*spec, look, rgb);
-                remember_colour(ui, rgb);
+                let sampled = self.sampled_model(*spec, look, rgb);
+                if sampled != *spec {
+                    *spec = sampled;
+                    remember_colour(ui, rgb);
+                }
             }
             let preview = self.photo.as_ref()
                 .and_then(|photo| photo.preview_colour)
@@ -1250,9 +1273,7 @@ fn colour_menu(ui: &mut Ui, look: Appearance, target: ColourTarget<'_>, label: &
             let id = input_id.with("fin-selection");
             *fins = ui.data(|data| data.get_temp(id)).unwrap_or([true; 5]);
             ui.label(pick("Окрасить", "Colour"));
-            for (index, region) in FIN_REGIONS.into_iter().enumerate() {
-                ui.checkbox(&mut fins[index], region.label());
-            }
+            fin_checkboxes(ui, fins);
             ui.data_mut(|data| data.insert_temp(id, *fins));
             ui.separator();
             if !fins.iter().any(|&active| active) {
@@ -1430,6 +1451,12 @@ const FIN_REGIONS: [ColorRegion; 5] = [
     ColorRegion::Pectoral,
     ColorRegion::Pelvic,
 ];
+
+fn fin_checkboxes(ui: &mut Ui, selected: &mut [bool; 5]) {
+    for (index, region) in FIN_REGIONS.into_iter().enumerate() {
+        ui.checkbox(&mut selected[index], region.label());
+    }
+}
 
 fn colour_fins(spec: &mut GenotypeSpec, look: Appearance, selected: [bool; 5], colour: [u8; 3]) {
     for (region, active) in FIN_REGIONS.into_iter().zip(selected) {

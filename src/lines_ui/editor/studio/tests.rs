@@ -985,7 +985,7 @@ fn photo_sampler_colours_checked_fins_in_one_edit() {
     let out = frame(&ctx, &mut session, size, vec![]);
     click(&ctx, &mut session, size, point(&out, "Взять с фото"));
     let out = frame(&ctx, &mut session, size, vec![]);
-    point(&out, "Выбранные плавники");
+    point(&out, "Плавники · 4/5");
     assert_eq!(session.model.as_ref().unwrap().spec, initial);
     click(&ctx, &mut session, size, photo_center(&out, size));
     let mut expected = initial;
@@ -995,4 +995,35 @@ fn photo_sampler_colours_checked_fins_in_one_edit() {
     let editor = session.model.as_ref().unwrap();
     assert_eq!(editor.spec, expected);
     assert_eq!(editor.studio.undo.len(), 1);
+}
+
+#[test]
+fn sampler_group_can_be_changed_in_the_target_menu() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    editor.studio.panel = Panel::Colour;
+    let initial = editor.spec;
+    let mut photo = Photo::new(&ctx, photo::example(Sex::Sire), &initial);
+    photo.mode = Mode::Sampler;
+    editor.studio.photo = Some(photo);
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Корпус"));
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Группа плавников"));
+    let out = frame(&ctx, &mut session, size, vec![]);
+    point(&out, "Плавники · 5/5");
+    let checkbox = out.shapes.iter()
+        .skip_while(|s| !matches!(&s.shape, Shape::Text(t) if t.galley.text() == "Группа плавников"))
+        .find_map(|s| match &s.shape {
+            Shape::Text(t) if t.galley.text() == "Хвост" => Some(t.pos + t.galley.size() * 0.5),
+            _ => None,
+        }).unwrap();
+    click(&ctx, &mut session, size, checkbox);
+    let out = frame(&ctx, &mut session, size, vec![]);
+    point(&out, "Плавники · 4/5");
+    let editor = session.model.as_ref().unwrap();
+    assert_eq!(editor.studio.sample_fins, Some([false, true, true, true, true]));
+    assert_eq!(editor.spec, initial);
+    assert!(editor.studio.undo.is_empty());
 }
