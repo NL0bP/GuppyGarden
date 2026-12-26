@@ -8,6 +8,10 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
+## What's New in Build 150
+
+- The atlas editor’s colour menu keeps the eight most recent shades used during the session. Click a swatch to reuse it on another fish or spot.
+
 ## What's New in Build 149
 
 - Enter a six-digit hex code with or without # in the atlas editor’s colour menu. Press Enter or Apply to colour the selected region or spot.
@@ -15,10 +19,6 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 ## What's New in Build 148
 
 - Click a colour code in Colours or Copy colour in Spots to reuse a shade from another part of the fish or a spot.
-
-## What's New in Build 147
-
-- In Sampler mode, hold Shift over the photo to preview the colour on the fish. Click to apply it.
 
 ## Play in Browser
 

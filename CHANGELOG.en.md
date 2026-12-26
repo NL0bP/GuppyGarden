@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 150
+
+- The atlas editor’s colour menu keeps the eight most recent shades used during the session. Click a swatch to reuse it on another fish or spot.
+
 ## Build 149
 
 - Enter a six-digit hex code with or without # in the atlas editor’s colour menu. Press Enter or Apply to colour the selected region or spot.

@@ -287,6 +287,7 @@ fn studio_samples_a_spot_without_repainting_the_body() {
     assert_eq!(editor.studio.photo.as_ref().unwrap().preview_colour, Some([13, 228, 190]));
     assert_eq!(editor.spec, original);
     assert!(editor.studio.undo.is_empty());
+    assert!(ctx.data(|data| data.get_temp::<Vec<[u8; 3]>>(recent_colours_id())).is_none());
     frame(&ctx, &mut session, size, vec![]);
     assert_eq!(session.model.as_ref().unwrap().studio.photo.as_ref().unwrap().preview_colour, None);
     click(&ctx, &mut session, size, center);
@@ -769,5 +770,41 @@ fn hex_colour_menu_applies_only_on_confirmation() {
     frame(&ctx, &mut session, size, vec![key(egui::Key::Enter, Default::default())]);
     let mut expected = initial;
     expected.set_spot(0, Some(DecorativeSpot { rgb: [10, 179, 255], ..new_spot() }));
+    assert_eq!(session.model.as_ref().unwrap().spec, expected);
+}
+
+#[test]
+fn recent_colours_are_unique_bounded_and_available_on_another_fish() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1440., 900.);
+    let _ = ctx.run(Default::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            for n in 0..10 {
+                remember_colour(ui, [n, 77, 120]);
+            }
+            remember_colour(ui, [4, 77, 120]);
+        });
+    });
+    let recent = ctx.data(|data| data.get_temp::<Vec<[u8; 3]>>(recent_colours_id())).unwrap();
+    assert_eq!(recent.len(), 8);
+    assert_eq!(recent[0], [4, 77, 120]);
+    assert_eq!(recent[7], [2, 77, 120]);
+    let mut editor = AtlasEditor::new(&session.catalogue, Strain::ScarletFan, Sex::Dam);
+    editor.initial_photo = false;
+    editor.studio.panel = Panel::Spots;
+    editor.spec.set_spot(0, Some(new_spot()));
+    let mut expected = editor.spec;
+    session.model = Some(Box::new(editor));
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Взять цвет"));
+    let out = frame(&ctx, &mut session, size, vec![]);
+    let heading = point(&out, "Недавние цвета");
+    let swatch = out.shapes.iter().find_map(|s| match &s.shape {
+        Shape::Rect(r) if r.rect.size() == vec2(20., 20.)
+            && r.rect.top() > heading.y && r.rect.top() < heading.y + 30. => Some(r.rect.center()),
+        _ => None,
+    }).unwrap();
+    click(&ctx, &mut session, size, swatch);
+    expected.set_spot(0, Some(DecorativeSpot { rgb: recent[0], ..new_spot() }));
     assert_eq!(session.model.as_ref().unwrap().spec, expected);
 }
