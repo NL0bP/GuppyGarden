@@ -669,3 +669,32 @@ fn spot_isolation_only_changes_the_draft_portrait() {
     editor.studio.panel = Panel::Body;
     assert_eq!(editor.studio.portrait(Sex::Sire, look, None, size).0.spots, look.spots);
 }
+
+#[test]
+fn restore_spot_preserves_other_edits_and_supports_undo() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    editor.studio.panel = Panel::Spots;
+    editor.spec.set_spot(1, Some(new_spot()));
+    let expected = editor.spec;
+    editor.spec.set_spot(0, Some(new_spot()));
+    let draft = editor.spec;
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Вернуть пятно"));
+    assert_eq!(session.model.as_ref().unwrap().spec, expected);
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Отменить"));
+    assert_eq!(session.model.as_ref().unwrap().spec, draft);
+}
+
+#[test]
+fn restore_deleted_spot_recovers_saved_properties() {
+    let mut saved = GenotypeSpec::from_strain(Strain::BackgroundGrey, Sex::Sire);
+    saved.set_spot(3, Some(DecorativeSpot { center: [27, 73], rgb: [13, 55, 96], ..new_spot() }));
+    let mut draft = saved;
+    draft.set_spot(3, None);
+    assert!(draft.spot_changed(3, &saved));
+    draft.restore_spot(3, &saved);
+    assert_eq!(draft, saved);
+}

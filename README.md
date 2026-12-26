@@ -8,6 +8,10 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
+## What's New in Build 141
+
+- The atlas editor highlights changed spot numbers. Select a number and click Restore spot to recover the saved pattern at that position.
+
 ## What's New in Build 140
 
 - In Spots, turn on Selected only to temporarily hide the other decorative spots. Hover over a spot number to see its colour and coordinates.
@@ -15,10 +19,6 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 ## What's New in Build 139
 
 - Select a spot in the atlas editor and click Duplicate. The copy appears beside the original and is selected for editing.
-
-## What's New in Build 138
-
-- The atlas editor shows a saved colour swatch next to each edited colour. Click it to restore that part of the fish.
 
 ## Play in Browser
 

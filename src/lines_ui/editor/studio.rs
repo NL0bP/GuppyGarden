@@ -761,7 +761,7 @@ impl AtlasEditor {
                 Panel::Fins => fins(ui, spec, look, saved_look),
                 Panel::Colour => colours(ui, spec, look, studio, saved_look.map(|fish| (&saved, fish))),
                 Panel::Pattern => markings::controls(ui, spec),
-                Panel::Spots => spots(ui, spec, look, studio),
+                Panel::Spots => spots(ui, spec, look, studio, &saved),
                 Panel::Standard => {
                     crate::appearance::control_row(ui, |ui| {
                         ui.label(tr("Стандарт выставки"));
@@ -836,7 +836,13 @@ fn duplicate_spot(look: &Appearance, mut spot: DecorativeSpot) -> Option<(usize,
     None
 }
 
-fn spots(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance, studio: &mut Studio) {
+fn spots(
+    ui: &mut Ui,
+    spec: &mut GenotypeSpec,
+    look: Appearance,
+    studio: &mut Studio,
+    saved: &GenotypeSpec,
+) {
     let index = &mut studio.spot;
     crate::appearance::control_row(ui, |ui| {
         ui.strong(pick("Пятно", "Spot"));
@@ -846,7 +852,11 @@ fn spots(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance, studio: &mut St
             } else {
                 (i + 1).to_string()
             };
-            let response = ui.selectable_value(index, i, label);
+            let mut text = egui::RichText::new(label);
+            if spec.spot_changed(i, saved) {
+                text = text.strong().color(ui.visuals().hyperlink_color);
+            }
+            let response = ui.selectable_value(index, i, text);
             if let Some(spot) = spot {
                 let [r, g, b] = spot.rgb;
                 let [x, y] = spot.center;
@@ -875,6 +885,16 @@ fn spots(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance, studio: &mut St
             }
         } else if ui.button(pick("Добавить пятно", "Add spot")).clicked() {
             spec.set_spot(*index, Some(new_spot()));
+        }
+        if spec.spot_changed(*index, saved)
+            && ui.button(pick("Вернуть пятно", "Restore spot"))
+                .on_hover_text(pick(
+                    "Вернуть сохранённый вид этого пятна. Новое пятно будет удалено.",
+                    "Restore this spot as saved. A newly added spot will be removed.",
+                ))
+                .clicked()
+        {
+            spec.restore_spot(*index, saved);
         }
     });
     let Some(mut spot) = look.spots[*index] else {

@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 141
+
+- The atlas editor highlights changed spot numbers. Select a number and click Restore spot to recover the saved pattern at that position.
+
 ## Build 140
 
 - In Spots, turn on Selected only to temporarily hide the other decorative spots. Hover over a spot number to see its colour and coordinates.

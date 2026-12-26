@@ -2246,6 +2246,17 @@ impl super::GenotypeSpec {
         true
     }
 
+    pub fn spot_changed(&self, index: usize, saved: &Self) -> bool {
+        self.selection.spots.get(index) != saved.selection.spots.get(index)
+    }
+
+    /// Restore both inherited copies, including an empty slot.
+    pub fn restore_spot(&mut self, index: usize, saved: &Self) {
+        if let Some(slot) = self.selection.spots.get_mut(index) {
+            *slot = saved.selection.spots[index];
+        }
+    }
+
     /// Inherited motifs before sex, strain and background modify their expression.
     pub fn pattern_flags(&self) -> u32 {
         self.selection.pattern_flags()
