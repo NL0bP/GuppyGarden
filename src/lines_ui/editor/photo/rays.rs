@@ -436,20 +436,28 @@ impl Photo {
                     .on_hover_text(format!("{ray_name} {} · {length:.1}%", i + 1));
             }
         };
+        let (mut back, mut forward) = if !ui.ctx().wants_keyboard_input()
+            && self.dragging.is_none()
+        {
+            ui.input_mut(|input| {
+                (
+                    input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft),
+                    input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight),
+                )
+            })
+        } else {
+            (false, false)
+        };
         // Leave space for length, angle and the two bend coordinates.
         let width = ui.available_size_before_wrap().x;
         if width >= 1120. {
             ui.label(ray_name);
             select(ui, &mut self.selected_ray);
         } else {
-            if width >= 485.
-                && ui
-                    .button("←")
-                    .on_hover_text(pick("Предыдущий луч", "Previous ray"))
-                    .clicked()
-            {
-                let i = ray_layout::number(self.selected_ray) - 1;
-                self.selected_ray = ray_layout::ORDER[(i + RAY_COUNT - 1) % RAY_COUNT];
+            if width >= 485. {
+                back |= ui.button("←")
+                    .on_hover_text(pick("Предыдущий луч · ←", "Previous ray · ←"))
+                    .clicked();
             }
             egui::ComboBox::from_id_salt("photo-ray")
                 .width(78.)
@@ -457,16 +465,19 @@ impl Photo {
                     "{ray_name} {}",
                     ray_layout::number(self.selected_ray)
                 ))
-                .show_ui(ui, |ui| select(ui, &mut self.selected_ray));
-            if width >= 485.
-                && ui
-                    .button("→")
-                    .on_hover_text(pick("Следующий луч", "Next ray"))
-                    .clicked()
-            {
-                self.selected_ray =
-                    ray_layout::ORDER[ray_layout::number(self.selected_ray) % RAY_COUNT];
+                .show_ui(ui, |ui| select(ui, &mut self.selected_ray))
+                .response
+                .on_hover_text(pick("Переключайте лучи клавишами ← и →", "Use ← and → to switch rays"));
+            if width >= 485. {
+                forward |= ui.button("→")
+                    .on_hover_text(pick("Следующий луч · →", "Next ray · →"))
+                    .clicked();
             }
+        }
+        if back != forward {
+            let current = ray_layout::number(self.selected_ray) - 1;
+            let step = if forward { 1 } else { RAY_COUNT - 1 };
+            self.selected_ray = ray_layout::ORDER[(current + step) % RAY_COUNT];
         }
         let ray = self.selected_ray;
         let [base, tip] = guides.points[ray];

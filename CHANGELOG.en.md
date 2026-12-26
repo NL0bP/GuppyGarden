@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 144
+
+- In Rays mode, use the left and right arrow keys to move between adjacent rays along the fin rim.
+
 ## Build 143
 
 - Select a fin ray in the atlas editor and click Focus ray to frame the entire ray, including its bend, in the photo.

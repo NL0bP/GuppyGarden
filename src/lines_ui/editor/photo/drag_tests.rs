@@ -693,3 +693,39 @@ fn focus_ray_frames_the_full_bend_without_editing_the_fish() {
     assert!(view.focus.distance(bounds[0].lerp(bounds[1], 0.5)) < 0.01);
     assert_eq!(spec, original);
 }
+
+#[test]
+fn arrow_keys_cycle_rays_in_rim_order_and_respect_text_focus() {
+    use crate::fish_art::ray_layout::ORDER;
+    let ctx = Context::default();
+    let mut spec = GenotypeSpec::from_strain(Strain::ScarletFan, Sex::Sire);
+    let initial = spec;
+    let mut photo = Photo::new(&ctx, example(spec.sex), &spec);
+    photo.group = 2;
+    photo.edit_rays = true;
+    photo.selected_ray = ORDER[0];
+    let mut text = String::new();
+    for (key, focus, expected) in [
+        (egui::Key::ArrowLeft, false, ORDER[ORDER.len() - 1]),
+        (egui::Key::ArrowRight, false, ORDER[0]),
+        (egui::Key::ArrowRight, false, ORDER[1]),
+        (egui::Key::ArrowRight, true, ORDER[1]),
+    ] {
+        let _ = ctx.run(RawInput {
+            events: vec![Event::Key {
+                key, physical_key: None, pressed: true, repeat: false,
+                modifiers: Default::default(),
+            }],
+            ..Default::default()
+        }, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                if focus {
+                    ui.text_edit_singleline(&mut text).request_focus();
+                }
+                photo.ray_controls(ui, &mut spec);
+            });
+        });
+        assert_eq!(photo.selected_ray, expected);
+        assert_eq!(spec, initial);
+    }
+}
