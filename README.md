@@ -8,6 +8,10 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 
 **Русская версия: [README.ru.md](README.ru.md)**
 
+## What's New in Build 136
+
+- Hold C in the atlas editor to compare the draft with the saved fish without moving the pointer.
+
 ## What's New in Build 135
 
 - Hold Compare in the atlas editor to see the saved fish at the same angle and scale. Release to return to the draft.
@@ -15,10 +19,6 @@ Documentation on coloration, inheritance, and exchange files is collected in the
 ## What's New in Build 134
 
 - Select any body profile point on the photo or in the list. Enter its X and Y offsets numerically, or reset that point while keeping the rest of the profile.
-
-## What's New in Build 133
-
-- Shape the body with 18 profile points and bend individual fin rays. New shapes are saved and inherited.
 
 ## Play in Browser
 

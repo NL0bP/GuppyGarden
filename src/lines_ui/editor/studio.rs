@@ -517,13 +517,18 @@ impl AtlasEditor {
             if !catalogue.models.is_persistent() && catalogue.models.load_error().is_none() {
                 ui.weak(pick("Только на этот сеанс", "This session only"));
             }
-            self.studio.compare_saved = ui
+            let compare_key = !ui.ctx().wants_keyboard_input()
+                && ui.input(|input| {
+                    input.focused && input.modifiers.is_none() && input.key_down(egui::Key::C)
+                });
+            let compare_button = ui
                 .add_enabled(self.spec != saved, egui::Button::new(pick("Сравнить", "Compare")))
                 .on_hover_text(pick(
-                    "Удерживайте, чтобы увидеть сохранённую модель в том же ракурсе.",
-                    "Hold to see the saved model from the same angle.",
+                    "Удерживайте кнопку или клавишу C, чтобы увидеть сохранённую модель.",
+                    "Hold the button or the C key to see the saved model.",
                 ))
                 .is_pointer_button_down_on();
+            self.studio.compare_saved = self.spec != saved && (compare_button || compare_key);
             if self.spec != saved {
                 ui.weak(pick("Есть изменения", "Unsaved changes"));
             } else if !self.message.is_empty() {

@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 136
+
+- Hold C in the atlas editor to compare the draft with the saved fish without moving the pointer.
+
 ## Build 135
 
 - Hold Compare in the atlas editor to see the saved fish at the same angle and scale. Release to return to the draft.

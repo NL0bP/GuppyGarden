@@ -532,3 +532,39 @@ fn comparing_saved_model_preserves_draft_and_history() {
         assert_eq!(editor.studio.undo.len(), 1);
     }
 }
+
+#[test]
+fn compare_key_tracks_hold_and_ignores_copy() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = egui::vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    editor.spec.set_adult_measure(M::BodyDepth, 43);
+    let draft = editor.spec;
+    let copy = egui::Modifiers { ctrl: true, command: true, ..Default::default() };
+    for (pressed, modifiers, expected) in [
+        (true, egui::Modifiers::NONE, true),
+        (false, egui::Modifiers::NONE, false),
+        (true, copy, false),
+    ] {
+        with_language(Language::Russian, || {
+            ctx.run(egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                modifiers,
+                events: vec![Event::Key {
+                    key: egui::Key::C,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers,
+                }],
+                ..Default::default()
+            }, |ctx| {
+                crate::app::set_line_fish_mode(ctx, true);
+                egui::CentralPanel::default().show(ctx, |ui| session.show(ui, 0.));
+            })
+        });
+        let editor = session.model.as_ref().unwrap();
+        assert_eq!(editor.studio.compare_saved, expected);
+        assert_eq!(editor.spec, draft);
+    }
+}
