@@ -2,6 +2,10 @@
 
 [Русская версия](CHANGELOG.ru.md)
 
+## Build 138
+
+- The atlas editor shows a saved colour swatch next to each edited colour. Click it to restore that part of the fish.
+
 ## Build 137
 
 - The atlas editor highlights changed measurements. Hover over a label to see the saved value and double-click to restore it.

@@ -724,7 +724,7 @@ impl AtlasEditor {
                         sliders(&mut cols[1], spec, saved_look, FIN_MEASURES);
                         cols[2].strong(pick("Окраска", "Colours"));
                         for region in ColorRegion::ALL {
-                            region_colour(&mut cols[2], spec, look, studio, region);
+                            region_colour(&mut cols[2], spec, look, studio, region, saved_look.map(|fish| (&saved, fish)));
                         }
                     });
                     ui.separator();
@@ -750,7 +750,7 @@ impl AtlasEditor {
                     );
                 }),
                 Panel::Fins => fins(ui, spec, look, saved_look),
-                Panel::Colour => colours(ui, spec, look, studio),
+                Panel::Colour => colours(ui, spec, look, studio, saved_look.map(|fish| (&saved, fish))),
                 Panel::Pattern => markings::controls(ui, spec),
                 Panel::Spots => spots(ui, spec, look, &mut studio.spot),
                 Panel::Standard => {
@@ -1001,6 +1001,7 @@ fn region_colour(
     look: Appearance,
     studio: &mut Studio,
     region: ColorRegion,
+    saved: Option<(&GenotypeSpec, Appearance)>,
 ) {
     let mut rgb = look.region_color(region);
     ui.horizontal(|ui| {
@@ -1021,14 +1022,35 @@ fn region_colour(
         } else {
             ui.label(region.label());
         }
+        if let Some((original, fish)) = saved && spec.region_color_changed(region, original) {
+            let [r, g, b] = fish.region_color(region);
+            let colour = egui::Color32::from_rgb(r, g, b);
+            let hint = guppy_garden::localized_format!(
+                "Вернуть сохранённый цвет · #{:02X}{:02X}{:02X}",
+                "Restore saved colour · #{:02X}{:02X}{:02X}",
+                r, g, b
+            );
+            let button = egui::Button::new("↶").fill(colour)
+                .stroke(ui.visuals().widgets.inactive.bg_stroke);
+            if ui.add(button).on_hover_text(hint).clicked() {
+                spec.restore_region_color(region, original);
+                rgb = fish.region_color(region);
+            }
+        }
         ui.weak(format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]));
     });
 }
 
-fn colours(ui: &mut Ui, spec: &mut GenotypeSpec, look: Appearance, studio: &mut Studio) {
+fn colours(
+    ui: &mut Ui,
+    spec: &mut GenotypeSpec,
+    look: Appearance,
+    studio: &mut Studio,
+    saved: Option<(&GenotypeSpec, Appearance)>,
+) {
     ui.columns(2, |cols| {
         for (i, region) in ColorRegion::ALL.into_iter().enumerate() {
-            region_colour(&mut cols[i / 4], spec, look, studio, region);
+            region_colour(&mut cols[i / 4], spec, look, studio, region, saved);
         }
         if studio.photo.is_some() {
             small(

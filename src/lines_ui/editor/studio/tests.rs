@@ -591,3 +591,22 @@ fn double_click_restores_one_saved_measure_and_undo_restores_draft() {
     click(&ctx, &mut session, size, point(&out, "Отменить"));
     assert_eq!(session.model.as_ref().unwrap().spec, draft);
 }
+
+#[test]
+fn saved_colour_swatch_restores_only_that_region_and_supports_undo() {
+    let (ctx, mut session) = open(Sex::Sire);
+    let size = vec2(1440., 900.);
+    let editor = session.model.as_mut().unwrap();
+    editor.studio.panel = Panel::Colour;
+    let mut expected = editor.spec;
+    expected.set_adult_measure(M::BodyDepth, 43);
+    editor.spec = expected;
+    editor.spec.set_region_color(ColorRegion::Tail, [17, 91, 220]);
+    let draft = editor.spec;
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "↶"));
+    assert_eq!(session.model.as_ref().unwrap().spec, expected);
+    let out = frame(&ctx, &mut session, size, vec![]);
+    click(&ctx, &mut session, size, point(&out, "Отменить"));
+    assert_eq!(session.model.as_ref().unwrap().spec, draft);
+}

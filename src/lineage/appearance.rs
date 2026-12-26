@@ -194,7 +194,10 @@ impl RegionColors {
     }
 
     fn set(&mut self, region: ColorRegion, rgb: [u8; 3]) {
-        let pair = Pair::same(Some(rgb));
+        self.set_pair(region, Pair::same(Some(rgb)));
+    }
+
+    fn set_pair(&mut self, region: ColorRegion, pair: Pair<Option<[u8; 3]>>) {
         match region {
             ColorRegion::Head => self.head = pair,
             ColorRegion::Body => self.body = pair,
@@ -2291,6 +2294,17 @@ impl super::GenotypeSpec {
         self.set_fin_contour(3, None);
         self.selection.dorsal_form = Pair::same(form);
     }
+    /// Restore the original alleles, including an unset colour inherited from the base.
+    pub fn restore_region_color(&mut self, region: ColorRegion, saved: &Self) {
+        let pair = saved.selection.fin_details.region_colors.pair(region);
+        self.selection.fin_details.region_colors.set_pair(region, pair);
+    }
+
+    pub fn region_color_changed(&self, region: ColorRegion, saved: &Self) -> bool {
+        self.selection.fin_details.region_colors.pair(region)
+            != saved.selection.fin_details.region_colors.pair(region)
+    }
+
     pub fn set_region_color(&mut self, region: ColorRegion, rgb: [u8; 3]) {
         self.selection.fin_details.region_colors.set(region, rgb);
     }
